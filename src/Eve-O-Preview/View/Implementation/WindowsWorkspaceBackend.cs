@@ -392,11 +392,14 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
         // Explicit Apply also retries a failed disk/native update even if the in-memory value matches.
         string previous = Format(binding.Read());
         binding.Write(value);
-        if (definition.Page == "AdvancedPreview")
+        if (definition.Page == "AdvancedPreview" || key is "PreserveClientPositionOnLogout" or "PreserveThumbnailPositionOnLogout")
         {
             try { await _mediator.Send(new SaveConfiguration()); }
             catch { binding.Write(previous); throw; }
-            await _mediator.Publish(new ThumbnailRuntimeSettingsUpdated());
+            if (definition.Page == "AdvancedPreview")
+                await _mediator.Publish(new ThumbnailRuntimeSettingsUpdated());
+            else if (key == "PreserveThumbnailPositionOnLogout" && previous != Format(binding.Read()))
+                _thumbnails?.ApplyLogoutThumbnailPositionSetting();
             return CommandResult.Ok("Preview settings saved and applied");
         }
         if (key == "ProfileAccentColor")
@@ -513,6 +516,8 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
         // Explicit bindings only. Never populate a profile from a UI snapshot:
         // layout dictionaries and shared nested objects must survive edits.
         Bind("EnableThumbnailSnap", () => _configuration.EnableThumbnailSnap, value => _configuration.EnableThumbnailSnap = bool.Parse(value));
+        Bind("PreserveClientPositionOnLogout", () => _configuration.PreserveClientPositionOnLogout, value => _configuration.PreserveClientPositionOnLogout = bool.Parse(value));
+        Bind("PreserveThumbnailPositionOnLogout", () => _configuration.PreserveThumbnailPositionOnLogout, value => _configuration.PreserveThumbnailPositionOnLogout = bool.Parse(value));
         Bind("EnableCompatibilityMode", () => _configuration.EnableCompatibilityMode, value => _configuration.EnableCompatibilityMode = bool.Parse(value));
         Bind("ThumbnailRefreshPeriod", () => _configuration.ThumbnailRefreshPeriod, value => _configuration.ThumbnailRefreshPeriod = Integer(value));
         Bind("HideDelaySeconds", () => _configuration.HideThumbnailsDelay * (_configuration.ThumbnailRefreshPeriod / 1000.0),

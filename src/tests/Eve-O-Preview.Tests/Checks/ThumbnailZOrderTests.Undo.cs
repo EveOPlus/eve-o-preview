@@ -96,6 +96,13 @@ public sealed partial class ThumbnailZOrderTests
         originalA = a.Location;
         var untouched = c.Bounds;
         Move(b, 40, 25);
+        var movedB = b.Location;
+        config.PreserveThumbnailPositionOnLogout = false;
+        manager.ApplyLogoutThumbnailPositionSetting();
+        Assert.True(a.IsSelected && b.IsSelected && manager.CanUndoThumbnailEdit);
+        Assert.Equal(movedB, b.Location);
+        config.PreserveThumbnailPositionOnLogout = true;
+        manager.ApplyLogoutThumbnailPositionSetting();
         Undo(a);
         Assert.Equal(originalA, a.Location);
         Assert.Equal(originalB, b.Location);

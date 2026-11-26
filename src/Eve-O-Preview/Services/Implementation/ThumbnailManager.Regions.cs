@@ -46,12 +46,12 @@ sealed partial class ThumbnailManager
         _configuration.ClientRegionAssignments.Remove(view.Title);
         var previousLocation = _configuration.GetThumbnailLocation(view.Title, _activeClient.Title, location);
         bool hadSize = _configuration.PerClientThumbnailSizes.TryGetValue(view.Title, out var previousSize);
-        _configuration.SetThumbnailLocation(view.Title, _activeClient.Title, location);
+        SaveThumbnailLocation(view, _activeClient.Title, location);
         _configuration.PerClientThumbnailSizes[view.Title] = size;
         try { await _mediator.Send(new SaveConfiguration()); }
         catch
         {
-            _configuration.SetThumbnailLocation(view.Title, _activeClient.Title, previousLocation);
+            SaveThumbnailLocation(view, _activeClient.Title, previousLocation);
             if (hadSize) _configuration.PerClientThumbnailSizes[view.Title] = previousSize;
             else _configuration.PerClientThumbnailSizes.Remove(view.Title);
             _configuration.ClientRegionAssignments[view.Title] = region.Id;
@@ -76,8 +76,9 @@ sealed partial class ThumbnailManager
                 view.ZoomOut();
                 view.SetFrames(_configuration.ShowThumbnailFrames && _configuration.GetThumbnailRegion(view.Title) == null);
                 view.ThumbnailSize = _configuration.GetThumbnailSize(view.Title);
-                view.ThumbnailLocation = _configuration.GetThumbnailLocation(view.Title, _activeClient.Title,
-                    IsManageableThumbnail(view) ? view.ThumbnailLocation : _configuration.LoginThumbnailLocation);
+                if (!PreserveLoggedOutThumbnailPosition(view))
+                    view.ThumbnailLocation = _configuration.GetThumbnailLocation(view.Title, _activeClient.Title,
+                        IsManageableThumbnail(view) ? view.ThumbnailLocation : _configuration.LoginThumbnailLocation);
                 view.SetGroupInteraction(false);
                 view.Refresh(false);
             }

@@ -21,13 +21,25 @@ namespace EveOPreview.Services.Implementation
 {
     sealed class ProcessInfo : IProcessInfo, IDisposable
     {
-        public ProcessInfo(IntPtr mainWindowHandle, IntPtr processHandle, int processId, string title, string processName = "")
+        public ProcessInfo(IntPtr mainWindowHandle, IntPtr processHandle, int processId, string title,
+            string processName = "", ClientWindowSession session = null)
+            : this(mainWindowHandle, new SafeProcessHandle(processHandle, ownsHandle: true), processId,
+                  title, processName, session ?? new ClientWindowSession(), false) { }
+
+        private ProcessInfo(IntPtr mainWindowHandle, SafeProcessHandle ownedHandle, int processId, string title,
+            string processName, ClientWindowSession session, bool fromInitialLogin)
         {
             this.MainWindowHandle = mainWindowHandle;
-            this.OwnedHandle = new SafeProcessHandle(processHandle, ownsHandle: true);
+            this.OwnedHandle = ownedHandle;
             this.ProcessId = processId;
             this.Title = title;
             ProcessName = processName;
+            WindowSession = session;
+            bool character = string.Equals(processName, "ExeFile", StringComparison.OrdinalIgnoreCase)
+                && title?.StartsWith("EVE - ", StringComparison.OrdinalIgnoreCase) == true;
+            EnteredCharacterFromInitialLogin = fromInitialLogin && character;
+            session.HasEnteredCharacterSession |= character;
+            HasEnteredCharacterSession = session.HasEnteredCharacterSession;
         }
 
         /// <inheritdoc/>
@@ -35,14 +47,21 @@ namespace EveOPreview.Services.Implementation
 
         /// <inheritdoc/>
         public IntPtr ProcessHandle => OwnedHandle.IsClosed ? IntPtr.Zero : OwnedHandle.DangerousGetHandle();
-        internal SafeProcessHandle OwnedHandle { get; private set; }
+        internal SafeProcessHandle OwnedHandle { get; }
 
-        internal ProcessInfo WithTitle(string title) => new ProcessInfo(MainWindowHandle, IntPtr.Zero, ProcessId, title, ProcessName) { OwnedHandle = OwnedHandle };
+        internal ProcessInfo WithTitle(string title)
+        {
+            bool fromInitialLogin = !HasEnteredCharacterSession && ((IProcessInfo)this).IsLoginClient;
+            return new ProcessInfo(MainWindowHandle, OwnedHandle, ProcessId, title, ProcessName, WindowSession, fromInitialLogin);
+        }
         public void Dispose() => OwnedHandle.Dispose();
 
         public string Title { get; }
 
         public int ProcessId { get; }
         public string ProcessName { get; }
+        public bool HasEnteredCharacterSession { get; }
+        public bool EnteredCharacterFromInitialLogin { get; }
+        public ClientWindowSession WindowSession { get; }
     }
 }

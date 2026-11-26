@@ -14,6 +14,7 @@
 //You should have received a copy of the GNU General Public License
 //along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using EveOPreview.Configuration;
 using EveOPreview.Services.Interface;
 using EveOPreview.Services.Interop;
 using System;
@@ -132,7 +133,7 @@ namespace EveOPreview.Services.Implementation
                 param.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
                 User32NativeMethods.GetWindowPlacement(handle, ref param);
                 param.showCmd = WINDOWPLACEMENT.SW_MINIMIZE;
-                param.flags |= 4; // WPF_ASYNCWINDOWPLACEMENT: don't wait on another input queue.
+                param.flags |= WINDOWPLACEMENT.WPF_ASYNCWINDOWPLACEMENT;
                 User32NativeMethods.SetWindowPlacement(handle, ref param);
             }
         }
@@ -147,6 +148,47 @@ namespace EveOPreview.Services.Implementation
         {
             _logger.Verbose("WindowManager.MaximizeWindow: Maximizing 0x{Handle:X}", handle);
             User32NativeMethods.ShowWindowAsync(handle, InteropConstants.SW_SHOWMAXIMIZED);
+        }
+
+        public void ApplyClientLayout(IntPtr handle, ClientLayout layout)
+        {
+            if (layout.Width > 0 && layout.Height > 0)
+                PositionClientForLayout(handle, layout);
+            // Older profiles with only a maximized flag use the current monitor.
+            if (layout.IsMaximized) MaximizeWindow(handle);
+        }
+
+        private static void PositionClientForLayout(IntPtr handle, ClientLayout layout)
+        {
+            int x = layout.X, y = layout.Y, width = layout.Width, height = layout.Height;
+            var placement = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+            if (!User32NativeMethods.GetWindowPlacement(handle, ref placement)) return;
+            if (layout.IsMaximized)
+            {
+                // Profiles store the full maximized GetWindowRect. Use it to
+                // identify the display, keeping the client's normal restore size.
+                var saved = new RECT(x, y, x + width, y + height);
+                var target = User32NativeMethods.MonitorFromRect(ref saved, User32NativeMethods.MONITOR_DEFAULTTONEAREST);
+                if (target == User32NativeMethods.MonitorFromWindow(handle, User32NativeMethods.MONITOR_DEFAULTTONEAREST)) return;
+                var monitor = new User32NativeMethods.MonitorInfo { Size = Marshal.SizeOf<User32NativeMethods.MonitorInfo>() };
+                if (!User32NativeMethods.GetMonitorInfo(target, ref monitor)) return;
+                width = placement.rcNormalPosition.Right - placement.rcNormalPosition.Left;
+                height = placement.rcNormalPosition.Bottom - placement.rcNormalPosition.Top;
+                if (width <= 0 || height <= 0) return;
+                // Only dimensions come from WINDOWPLACEMENT. The target work
+                // area's origin is already in SetWindowPos screen coordinates.
+                x = monitor.WorkArea.Left + Math.Max(0, (monitor.WorkArea.Right - monitor.WorkArea.Left - width) / 2);
+                y = monitor.WorkArea.Top + Math.Max(0, (monitor.WorkArea.Bottom - monitor.WorkArea.Top - height) / 2);
+            }
+            if (placement.showCmd is WINDOWPLACEMENT.SW_SHOWMAXIMIZED or WINDOWPLACEMENT.SW_SHOWMINIMIZED)
+            {
+                placement.flags = WINDOWPLACEMENT.WPF_ASYNCWINDOWPLACEMENT;
+                placement.showCmd = WINDOWPLACEMENT.SW_SHOWNOACTIVATE;
+                if (!User32NativeMethods.SetWindowPlacement(handle, ref placement)) return;
+            }
+            const uint flags = InteropConstants.SWP_NOACTIVATE | InteropConstants.SWP_NOZORDER
+                | InteropConstants.SWP_ASYNCWINDOWPOS;
+            User32NativeMethods.SetWindowPos(handle, IntPtr.Zero, x, y, width, height, flags);
         }
 
         public (int Left, int Top, int Right, int Bottom) GetWindowPosition(IntPtr handle)

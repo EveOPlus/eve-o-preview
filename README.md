@@ -257,6 +257,13 @@ To back up or move your setup, **Exit EVE-O**, then copy the entire `Profiles` f
 
 All configurable options are available in EVE-O's settings window. You do not need to edit JSON files. Changes below belong to the selected profile.
 
+In Light and Dark, **Previews & layout > Window behavior** has two independent options, both on by default:
+
+- **Preserve client last position on logout**: with **Remember game window positions** enabled, new login windows can reuse the saved game-window position. Clicking an initial login preview or entering a character from that login window saves its position. Other waiting clients keep their own positions. A later logout in the same process leaves the game window in place. Turning this option off excludes login screens from game-window tracking.
+- **Preserve thumbnail last position on logout**: keeps a free preview in place when that client returns to login. Turning it off returns the preview to the login layout on logout. An explicit region assignment for login previews takes precedence in either mode.
+
+These options rely on EVE-O observing the character session. They cannot identify a logout that happened before EVE-O started, or prevent the game itself from moving its window.
+
 In **Previews & layout → Advanced**, you can configure:
 
 | Setting | What it does |

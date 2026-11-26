@@ -55,6 +55,10 @@ Read the [test README](../../tests/Eve-O-Preview.Tests/README.md),
   WorkspaceWindow, ThumbnailView and ThumbnailOverlay are Avalonia top-level
   windows. Test-only Forms supply simulated clients and historical references;
   they never ship in the application.
+- The process-discovery tests inspect the worker's own main window. An elevated
+  Windows session can supply a `UAC_InputIndicatorOverlayWnd` instead of the
+  fixture HWND. Run the built suite at normal user permissions with a writable
+  output directory so the visual tests can save their captures.
 - Each scenario has a bounded timeout and carries stdout/stderr, assertion and
   stack trace to xUnit. Desktop/process handles and temporary logs are closed.
 - Native focus assertions establish a nonzero simulated-client handle first.

@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "Conserver la dernière position du client à la déconnexion",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Avec la mémorisation des fenêtres de jeu activée, enregistre et restaure la position de connexion initiale. Les déconnexions suivantes du même processus conservent la position actuelle sans modifier la disposition enregistrée.",
+  "Preserve thumbnail last position on logout": "Conserver la dernière position de la miniature à la déconnexion",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "Garde l'aperçu à sa place lorsque le même client revient à l'écran de connexion, sans modifier la position enregistrée pour les nouveaux aperçus de connexion.",
   "Default width in pixels. Individual sizes scale proportionally.": "Largeur par défaut en pixels. Les tailles individuelles sont ajustées proportionnellement.",
   "Default height in pixels. Individual sizes scale proportionally.": "Hauteur par défaut en pixels. Les tailles individuelles sont ajustées proportionnellement.",
   "Resize all": "Tout redimensionner",

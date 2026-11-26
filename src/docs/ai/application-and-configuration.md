@@ -264,6 +264,7 @@ Messages live under [Mediator/Messages](../../Eve-O-Preview/Mediator/Messages); 
 | Appearance | `ThumbnailOpacity=0.5`, JSON `ThumbnailsOpacity`; overlays on, frames off; active highlight off, thickness 3 |
 | Zoom | Off, factor 2, NW; enabled property serialized as `EnableThumbnailZoom` |
 | Layout dictionaries | Private `[JsonProperty]` members `PerClientLayout`, `FlatLayout`, `ClientLayout`, `DisableThumbnail`, `PriorityClients` remain part of the JSON contract |
+| Logout positions | `PreserveClientPositionOnLogout` and `PreserveThumbnailPositionOnLogout` default to true in each profile. Explicit false values survive reload. Both appear in modern Previews & layout > Window behavior and settings search. The backend rolls back failed saves. The game-window tracker reads the saved choice directly. A thumbnail policy change reconciles only logged-out previews, retaining unrelated geometry, selection and Undo. See [position preservation](windows-and-thumbnails.md#geometry-hovering-and-event-feedback). |
 | Cycle groups | Ordered `SortedDictionary<int,string> ClientsOrder`; forward/backward hotkey string lists; parsed key lists are `[JsonIgnore]`. `IncludeLoginClients=false` by default; modern group shortcuts optionally resolve absent members to linked login HWNDs without changing saved title order. |
 | Login cycling | `CycleLoginClientsHotkey`, empty by default; modern Global shortcuts uses shared capture/conflict handling, save and hotkey refresh. Runtime order uses cached process account ID or PID, with PID tie-break. |
 | Application thumbnails | `PreviewApplications`, an empty-by-default list of executable names. Modern Clients selects running windowed applications through `IWorkspaceApplications`; add/remove saves directly with rollback on failure. Discovery follows changes on its next tick and supports all running instances of selected names. |
@@ -325,5 +326,8 @@ Search matches each query word against English aliases and localized labels.
 Augments routes DPS/reps/alpha/simulation to Thumbnail augments, log/logs/logging
 and SDE/data terms to Data setup, and counters/jumps/reset to Overview. Matching
 sections replace the duplicate generic module result and count in the search
-summary. Hidden modern modules stay hidden in Legacy search. New or renamed
+summary. The Legacy settings catalog search excludes modern-only controls through
+`SettingDefinition.ModernOnly`, including logout positions, preview graphics,
+hotkey method and trigger, title placement and solar-system settings. Hidden modern
+modules stay hidden in Legacy search. New or renamed
 features must update these routes or `SettingCatalog` alongside their controls.

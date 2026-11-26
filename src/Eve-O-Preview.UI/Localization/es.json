@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "Conservar la última posición del cliente al cerrar sesión",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Con las posiciones de ventanas del juego activadas, guarda y restaura la posición inicial de inicio de sesión. Los cierres de sesión posteriores del mismo proceso conservan la posición actual sin cambiar la distribución guardada.",
+  "Preserve thumbnail last position on logout": "Conservar la última posición de la miniatura al cerrar sesión",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "Mantiene la vista previa en su lugar cuando el mismo cliente vuelve a la pantalla de inicio de sesión, sin cambiar la posición guardada para nuevas vistas previas de inicio de sesión.",
   "Default width in pixels. Individual sizes scale proportionally.": "Ancho predeterminado en píxeles. Los tamaños individuales se escalan proporcionalmente.",
   "Default height in pixels. Individual sizes scale proportionally.": "Alto predeterminado en píxeles. Los tamaños individuales se escalan proporcionalmente.",
   "Resize all": "Redimensionar todas",

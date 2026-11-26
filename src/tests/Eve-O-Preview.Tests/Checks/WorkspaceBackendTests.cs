@@ -494,6 +494,43 @@ public sealed partial class WorkspaceBackendTests
         Assert.DoesNotContain(fixture.Messages, message => message is ThumbnailRuntimeSettingsUpdated);
     }
 
+    [Theory]
+    [InlineData("PreserveClientPositionOnLogout")]
+    [InlineData("PreserveThumbnailPositionOnLogout")]
+    public async Task LogoutPositionSettingsSaveIndependentlyAndRollbackOnFailure(string key)
+    {
+        var updates = new List<string>();
+        var thumbnails = Stub.Create<EveOPreview.Services.IThumbnailManager>((method, _) =>
+        {
+            if (!method.IsSpecialName) updates.Add(method.Name);
+            return Stub.Default(method.ReturnType);
+        });
+        using var fixture = new Fixture(thumbnails: thumbnails);
+        Assert.Equal("true", fixture.Backend.Read().Settings[key]);
+        fixture.Messages.Clear();
+        Assert.True((await fixture.Execute("setting", key, "false")).Success);
+        Assert.Equal("false", fixture.Backend.Read().Settings[key]);
+        Assert.IsType<SaveConfiguration>(Assert.Single(fixture.Messages));
+        if (key == "PreserveThumbnailPositionOnLogout")
+            Assert.Equal(nameof(thumbnails.ApplyLogoutThumbnailPositionSetting), Assert.Single(updates));
+        else Assert.Empty(updates);
+        string other = key == "PreserveClientPositionOnLogout" ? "PreserveThumbnailPositionOnLogout" : "PreserveClientPositionOnLogout";
+        Assert.Equal("true", fixture.Backend.Read().Settings[other]);
+        var copy = Newtonsoft.Json.Linq.JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(fixture.Configuration));
+        Assert.False(copy.Value<bool>(key));
+        Assert.True(copy.Value<bool>(other));
+        updates.Clear();
+        Assert.True((await fixture.Execute("setting", key, "false")).Success);
+        Assert.Empty(updates);
+        fixture.FailSave = true;
+        fixture.Messages.Clear();
+        updates.Clear();
+        Assert.False((await fixture.Execute("setting", key, "true")).Success);
+        Assert.Equal("false", fixture.Backend.Read().Settings[key]);
+        Assert.IsType<SaveConfiguration>(Assert.Single(fixture.Messages));
+        Assert.Empty(updates);
+    }
+
     [Fact]
     public async Task RegistrationErrorsUseCurrentLanguageAndPreserveRawShortcutNames()
     {

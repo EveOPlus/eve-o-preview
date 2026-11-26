@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "Зберігати положення клієнта після виходу з персонажа",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Якщо ввімкнено запам'ятовування положень вікон гри, зберігає та відновлює початкове положення вікна входу. Наступні виходи в тому самому процесі зберігають поточне положення, не змінюючи збережене компонування.",
+  "Preserve thumbnail last position on logout": "Зберігати положення мініатюри після виходу з персонажа",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "Залишає мініатюру на місці, коли той самий клієнт повертається до екрана входу, не змінюючи збережене положення нових мініатюр входу.",
   "Default width in pixels. Individual sizes scale proportionally.": "Ширина за замовчуванням у пікселях. Індивідуальні розміри змінюються пропорційно.",
   "Default height in pixels. Individual sizes scale proportionally.": "Висота за замовчуванням у пікселях. Індивідуальні розміри змінюються пропорційно.",
   "Resize all": "Змінити розмір усіх",

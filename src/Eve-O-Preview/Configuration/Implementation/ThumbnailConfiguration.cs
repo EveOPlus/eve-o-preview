@@ -140,6 +140,9 @@ namespace EveOPreview.Configuration.Implementation
             }
         }
 
+        public bool PreserveClientPositionOnLogout { get; set; } = true;
+        public bool PreserveThumbnailPositionOnLogout { get; set; } = true;
+
         public bool HideActiveClientThumbnail { get; set; }
         public bool MinimizeInactiveClients { get; set; }
         public bool ShowThumbnailsAlwaysOnTop { get; set; }

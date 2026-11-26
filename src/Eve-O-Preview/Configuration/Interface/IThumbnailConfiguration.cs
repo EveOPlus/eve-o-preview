@@ -44,6 +44,8 @@ namespace EveOPreview.Configuration
         double ThumbnailOpacity { get; set; }
 
         bool EnableClientLayoutTracking { get; set; }
+        bool PreserveClientPositionOnLogout { get; set; }
+        bool PreserveThumbnailPositionOnLogout { get; set; }
         bool HideActiveClientThumbnail { get; set; }
         bool MinimizeInactiveClients { get; set; }
         bool ShowThumbnailsAlwaysOnTop { get; set; }

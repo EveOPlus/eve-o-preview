@@ -104,8 +104,8 @@ sealed partial class ThumbnailManager
                 {
                     // Restore the layout in which the edit was made, not whichever
                     // client happens to be active when Undo is clicked.
-                    _configuration.SetThumbnailLocation(original.Title, before.ActiveClient, original.Location);
-                    if (!before.PerClientLayouts || before.ActiveClient == _activeClient.Title)
+                    SaveThumbnailLocation(view, before.ActiveClient, original.Location);
+                    if (!before.PerClientLayouts || before.ActiveClient == _activeClient.Title || PreserveLoggedOutThumbnailPosition(view))
                         view.ThumbnailLocation = original.Location;
                 }
                 if (before.Kind != ThumbnailEditKind.ResizeAll

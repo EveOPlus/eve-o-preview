@@ -6,7 +6,7 @@ public enum SettingKind { Toggle, Number, Text, Choice, Color, AudioIds }
 
 public sealed record SettingDefinition(string Key, string Label, string Description, string Page,
     SettingKind Kind, double? Minimum = null, double? Maximum = null,
-    IReadOnlyList<string>? Options = null, string Aliases = "")
+    IReadOnlyList<string>? Options = null, string Aliases = "", bool ModernOnly = false)
 {
     public bool Matches(string query) => $"{Label} {Description} {Page} {Aliases} {Key}"
         .Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -19,12 +19,12 @@ public static class SettingCatalog
     public static SettingDefinition HotkeyPassthroughDiagnostic { get; } = new(
         "DiagnosticHotkeyPassthrough", "Diagnostic key passthrough",
         "Diagnostics only - do not use in production. Global input sends shortcut keys to the active application before queuing the hotkey action. Turns off when EVE-O restarts or you select Windows hotkeys.",
-        "Hotkeys", SettingKind.Toggle, Aliases: "diagnostic passthrough suppression keyboard hook");
+        "Hotkeys", SettingKind.Toggle, Aliases: "diagnostic passthrough suppression keyboard hook", ModernOnly: true);
 
     public static IReadOnlyList<SettingDefinition> All { get; } = new SettingDefinition[]
     {
-        new("HotkeyInputMethod", "Hotkey method", "Choose how this profile detects shortcuts: Global input uses a keyboard hook; Windows hotkeys uses shortcuts registered with Windows.", "Hotkeys", SettingKind.Choice, Options: new[] { "Global", "Windows" }, Aliases: "keyboard shortcut input global events register hotkey cycling implementation Windows hotkeys profile"),
-        new("GlobalHotkeyTrigger", "Hotkey trigger", "Run this profile's hotkey actions when the shortcut key is pressed or released. Available with Global input.", "Hotkeys", SettingKind.Choice, Options: new[] { "KeyDown", "KeyUp" }, Aliases: "keyboard shortcut press release key down up trigger timing profile"),
+        new("HotkeyInputMethod", "Hotkey method", "Choose how this profile detects shortcuts: Global input uses a keyboard hook; Windows hotkeys uses shortcuts registered with Windows.", "Hotkeys", SettingKind.Choice, Options: new[] { "Global", "Windows" }, Aliases: "keyboard shortcut input global events register hotkey cycling implementation Windows hotkeys profile", ModernOnly: true),
+        new("GlobalHotkeyTrigger", "Hotkey trigger", "Run this profile's hotkey actions when the shortcut key is pressed or released. Available with Global input.", "Hotkeys", SettingKind.Choice, Options: new[] { "KeyDown", "KeyUp" }, Aliases: "keyboard shortcut press release key down up trigger timing profile", ModernOnly: true),
         new("ProfileAccentColor", "Profile accent color", "Give this profile a distinct color cue. Leave empty to use the selected theme's accent.", "Profiles", SettingKind.Color, Aliases: "colour identity personalization"),
         new("EnableThumbnailSnap", "Snap previews together", "Align a preview with nearby previews when arranging it.", "AdvancedPreview", SettingKind.Toggle, Aliases: "snap placement layout region screen monitor edges boundaries"),
         new("HideDelaySeconds", "Delay before hiding (seconds)", "Wait before hiding previews outside EVE. Rounded up to the next client check; 0 hides on the next check.", "AdvancedPreview", SettingKind.Number, 0, 3600, Aliases: "HideThumbnailsDelay lost focus"),
@@ -38,6 +38,8 @@ public static class SettingCatalog
         new("LoginThumbnailTop", "Login preview Y (px)", "Vertical position for new login-screen previews. You can also drag a login preview into place.", "AdvancedPreview", SettingKind.Number, -100000, 100000, Aliases: "LoginThumbnailLocation position"),
         new("MinimizeToTray", "Close to the system tray", "Keep previews running when you close this window. Use Exit to quit completely.", "General", SettingKind.Toggle, Aliases: "minimise background startup"),
         new("EnableClientLayoutTracking", "Remember game window positions", "Restore each EVE client's saved window location. Turning this off clears saved game window positions.", "General", SettingKind.Toggle, Aliases: "layout tracking"),
+        new("PreserveClientPositionOnLogout", "Preserve client last position on logout", "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.", "General", SettingKind.Toggle, Aliases: "logout logoff login logon game window position preserve PID", ModernOnly: true),
+        new("PreserveThumbnailPositionOnLogout", "Preserve thumbnail last position on logout", "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.", "General", SettingKind.Toggle, Aliases: "logout logoff login logon preview thumbnail position preserve PID", ModernOnly: true),
         new("EnablePerClientThumbnailLayouts", "Separate preview layouts per character", "Keep a different arrangement for each active character. Turning this off clears those separate layouts.", "General", SettingKind.Toggle, Aliases: "per client layout"),
         new("MinimizeInactiveClients", "Minimize inactive clients", "Minimize other EVE windows when switching. Priority clients keep their existing exception.", "General", SettingKind.Toggle, Aliases: "minimise focus"),
         new("HideActiveClientThumbnail", "Hide the active character's preview", "Show previews only for the other clients while a character is active.", "General", SettingKind.Toggle, Aliases: "focus thumbnail"),
@@ -50,22 +52,22 @@ public static class SettingCatalog
         new("ThumbnailZoomFactor", "Zoom magnification", "How much larger the hovered preview becomes.", "Zoom", SettingKind.Number, 2, 10, Aliases: "scale factor"),
         new("ThumbnailZoomAnchor", "Zoom anchor", "The point that stays fixed while a preview grows.", "Zoom", SettingKind.Choice, Options: new[] { "NW", "N", "NE", "W", "C", "E", "SW", "S", "SE" }, Aliases: "direction corner center centre"),
         new("ShowThumbnailOverlays", "Show character names", "Display the character title over each preview.", "Overlay", SettingKind.Toggle, Aliases: "overlay title"),
-        new("ShowCurrentSolarSystem", "Show system name", "All thumbnails", "Overlay", SettingKind.Toggle, Aliases: "solar system location"),
-        new("SolarSystemColor", "Solar system text", "All thumbnails", "Overlay", SettingKind.Color, Aliases: "solar system location colour"),
-        new("SolarSystemPlacement", "Placement", "Current solar system", "Overlay", SettingKind.Choice, Options: new[] { "Below", "Above", "Left", "Right" }, Aliases: "solar system location position title"),
-        new("SolarSystemFontSize", "Font size (pixels)", "Current solar system", "Overlay", SettingKind.Number, 0, 200, Aliases: "solar system location size"),
+        new("ShowCurrentSolarSystem", "Show system name", "All thumbnails", "Overlay", SettingKind.Toggle, Aliases: "solar system location", ModernOnly: true),
+        new("SolarSystemColor", "Solar system text", "All thumbnails", "Overlay", SettingKind.Color, Aliases: "solar system location colour", ModernOnly: true),
+        new("SolarSystemPlacement", "Placement", "Current solar system", "Overlay", SettingKind.Choice, Options: new[] { "Below", "Above", "Left", "Right" }, Aliases: "solar system location position title", ModernOnly: true),
+        new("SolarSystemFontSize", "Font size (pixels)", "Current solar system", "Overlay", SettingKind.Number, 0, 200, Aliases: "solar system location size", ModernOnly: true),
         new("ShowThumbnailFrames", "Show preview window frames", "Add a standard frame around preview windows.", "Overlay", SettingKind.Toggle, Aliases: "border thumbnail"),
         new("EnableActiveClientHighlight", "Highlight the active character", "Give the active character's preview a distinct border.", "Overlay", SettingKind.Toggle, Aliases: "focus outline"),
         new("ActiveClientHighlightColor", "Active border color", "Enter a six-digit hex color, such as #6D9FFF.", "Overlay", SettingKind.Color, Aliases: "colour highlight"),
         new("ActiveClientHighlightThickness", "Active border thickness", "The top and bottom border width, in pixels. Side borders preserve the preview's aspect ratio.", "Overlay", SettingKind.Number, 1, 6, Aliases: "highlight width outline"),
-        new("PreviewOverlayRenderer", "Preview graphics", "Enhanced graphics supports animated alerts. Compatibility graphics uses the existing title renderer. This choice applies to every profile.", "PreviewGraphics", SettingKind.Choice, Options: new[] { "NativeComposition", "Legacy" }, Aliases: "renderer overlay animation compatibility"),
+        new("PreviewOverlayRenderer", "Preview graphics", "Enhanced graphics supports animated alerts. Compatibility graphics uses the existing title renderer. This choice applies to every profile.", "PreviewGraphics", SettingKind.Choice, Options: new[] { "NativeComposition", "Legacy" }, Aliases: "renderer overlay animation compatibility", ModernOnly: true),
         new("TitleFontName", "Title font family", "Use an installed font family for the character overlay.", "Overlay", SettingKind.Text, Aliases: "typeface"),
         new("TitleFontSize", "Title font size", "The character title size used by the overlay. Decimal values are supported.", "Overlay", SettingKind.Number, 1, 200, Aliases: "text"),
         new("TitleFontStyle", "Title font style", "Combine bold, italic, underline and strikeout as needed.", "Overlay", SettingKind.Choice, Options: new[] { "Regular", "Bold", "Italic", "Bold, Italic", "Underline", "Bold, Underline", "Italic, Underline", "Bold, Italic, Underline", "Strikeout", "Bold, Strikeout", "Italic, Strikeout", "Bold, Italic, Strikeout", "Underline, Strikeout", "Bold, Underline, Strikeout", "Italic, Underline, Strikeout", "Bold, Italic, Underline, Strikeout" }),
         new("TitleFontForeColor", "Title text color", "The fill color of character names, in #RRGGBB format.", "Overlay", SettingKind.Color, Aliases: "colour foreground"),
         new("TitleFontOutlineColor", "Title outline color", "The outline color around character names, in #RRGGBB format.", "Overlay", SettingKind.Color, Aliases: "colour stroke"),
         new("TitleFontOutlineWidth", "Title outline width", "The stroke around title text. Use 0 for no outline.", "Overlay", SettingKind.Number, 0, 20, Aliases: "thickness"),
-        new("TitlePosition", "Title position", "Position on the thumbnail", "Overlay", SettingKind.Choice, Options: Enum.GetNames<EveOPreview.Preview.OverlayPosition>(), Aliases: "anchor location placement"),
+        new("TitlePosition", "Title position", "Position on the thumbnail", "Overlay", SettingKind.Choice, Options: Enum.GetNames<EveOPreview.Preview.OverlayPosition>(), Aliases: "anchor location placement", ModernOnly: true),
         new("TitleFontOffsetLeft", "Title horizontal offset", "Adjust the title from its chosen position, in pixels. Negative values are allowed.", "Overlay", SettingKind.Number, -10000, 10000, Aliases: "position x left"),
         new("TitleFontOffsetTop", "Title vertical offset", "Move the title from the top edge, in pixels. Negative values are allowed.", "Overlay", SettingKind.Number, -10000, 10000, Aliases: "position y top"),
         new("CycleSkipIndicatorStyle", "Skipped character marker", "The symbol beside a character's title while it is skipped in cycle groups.", "Overlay", SettingKind.Choice, Options: new[] { "Circle with slash", "Pause", "Cross" }, Aliases: "disabled skip icon symbol"),

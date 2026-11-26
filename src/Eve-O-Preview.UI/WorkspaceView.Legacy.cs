@@ -423,7 +423,7 @@ public sealed partial class WorkspaceView
         void Populate()
         {
             results.Children.Clear();
-            foreach (var item in SettingCatalog.All.Where(d => d.Matches(_search.Text?.Trim() ?? "")))
+            foreach (var item in SettingCatalog.All.Where(d => !d.ModernOnly && d.Matches(_search.Text?.Trim() ?? "")))
                 results.Children.Add(LegacyButton(item.Label, () => ShowLegacySettingDialog(item.Label, new[] { item.Key })));
         }
         _search.TextChanged += (_, _) => Populate();

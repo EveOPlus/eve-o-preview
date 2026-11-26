@@ -886,6 +886,7 @@ internal sealed class CountingWindowManager(IWindowManager inner) : IWindowManag
     public void MinimizeWindow(IntPtr handle, bool enableAnimation) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
     public void MoveWindow(IntPtr handle, int left, int top, int width, int height) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
     public void MaximizeWindow(IntPtr handle) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
+    public void ApplyClientLayout(IntPtr handle, EveOPreview.Configuration.ClientLayout layout) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
     public void PredictUpcomingClient(IntPtr upcomingHandle)
     {
         if (!AllowSourceActivation) throw new InvalidOperationException("Prediction requires the explicit switching check.");

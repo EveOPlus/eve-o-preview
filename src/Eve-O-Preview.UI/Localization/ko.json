@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "로그아웃 시 클라이언트의 마지막 위치 유지",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "게임 창 위치 기억이 켜져 있으면 최초 로그인 위치를 저장하고 복원합니다. 같은 프로세스에서 이후 로그아웃할 때는 저장된 배치를 바꾸지 않고 현재 위치를 유지합니다.",
+  "Preserve thumbnail last position on logout": "로그아웃 시 썸네일의 마지막 위치 유지",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "같은 클라이언트가 로그인 화면으로 돌아오면 미리 보기를 원래 위치에 유지하며, 새 로그인 미리 보기의 저장 위치는 변경하지 않습니다.",
   "Default width in pixels. Individual sizes scale proportionally.": "기본 너비(픽셀). 개별 크기는 비율을 유지하며 조절됩니다.",
   "Default height in pixels. Individual sizes scale proportionally.": "기본 높이(픽셀). 개별 크기는 비율을 유지하며 조절됩니다.",
   "Resize all": "모두 크기 조절",

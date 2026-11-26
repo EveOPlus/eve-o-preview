@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "الاحتفاظ بآخر موضع للعميل عند تسجيل الخروج",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "عند تفعيل تذكّر مواضع نوافذ اللعبة، يُحفظ موضع تسجيل الدخول الأول ويُستعاد. تحتفظ عمليات تسجيل الخروج اللاحقة ضمن العملية نفسها بالموضع الحالي دون تغيير التخطيط المحفوظ.",
+  "Preserve thumbnail last position on logout": "الاحتفاظ بآخر موضع للصورة المصغرة عند تسجيل الخروج",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "إبقاء المعاينة في موضعها عندما يعود العميل نفسه إلى شاشة تسجيل الدخول، دون تغيير الموضع المحفوظ لمعاينات تسجيل الدخول الجديدة.",
   "Default width in pixels. Individual sizes scale proportionally.": "العرض الافتراضي بالبكسل. تتغير الأحجام الفردية بشكل متناسب.",
   "Default height in pixels. Individual sizes scale proportionally.": "الارتفاع الافتراضي بالبكسل. تتغير الأحجام الفردية بشكل متناسب.",
   "Resize all": "تغيير حجم الكل",

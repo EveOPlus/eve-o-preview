@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "Laatste clientpositie behouden bij uitloggen",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Als het onthouden van spelvensterposities is ingeschakeld, wordt de eerste inlogpositie opgeslagen en hersteld. Later uitloggen in hetzelfde proces behoudt de huidige positie zonder de opgeslagen indeling te wijzigen.",
+  "Preserve thumbnail last position on logout": "Laatste miniatuurpositie behouden bij uitloggen",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "Houdt het voorbeeld op zijn plek wanneer dezelfde client terugkeert naar het inlogscherm, zonder de opgeslagen positie voor nieuwe inlogvoorbeelden te wijzigen.",
   "Default width in pixels. Individual sizes scale proportionally.": "Standaardbreedte in pixels. Individuele afmetingen worden evenredig geschaald.",
   "Default height in pixels. Individual sizes scale proportionally.": "Standaardhoogte in pixels. Individuele afmetingen worden evenredig geschaald.",
   "Resize all": "Alles schalen",

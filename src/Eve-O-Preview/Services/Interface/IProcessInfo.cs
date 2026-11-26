@@ -15,9 +15,17 @@
 //along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System;
+using System.Drawing;
 
 namespace EveOPreview.Services
 {
+    // Shared by successive window records for one OS process instance.
+    public sealed class ClientWindowSession
+    {
+        internal bool HasEnteredCharacterSession { get; set; }
+        internal Point? DetachedThumbnailLocation { get; set; }
+    }
+
     public interface IProcessInfo
     {
         /// <summary>
@@ -34,6 +42,10 @@ namespace EveOPreview.Services
         string ProcessName => "";
         bool IsEveClient => string.Equals(ProcessName, "ExeFile", StringComparison.OrdinalIgnoreCase);
         bool IsLoginClient => IsEveClient && string.Equals(Title, "EVE", StringComparison.OrdinalIgnoreCase);
+        // Session history, not a persisted character/account identity.
+        bool HasEnteredCharacterSession => IsEveClient && Title?.StartsWith("EVE - ", StringComparison.OrdinalIgnoreCase) == true;
+        bool EnteredCharacterFromInitialLogin => false;
+        ClientWindowSession WindowSession => null;
         string PreviewTitle => IsLoginClient ? "EVE" : IsEveClient ? Title : $"{ProcessName} ({ProcessId})";
     }
 }

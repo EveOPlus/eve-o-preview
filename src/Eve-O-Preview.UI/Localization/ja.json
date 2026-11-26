@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "ログアウト時にクライアントの直前の位置を保持",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "ゲームウィンドウの位置記憶が有効な場合、最初のログイン画面の位置を保存・復元します。同じプロセスでの以降のログアウトでは、保存済みレイアウトを変更せず現在の位置を保持します。",
+  "Preserve thumbnail last position on logout": "ログアウト時にサムネイルの直前の位置を保持",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "同じクライアントがログイン画面に戻ったとき、プレビューをその位置に保持し、新しいログインプレビュー用の保存位置は変更しません。",
   "Default width in pixels. Individual sizes scale proportionally.": "既定の幅（ピクセル）。個別のサイズは比率を保って拡大・縮小されます。",
   "Default height in pixels. Individual sizes scale proportionally.": "既定の高さ（ピクセル）。個別のサイズは比率を保って拡大・縮小されます。",
   "Resize all": "すべてサイズ変更",

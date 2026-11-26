@@ -27,7 +27,7 @@ namespace EveOPreview.Services.Interop
         public int showCmd;
         public System.Drawing.Point ptMinPosition;
         public System.Drawing.Point ptMaxPosition;
-        public System.Drawing.Rectangle rcNormalPosition;
+        public RECT rcNormalPosition;
 
         //Definitions For Different Window Placement Constants
         public const int SW_HIDE = 0;
@@ -42,5 +42,6 @@ namespace EveOPreview.Services.Interop
         public const int SW_SHOWMINNOACTIVE = 7;
         public const int SW_SHOWNA = 8;
         public const int SW_RESTORE = 9;
+        public const int WPF_ASYNCWINDOWPLACEMENT = 4;
     }
 }

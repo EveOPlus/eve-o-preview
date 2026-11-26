@@ -41,6 +41,7 @@ namespace EveOPreview.Services
         void CompleteThumbnailEdit(IntPtr id);
         Task UndoThumbnailEdit();
         void ApplyRuntimeSettings();
+        void ApplyLogoutThumbnailPositionSetting();
         void ApplyRegionLayout();
         void SetRegionEditCancel(Action cancel);
         Task UndockThumbnail(IntPtr id);

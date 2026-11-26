@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "退出角色时保留客户端最后位置",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "启用记住游戏窗口位置后，保存并恢复首次登录界面的位置。同一进程之后退出角色时保留当前位置，不更改已保存的布局。",
+  "Preserve thumbnail last position on logout": "退出角色时保留缩略图最后位置",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "同一客户端返回登录界面时，保持预览当前位置，不更改新登录预览的已保存位置。",
   "Default width in pixels. Individual sizes scale proportionally.": "默认宽度（像素）。各缩略图按比例调整大小。",
   "Default height in pixels. Individual sizes scale proportionally.": "默认高度（像素）。各缩略图按比例调整大小。",
   "Resize all": "调整全部大小",

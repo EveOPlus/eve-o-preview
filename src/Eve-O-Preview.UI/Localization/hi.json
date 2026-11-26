@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "लॉगआउट पर क्लाइंट की पिछली स्थिति बनाए रखें",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "गेम विंडो की स्थितियाँ याद रखने का विकल्प चालू होने पर, शुरुआती लॉगिन स्थिति सहेजें और बहाल करें। उसी प्रक्रिया में बाद के लॉगआउट वर्तमान स्थिति बनाए रखते हैं और सहेजा लेआउट नहीं बदलते।",
+  "Preserve thumbnail last position on logout": "लॉगआउट पर थंबनेल की पिछली स्थिति बनाए रखें",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "जब वही क्लाइंट लॉगिन स्क्रीन पर लौटे, तो पूर्वावलोकन को उसी जगह रखें और नए लॉगिन पूर्वावलोकनों की सहेजी स्थिति न बदलें।",
   "Default width in pixels. Individual sizes scale proportionally.": "पिक्सेल में डिफ़ॉल्ट चौड़ाई। अलग-अलग आकार समान अनुपात में बदलते हैं।",
   "Default height in pixels. Individual sizes scale proportionally.": "पिक्सेल में डिफ़ॉल्ट ऊँचाई। अलग-अलग आकार समान अनुपात में बदलते हैं।",
   "Resize all": "सभी का आकार बदलें",

@@ -34,6 +34,7 @@ namespace EveOPreview.Services.Implementation
         #region Private fields
         private readonly object _lockObj = new object();
         public IDictionary<IntPtr, IProcessInfo> ProcessCache { get; }
+        private readonly Dictionary<int, (long Started, ClientWindowSession Session)> _windowSessions = new();
         private IProcessInfo _currentProcessInfo;
         private readonly ILogger _logger;
         private readonly Func<Process[]> _enumerateProcesses;
@@ -119,11 +120,13 @@ namespace EveOPreview.Services.Implementation
             lock (_lockObj)
             {
             var knownProcesses = new HashSet<IntPtr>(ProcessCache.Keys);
+            var missingSessions = new HashSet<int>(_windowSessions.Keys);
             foreach (Process process in _enumerateProcesses())
             using (process)
             {
                 try
                 {
+                missingSessions.Remove(process.Id);
                 IntPtr mainWindowHandle = process.MainWindowHandle;
                 if (mainWindowHandle == IntPtr.Zero) continue;
                 string title = process.MainWindowTitle;
@@ -133,14 +136,14 @@ namespace EveOPreview.Services.Implementation
                 if (cachedProcess != null && cachedProcess.ProcessId != process.Id)
                 {
                     removedProcesses.Add(cachedProcess);
-                    cachedProcess.CloseKernelHandle();
                     ProcessCache.Remove(mainWindowHandle);
                     cachedProcess = null;
                 }
                 if (cachedProcess == null)
                 {
                     string name = process.ProcessName;
-                    var processInfo = new ProcessInfo(mainWindowHandle, process.OpenKernelHandle(), process.Id, title, name);
+                    var session = GetWindowSession(process);
+                    var processInfo = new ProcessInfo(mainWindowHandle, process.OpenKernelHandle(), process.Id, title, name, session);
                     ProcessCache.Add(mainWindowHandle, processInfo);
                     addedProcesses.Add(processInfo);
                 }
@@ -158,6 +161,7 @@ namespace EveOPreview.Services.Implementation
                 }
             }
 
+            foreach (var pid in missingSessions) _windowSessions.Remove(pid);
             foreach (IntPtr index in knownProcesses)
             {
                 var cachedProcess = this.ProcessCache[index];
@@ -179,6 +183,25 @@ namespace EveOPreview.Services.Implementation
             }
             }
             _identities?.ObserveProcesses(GetAllProcesses());
+        }
+
+        private ClientWindowSession GetWindowSession(Process process)
+        {
+            // Only read the creation time on window discovery. A PID can be reused
+            // before the next poll, including during a gap with no main window.
+            long started;
+            try { started = process.StartTime.ToFileTimeUtc(); }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                // A visible window may still be previewed when process queries are denied.
+                _windowSessions.Remove(process.Id);
+                return new ClientWindowSession();
+            }
+            if (_windowSessions.TryGetValue(process.Id, out var previous) && previous.Started == started)
+                return previous.Session;
+            var session = new ClientWindowSession();
+            _windowSessions[process.Id] = (started, session);
+            return session;
         }
 
         public IProcessInfo LookupCachedProcessByWindowHandle(IntPtr windowHandle)
@@ -208,6 +231,7 @@ namespace EveOPreview.Services.Implementation
             {
                 foreach (var process in ProcessCache.Values) process.CloseKernelHandle();
                 ProcessCache.Clear();
+                _windowSessions.Clear();
             }
         }
     }

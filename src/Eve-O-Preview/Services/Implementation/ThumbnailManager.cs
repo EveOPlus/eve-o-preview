@@ -165,11 +165,17 @@ namespace EveOPreview.Services
                 _configuration.PerClientThumbnailSizes[title] = ScaleSize(_configuration.PerClientThumbnailSizes[title], 1);
             if (_compatibilityMode != _configuration.EnableCompatibilityMode)
             {
+                var preservedLocations = _thumbnailViews.Values.Where(PreserveLoggedOutThumbnailPosition)
+                    .ToDictionary(view => view.Id, view => { view.ZoomOut(); return view.ThumbnailLocation; });
                 foreach (var view in _thumbnailViews.Values) view.Close();
                 _thumbnailViews.Clear();
                 _thumbnailActivationOrder.Clear();
                 _compatibilityMode = _configuration.EnableCompatibilityMode;
-                foreach (var process in _processMonitor.GetAllProcesses()) AddThumbnail(process);
+                foreach (var process in _processMonitor.GetAllProcesses())
+                {
+                    var view = AddThumbnail(process);
+                    if (preservedLocations.TryGetValue(view.Id, out var location)) view.ThumbnailLocation = location;
+                }
             }
             bool wasIgnoring = _ignoreViewEvents;
             _ignoreViewEvents = true;
@@ -180,7 +186,8 @@ namespace EveOPreview.Services
                     view.CancelInteraction();
                     view.ZoomOut();
                     view.SetSizeLimitations(_configuration.ThumbnailMinimumSize, _configuration.ThumbnailMaximumSize);
-                    if (!IsManageableThumbnail(view)) view.ThumbnailLocation = _configuration.LoginThumbnailLocation;
+                    if (!IsManageableThumbnail(view) && !PreserveLoggedOutThumbnailPosition(view))
+                        view.ThumbnailLocation = _configuration.LoginThumbnailLocation;
                 }
             }
             finally { _ignoreViewEvents = wasIgnoring; }
@@ -190,6 +197,31 @@ namespace EveOPreview.Services
             UpdateThumbnailTitleFont();
             _refreshThumbnailZOrder = true;
             RefreshThumbnails();
+        }
+
+        public void ApplyLogoutThumbnailPositionSetting()
+        {
+            if (_stopped || _configuration.GetThumbnailRegion(DEFAULT_CLIENT_TITLE) != null) return;
+            bool wasIgnoring = _ignoreViewEvents;
+            _ignoreViewEvents = true;
+            try
+            {
+                foreach (var view in _thumbnailViews.Values.Where(IsLoggedOutThumbnail))
+                {
+                    if (_selectionOrigins.ContainsKey(view)) CancelSelectionTransform();
+                    if (view.IsInteracting) view.CancelInteraction();
+                    // Position edits from the previous policy can refer to a different saved layout.
+                    if (_thumbnailUndo is { } undo && undo.Before.Views.TryGetValue(view, out var before)
+                        && before.Location != undo.After.Views[view].Location)
+                        _thumbnailUndo = null;
+                    if (_configuration.PreserveThumbnailPositionOnLogout) continue;
+                    view.ZoomOut();
+                    view.ThumbnailLocation = GetLoginThumbnailLocation(_activeClient.Title);
+                    view.SetGroupInteraction(false);
+                    view.Refresh(false);
+                }
+            }
+            finally { _ignoreViewEvents = wasIgnoring; }
         }
 
         public IThumbnailView GetClientByTitle(string title)
@@ -485,6 +517,7 @@ namespace EveOPreview.Services
 
             List<string> viewsAdded = new List<string>();
             List<string> viewsRemoved = new List<string>();
+            bool loginLayoutChanged = CaptureEnteringLogin(updatedProcesses);
 
             _logger.Verbose("ThumbnailManager.UpdateThumbnailsList: Processing changes. Added={AddedCount}, Updated={UpdatedCount}, Removed={RemovedCount}",
                 addedProcesses?.Count ?? 0, updatedProcesses?.Count ?? 0, removedProcesses?.Count ?? 0);
@@ -500,6 +533,12 @@ namespace EveOPreview.Services
                 ThumbnailViewLostFocus(view.Id);
                 ForgetThumbnailUndo(view);
                 RemoveThumbnailSelection(view.Id);
+                if (process.HasEnteredCharacterSession && process.WindowSession is { } session)
+                {
+                    view.CancelInteraction();
+                    view.ZoomOut();
+                    session.DetachedThumbnailLocation = view.ThumbnailLocation;
+                }
                 this._thumbnailViews.Remove(view.Id);
                 this._thumbnailActivationOrder.Remove(view.Id);
                 if (view.Title != ThumbnailManager.DEFAULT_CLIENT_TITLE)
@@ -551,11 +590,16 @@ namespace EveOPreview.Services
                     view.ZoomOut();
                     bool wasDocked = _configuration.GetThumbnailRegion(view.Title) != null;
                     view.Title = process.PreviewTitle;
+                    if (_activeClient.Handle == process.MainWindowHandle) _activeClient.Title = view.Title;
                     view.SetFrames(_configuration.ShowThumbnailFrames && _configuration.GetThumbnailRegion(view.Title) == null);
-                    if (wasDocked || _configuration.GetThumbnailRegion(view.Title) != null)
+                    if (process.IsLoginClient && process.HasEnteredCharacterSession)
+                    {
+                        if (!PreserveLoggedOutThumbnailPosition(view))
+                            view.ThumbnailLocation = GetLoginThumbnailLocation(_activeClient.Title);
+                    }
+                    else if (wasDocked || _configuration.GetThumbnailRegion(view.Title) != null)
                         view.ThumbnailLocation = _configuration.GetThumbnailLocation(view.Title, _activeClient.Title, _configuration.LoginThumbnailLocation);
                     view.ThumbnailSize = _configuration.GetThumbnailSize(view.Title);
-                    if (_activeClient.Handle == process.MainWindowHandle) _activeClient.Title = view.Title;
                     viewsAdded.Add(view.Title);
 
                     this.ApplyClientLayout(view.Id, view.Title);
@@ -563,6 +607,7 @@ namespace EveOPreview.Services
                 }
             }
 
+            if (loginLayoutChanged) await SaveLayoutChanges();
             if ((viewsAdded.Count > 0) || (viewsRemoved.Count > 0))
             {
                 _logger.Verbose("ThumbnailManager.UpdateThumbnailsList: Publishing thumbnail list update. Added={AddedCount}, Removed={RemovedCount}", 
@@ -580,9 +625,17 @@ namespace EveOPreview.Services
             view.SetSizeLimitations(_configuration.ThumbnailMinimumSize, _configuration.ThumbnailMaximumSize);
             view.ThumbnailSize = _configuration.GetThumbnailSize(view.Title);
             view.SetTopMost(_configuration.ShowThumbnailsAlwaysOnTop);
-            view.ThumbnailLocation = IsManageableThumbnail(view) || _configuration.GetThumbnailRegion(view.Title) != null
-                ? _configuration.GetThumbnailLocation(view.Title, _activeClient.Title, view.ThumbnailLocation)
-                : _configuration.LoginThumbnailLocation;
+            if (process.IsLoginClient && process.HasEnteredCharacterSession)
+            {
+                var detached = process.WindowSession?.DetachedThumbnailLocation;
+                view.ThumbnailLocation = detached.HasValue && PreserveLoggedOutThumbnailPosition(view)
+                    ? detached.Value : GetLoginThumbnailLocation(_activeClient.Title);
+            }
+            else
+                view.ThumbnailLocation = IsManageableThumbnail(view) || _configuration.GetThumbnailRegion(view.Title) != null
+                    ? _configuration.GetThumbnailLocation(view.Title, _activeClient.Title, view.ThumbnailLocation)
+                    : _configuration.LoginThumbnailLocation;
+            if (process.WindowSession != null) process.WindowSession.DetachedThumbnailLocation = null;
             _thumbnailViews.Add(view.Id, view);
             _thumbnailActivationOrder.Insert(0, view.Id);
             view.ThumbnailResized = ThumbnailViewResized;
@@ -704,14 +757,8 @@ namespace EveOPreview.Services
             {
                 _logger.Verbose("ThumbnailManager.RefreshThumbnails: Processing dequeued location change for {Title}", locationChange.Title);
                 
-                if ((locationChange.ActiveClient == this._activeClient.Title) && this._thumbnailViews.TryGetValue(locationChange.Handle, out var view))
-                {
-                    this.RaiseThumbnailLocationUpdatedNotification(view.Title);
-                }
-                else
-                {
-                    this.RaiseThumbnailLocationUpdatedNotification(locationChange.Title);
-                }
+                // The queued edit belongs to its original title even if the source logged out.
+                this.RaiseThumbnailLocationUpdatedNotification(locationChange.Title);
             }
 
             // Hide, show, resize and move
@@ -749,7 +796,7 @@ namespace EveOPreview.Services
                 if (!this._isHoverEffectActive && !view.IsInteracting)
                 {
                     // Do not even move thumbnails with default caption
-                    if (this.IsManageableThumbnail(view) || _configuration.GetThumbnailRegion(view.Title) != null)
+                    if (!PreserveLoggedOutThumbnailPosition(view) && (this.IsManageableThumbnail(view) || _configuration.GetThumbnailRegion(view.Title) != null))
                     {
                         view.ThumbnailLocation = this._configuration.GetThumbnailLocation(view.Title, this._activeClient.Title, view.ThumbnailLocation);
                     }
@@ -1173,8 +1220,7 @@ namespace EveOPreview.Services
                 return;
             }
 
-            // No need to apply layout for not yet logged-in clients
-            if (clientTitle == ThumbnailManager.DEFAULT_CLIENT_TITLE)
+            if (!CanTrackClientLayout(clientHandle, clientTitle))
             {
                 _logger.Verbose("ThumbnailManager.ApplyClientLayout: Default client title, skipping layout");
                 return;
@@ -1188,17 +1234,7 @@ namespace EveOPreview.Services
                 return;
             }
 
-            if (clientLayout.IsMaximized)
-            {
-                _logger.Verbose("ThumbnailManager.ApplyClientLayout: Maximizing window for {Title}", clientTitle);
-                this._windowManager.MaximizeWindow(clientHandle);
-            }
-            else
-            {
-                _logger.Verbose("ThumbnailManager.ApplyClientLayout: Restoring window for {Title} to ({X},{Y}) {Width}x{Height}", 
-                    clientTitle, clientLayout.X, clientLayout.Y, clientLayout.Width, clientLayout.Height);
-                this._windowManager.MoveWindow(clientHandle, clientLayout.X, clientLayout.Y, clientLayout.Width, clientLayout.Height);
-            }
+            _windowManager.ApplyClientLayout(clientHandle, clientLayout);
         }
 
         private void UpdateClientLayouts()
@@ -1211,37 +1247,61 @@ namespace EveOPreview.Services
 
             _logger.Verbose("ThumbnailManager.UpdateClientLayouts: Updating layouts for {ThumbnailCount} clients", this._thumbnailViews.Count);
 
-            foreach (KeyValuePair<IntPtr, IThumbnailView> entry in this._thumbnailViews)
+            bool changed = false;
+            foreach (IThumbnailView view in _thumbnailViews.Values)
             {
-                IThumbnailView view = entry.Value;
-
-                // No need to save layout for not yet logged-in clients
-                if (view.Title == ThumbnailManager.DEFAULT_CLIENT_TITLE)
-                {
-                    continue;
-                }
-
-                (int Left, int Top, int Right, int Bottom) position = this._windowManager.GetWindowPosition(view.Id);
-                int width = Math.Abs(position.Right - position.Left);
-                int height = Math.Abs(position.Bottom - position.Top);
-
-                var isMaximized = this._windowManager.IsWindowMaximized(view.Id);
-
-                if (!(isMaximized || this.IsValidWindowPosition(position.Left, position.Top, width, height)))
-                {
-                    _logger.Verbose("ThumbnailManager.UpdateClientLayouts: Invalid window position for {Title}, skipping", view.Title);
-                    continue;
-                }
-
-                _logger.Verbose("ThumbnailManager.UpdateClientLayouts: Saved layout for {Title}: ({X},{Y}) {Width}x{Height}, Maximized={IsMaximized}",
-                    view.Title, position.Left, position.Top, width, height, isMaximized);
-                
-                this._configuration.SetClientLayout(view.Title, new ClientLayout(position.Left, position.Top, width, height, isMaximized));
+                // Login windows share one profile key. Only the selected login
+                // screen may update it; another waiting window has no newer input.
+                if (view.Title == DEFAULT_CLIENT_TITLE && view.Id != _activeClient.Handle) continue;
+                if (CanTrackClientLayout(view.Id, view.Title))
+                    changed |= CaptureClientLayout(view.Id, view.Title);
             }
+            if (changed) _ = SaveLayoutChanges();
+        }
+
+        private bool CaptureClientLayout(IntPtr handle, string title)
+        {
+            if (_windowManager.IsWindowMinimized(handle)) return false;
+            var position = _windowManager.GetWindowPosition(handle);
+            int width = position.Right - position.Left, height = position.Bottom - position.Top;
+            bool maximized = _windowManager.IsWindowMaximized(handle);
+            if (width <= 0 || height <= 0 || (!maximized && !IsValidWindowPosition(position.Left, position.Top, width, height)))
+                return false;
+            var saved = _configuration.GetClientLayout(title);
+            if (saved != null && saved.X == position.Left && saved.Y == position.Top
+                && saved.Width == width && saved.Height == height && saved.IsMaximized == maximized) return false;
+            _configuration.SetClientLayout(title, new ClientLayout(position.Left, position.Top, width, height, maximized));
+            return true;
+        }
+
+        private bool CaptureEnteringLogin(ICollection<IProcessInfo> updated)
+        {
+            if (!_configuration.EnableClientLayoutTracking || !_configuration.PreserveClientPositionOnLogout || updated.Count == 0)
+                return false;
+            // A direct login need not activate a preview. Capture its geometry
+            // before applying the character layout. If several windows enter in
+            // the same poll, enumeration order cannot identify the user's window.
+            var entering = updated.Where(process => process.EnteredCharacterFromInitialLogin).ToArray();
+            if (entering.Length == 0) return false;
+            var owner = entering[0];
+            if (entering.Length > 1)
+            {
+                var foreground = _windowManager.GetForegroundWindowHandle();
+                owner = entering.FirstOrDefault(process => process.MainWindowHandle == foreground)
+                    ?? entering.FirstOrDefault(process => process.MainWindowHandle == _activeClient.Handle);
+            }
+            return owner != null && CaptureClientLayout(owner.MainWindowHandle, DEFAULT_CLIENT_TITLE);
+        }
+
+        private async Task SaveLayoutChanges()
+        {
+            try { await _mediator.Send(new SaveConfiguration()); }
+            catch (Exception ex) { _logger.Error(ex, "Could not save window and thumbnail layouts"); }
         }
 
         private void EnqueueLocationChange(IThumbnailView view)
         {
+            if (PreserveLoggedOutThumbnailPosition(view)) return;
             _logger.Verbose("ThumbnailManager.EnqueueLocationChange: Enqueueing location change for {Title} at ({X},{Y})", 
                 view.Title, view.ThumbnailLocation.X, view.ThumbnailLocation.Y);
             
@@ -1299,7 +1359,7 @@ namespace EveOPreview.Services
             }
         }
 
-        private async void RaiseThumbnailLocationUpdatedNotification(string title)
+        private void RaiseThumbnailLocationUpdatedNotification(string title)
         {
             if (string.IsNullOrEmpty(title) || (title == ThumbnailManager.DEFAULT_CLIENT_TITLE))
             {
@@ -1308,7 +1368,33 @@ namespace EveOPreview.Services
             }
 
             _logger.Verbose("ThumbnailManager.RaiseThumbnailLocationUpdatedNotification: Saving configuration");
-            await this._mediator.Send(new SaveConfiguration());
+            _ = SaveLayoutChanges();
+        }
+
+        private bool CanTrackClientLayout(IntPtr handle, string title)
+        {
+            if (title != DEFAULT_CLIENT_TITLE) return true;
+            // Historically login windows were never tracked. Opting in allows only
+            // the first login screen to read/write the shared EVE layout.
+            return _configuration.PreserveClientPositionOnLogout
+                && _processMonitor.LookupCachedProcessByWindowHandle(handle) is { IsLoginClient: true, HasEnteredCharacterSession: false };
+        }
+
+        private bool IsLoggedOutThumbnail(IThumbnailView view) =>
+            view.Title == DEFAULT_CLIENT_TITLE
+            && _processMonitor.LookupCachedProcessByWindowHandle(view.Id) is { IsLoginClient: true, HasEnteredCharacterSession: true };
+
+        private bool PreserveLoggedOutThumbnailPosition(IThumbnailView view) =>
+            _configuration.PreserveThumbnailPositionOnLogout && IsLoggedOutThumbnail(view)
+            && _configuration.GetThumbnailRegion(view.Title) == null;
+
+        private Point GetLoginThumbnailLocation(string activeClient) =>
+            _configuration.GetThumbnailLocation(DEFAULT_CLIENT_TITLE, activeClient, _configuration.LoginThumbnailLocation);
+
+        private void SaveThumbnailLocation(IThumbnailView view, string activeClient, Point location)
+        {
+            if (!PreserveLoggedOutThumbnailPosition(view))
+                _configuration.SetThumbnailLocation(view.Title, activeClient, location);
         }
 
         private bool IsManageableThumbnail(IThumbnailView view)

@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "Çıkışta istemcinin son konumunu koru",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Oyun penceresi konumlarını hatırlama açıkken ilk giriş konumunu kaydeder ve geri yükler. Aynı işlemdeki sonraki çıkışlar, kayıtlı düzeni değiştirmeden mevcut konumu korur.",
+  "Preserve thumbnail last position on logout": "Çıkışta küçük resmin son konumunu koru",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "Aynı istemci giriş ekranına döndüğünde önizlemeyi yerinde tutar; yeni giriş önizlemeleri için kaydedilen konumu değiştirmez.",
   "Default width in pixels. Individual sizes scale proportionally.": "Piksel cinsinden varsayılan genişlik. Tekil boyutlar orantılı olarak ölçeklenir.",
   "Default height in pixels. Individual sizes scale proportionally.": "Piksel cinsinden varsayılan yükseklik. Tekil boyutlar orantılı olarak ölçeklenir.",
   "Resize all": "Tümünü yeniden boyutlandır",

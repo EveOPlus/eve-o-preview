@@ -16,6 +16,7 @@
 
 using System;
 using System.Drawing;
+using EveOPreview.Configuration;
 
 namespace EveOPreview.Services
 {
@@ -29,6 +30,7 @@ namespace EveOPreview.Services
         void MinimizeWindow(IntPtr handle, bool enableAnimation);
         void MoveWindow(IntPtr handle, int left, int top, int width, int height);
         void MaximizeWindow(IntPtr handle);
+        void ApplyClientLayout(IntPtr handle, ClientLayout layout);
         (int Left, int Top, int Right, int Bottom) GetWindowPosition(IntPtr handle);
         bool IsWindowMaximized(IntPtr handle);
         bool IsWindowMinimized(IntPtr handle);

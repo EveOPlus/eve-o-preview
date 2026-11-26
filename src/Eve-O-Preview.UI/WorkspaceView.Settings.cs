@@ -191,7 +191,7 @@ public sealed partial class WorkspaceView
     {
         var searchableSettings = _hotkeyDiagnosticsUnlocked ? SettingCatalog.All.Append(SettingCatalog.HotkeyPassthroughDiagnostic) : SettingCatalog.All;
         var matches = searchableSettings.Where(s => (s.Key != "GlobalHotkeyTrigger" || _snapshot.Settings.GetValueOrDefault("HotkeyInputMethod", "Global") == "Global")
-            && (!_theme.Legacy || s.Page != "Hotkeys" && s.Page != "PreviewGraphics" && s.Key != "ShowCurrentSolarSystem" && !s.Key.StartsWith("SolarSystem", StringComparison.Ordinal))
+            && (!_theme.Legacy || !s.ModernOnly)
             && (s.Matches(_query) || _localization.Contains($"{L(s.Label)} {L(s.Description)} {L(PageLabel(s.Page))}", _query))).ToArray();
         var routes = new[] { ("Switching", "Cycle groups, hotkeys and keyboard shortcuts"), ("Clients", "Active clients and preview visibility"), ("ClientSettings", "Character colors & minimization"), ("Profiles", "Profiles, clone, rename, delete and profile accent color"), ("Appearance", "Appearance, themes, Light, Dark and Legacy") };
         var showGlobalShortcuts = "hide all show all minimize all minimise all global hotkey keyboard shortcuts ToggleHideAllActiveHotkey MinimizeAllClientsHotkey".Contains(_query, StringComparison.OrdinalIgnoreCase)

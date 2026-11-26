@@ -250,7 +250,7 @@ For screen-region docking, follow [RegionsView](../../Eve-O-Preview.UI/RegionsVi
 | [src/Eve-O-Preview/Services/Implementation/ForegroundWindowObserver.cs](../../../src/Eve-O-Preview/Services/Implementation/ForegroundWindowObserver.cs) | UI-thread foreground notifications, rooted callback and unhook lifetime. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/Services/Implementation/GlobalEvents.cs](../../../src/Eve-O-Preview/Services/Implementation/GlobalEvents.cs) | Synchronous profile-event bridge. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/Services/Implementation/HookService.cs](../../../src/Eve-O-Preview/Services/Implementation/HookService.cs) | Host injection, ownership/FPS/focus/audio pipe sender and cached install state. | [robin](robin.md) |
-| [src/Eve-O-Preview/Services/Implementation/ProcessInfo.cs](../../../src/Eve-O-Preview/Services/Implementation/ProcessInfo.cs) | PID, source HWND, title, owned kernel handle record. | [windows-and-thumbnails](windows-and-thumbnails.md) |
+| [src/Eve-O-Preview/Services/Implementation/ProcessInfo.cs](../../../src/Eve-O-Preview/Services/Implementation/ProcessInfo.cs) | PID, source HWND, title, owned kernel handle and observed character-session history. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/Services/Implementation/ProcessMonitor.cs](../../../src/Eve-O-Preview/Services/Implementation/ProcessMonitor.cs) | ExeFile and selected-application discovery, executable classification and HWND/PID lifecycle cache. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/Services/Implementation/ThumbnailManager.cs](../../../src/Eve-O-Preview/Services/Implementation/ThumbnailManager.cs) | Preview policy/lifecycle, MRU, hotkeys, cycling, hover/layout, delayed saves. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [ThumbnailManager.Selection.cs](../../Eve-O-Preview/Services/Implementation/ThumbnailManager.Selection.cs) | Session selection, group move/resize snapshots, bounded scaling and lifecycle cleanup. | [windows-and-thumbnails](windows-and-thumbnails.md#geometry-hovering-and-event-feedback) |
@@ -358,6 +358,9 @@ Update the appropriate subsystem table when adding, deleting or moving a source 
 | --- | --- |
 | `src/tests/Eve-O-Preview.Tests/Checks/ProfileWorkflowTests.cs` | Isolated profile migration/default/rollback/rename/clone workflow |
 | `src/tests/Eve-O-Preview.Tests/Checks/SettingsIntegrationTests.cs` | Private-desktop production settings/input/resource/affinity workflow |
+| [LogoutPositionTests.cs](../../tests/Eve-O-Preview.Tests/Checks/LogoutPositionTests.cs) | Game-window capture and placement, simultaneous logins, independent logout settings and renderer recreation |
+| [LogoutThumbnailInteractionTests.cs](../../tests/Eve-O-Preview.Tests/Checks/LogoutThumbnailInteractionTests.cs) | Logout polling, region precedence, preserved-position Undo and mixed group persistence |
+| [LogoutWindowReplacementTests.cs](../../tests/Eve-O-Preview.Tests/Checks/LogoutWindowReplacementTests.cs) | Process identity and kernel handle lifetime across window replacement, thumbnail position transfer and HWND reuse |
 | `src/tests/Eve-O-Preview.Tests/Checks/PipeLifecycleTests.cs` | Host deadlines and shutdown wire behavior |
 | `src/tests/Robin.NativeSmoke/Robin.NativeSmoke.csproj` | Optional native integration driver project |
 | `src/tests/Robin.NativeSmoke/Program.cs` | Production injection/protocol/lifecycle orchestration and separate allocation checks |

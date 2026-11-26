@@ -47,6 +47,9 @@ public sealed class SettingsIntegrationTests(ITestOutputHelper output)
     [InlineData("shutdown")]
     [InlineData("focus-window")]
     [InlineData("login-applications")]
+    [InlineData("logout-positions")]
+    [InlineData("window-session-discovery")]
+    [InlineData("logout-window-replacement")]
     public Task SettingsAndClientLifecycle(string scenario) => PrivateDesktopRunner.RunAsync("settings-" + scenario, output);
 
     internal static void RunScenario(string scenario)
@@ -58,6 +61,9 @@ public sealed class SettingsIntegrationTests(ITestOutputHelper output)
         else if (scenario == "shutdown") CheckShutdown();
         else if (scenario == "focus-window") CheckWindowFocus();
         else if (scenario == "login-applications") LoginApplicationTests.CheckLifecycle();
+        else if (scenario == "logout-positions") LogoutPositionTests.CheckLifecycle();
+        else if (scenario == "window-session-discovery") LogoutWindowReplacementTests.CheckDiscovery();
+        else if (scenario == "logout-window-replacement") LogoutWindowReplacementTests.CheckPreviewTransfer();
         else throw new ArgumentException(scenario);
     }
 

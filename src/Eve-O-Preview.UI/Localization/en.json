@@ -1,4 +1,8 @@
 {
+  "Preserve client last position on logout": "Preserve client last position on logout",
+  "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.",
+  "Preserve thumbnail last position on logout": "Preserve thumbnail last position on logout",
+  "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.": "Keep the preview where it was when the same client returns to the login screen, without changing the saved position for new login previews.",
   "Default width in pixels. Individual sizes scale proportionally.": "Default width in pixels. Individual sizes scale proportionally.",
   "Default height in pixels. Individual sizes scale proportionally.": "Default height in pixels. Individual sizes scale proportionally.",
   "Resize all": "Resize all",

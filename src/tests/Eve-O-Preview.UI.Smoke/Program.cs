@@ -144,6 +144,40 @@ internal static partial class Program
                 renders += 3;
                 if (theme != "Legacy")
                 {
+                    view.NavigatePreviewTab("Behavior"); Flush();
+                    var behaviorScroll = FindControl<ScrollViewer>(view, "preview-editor-scroll");
+                    behaviorScroll.Offset = new Avalonia.Vector(0, 110); Flush();
+                    foreach (string key in new[] { "PreserveClientPositionOnLogout", "PreserveThumbnailPositionOnLogout" })
+                    {
+                        var toggle = FindControl<ToggleSwitch>(view, "setting-" + key);
+                        Require(toggle.IsChecked == true, "Logout position options must default to on.");
+                        toggle.IsChecked = false; Flush();
+                        Require(!bool.Parse(backend.Read().Settings[key]), "Logout option must save independently.");
+                        FindControl<ToggleSwitch>(view, "setting-" + key).IsChecked = true; Flush();
+                    }
+                    window.Height = 720; Flush();
+                    Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-logout-positions.png"));
+                    window.Height = 560; Flush();
+                    renders++;
+                    FindControl<TextBox>(view, "search-settings").Text = "logout"; Flush();
+                    Require(view.GetVisualDescendants().OfType<ToggleSwitch>().Count(control => control.Name is
+                        "setting-PreserveClientPositionOnLogout" or "setting-PreserveThumbnailPositionOnLogout") == 2,
+                        "Logout search must expose both editable settings.");
+                }
+                else
+                {
+                    view.Navigate("LegacySearch"); Flush();
+                    FindControl<TextBox>(view, "search-settings").Text = ""; Flush();
+                    var results = view.GetVisualDescendants().OfType<Button>().Select(button => button.Content as string).ToHashSet();
+                    Require(results.Contains("Use compatibility capture") && results.Contains("Title font family"),
+                        "Legacy search must retain its capture and font controls.");
+                    foreach (var key in new[] { "PreserveClientPositionOnLogout", "PreserveThumbnailPositionOnLogout",
+                        "PreviewOverlayRenderer", "HotkeyInputMethod", "GlobalHotkeyTrigger", "ShowCurrentSolarSystem",
+                        "SolarSystemColor", "SolarSystemPlacement", "SolarSystemFontSize", "TitlePosition" })
+                        Require(!results.Contains(SettingCatalog.Find(key)!.Label), $"Legacy search exposed the modern setting {key}.");
+                }
+                if (theme != "Legacy")
+                {
                     view.Navigate("Switching"); Flush(); Click(view, "switching-global");
                     var inputMode = FindControl<ComboBox>(view, "setting-HotkeyInputMethod");
                     Require(inputMode.SelectedItem?.ToString() == "Global", "Global input must be the default method.");

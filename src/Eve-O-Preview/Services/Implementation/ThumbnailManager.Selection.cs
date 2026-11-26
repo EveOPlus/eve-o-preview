@@ -70,13 +70,13 @@ sealed partial class ThumbnailManager
     public void EndSelectionTransform(IntPtr id)
     {
         if (_selectionAnchor?.Id != id) return;
-        var anchor = _selectionAnchor;
+        // Persist the completed gesture once, before a profile switch can discard
+        // its named members' edits. The grabbed thumbnail can be session-only.
+        var memberToSave = _selectionMoved ? _selectionOrigins.Keys.FirstOrDefault(IsManageableThumbnail) : null;
         _selectionAnchor = null;
         foreach (var view in _selectionOrigins.Keys) view.SetGroupInteraction(false);
         _selectionOrigins.Clear();
-        // All members' locations are already in memory. Queue just one normal save,
-        // rather than sending a save for each member on every pointer update.
-        if (_selectionMoved) EnqueueLocationChange(anchor);
+        if (memberToSave != null) RaiseThumbnailLocationUpdatedNotification(memberToSave.Title);
     }
 
     private bool ApplySelectionMove(IThumbnailView anchor)
@@ -88,7 +88,7 @@ sealed partial class ThumbnailManager
         {
             var view = entry.Key;
             view.ThumbnailLocation = entry.Value.Location + delta;
-            _configuration.SetThumbnailLocation(view.Title, _activeClient.Title, view.ThumbnailLocation);
+            SaveThumbnailLocation(view, _activeClient.Title, view.ThumbnailLocation);
             view.Refresh(false);
         }
         _selectionMoved = true;
