@@ -54,7 +54,8 @@ public sealed partial class StaticDataTests
                 Assert.False((await service.UpdateStaticDataAsync()).Success);
                 Assert.Equal(42, service.Build); Assert.NotNull(service.ReadRecord("futureDataset", "test-key"));
                 http.Broken = false; http.Hold = true;
-                var update = service.UpdateStaticDataAsync(); await http.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                var update = service.UpdateStaticDataAsync();
+                await http.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
                 service.CancelStaticDataUpdate(); Assert.False((await update).Success); Assert.Equal(42, service.Build);
                 http.Hold = false;
                 Assert.True((await service.UpdateStaticDataAsync()).Success); Assert.Equal(43, service.Build);

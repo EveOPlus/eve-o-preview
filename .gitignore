@@ -2,6 +2,7 @@ bin/
 obj/
 publish/
 tools/
+/.dotnet/
 src/.vs/
 *.suo
 *.user

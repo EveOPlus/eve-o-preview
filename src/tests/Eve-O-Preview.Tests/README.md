@@ -1,6 +1,6 @@
 # EVE-O Preview tests
 
-Requires Windows and the .NET 10 SDK.
+Requires Windows and the .NET 11 SDK.
 
 In Visual Studio, open `EVE-O-Preview.sln`, build the test project, then open
 **Test > Test Explorer** and choose **Run All**. Individual cases can also be run
@@ -19,7 +19,9 @@ To run just the hidden-thumbnail recovery case:
 dotnet test tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj --filter "DisplayName~HiddenWindowRecovery"
 ```
 
-The project uses xUnit v3 and the Visual Studio test adapter. It covers the following behaviors:
+The project uses xUnit v3 with the Visual Studio test adapter. The `xunit.v3.mtp-off`
+package keeps `dotnet test` in VSTest mode and supports the custom private-desktop
+entry point. The suite covers the following behaviors:
 
 - Augments checks cover complete shared log reads, duplicate delivery, rollover,
   storage migration/restart, activity counters, simulation isolation, static-data

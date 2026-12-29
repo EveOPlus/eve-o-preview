@@ -2,8 +2,10 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using HelixToolkit.Geometry;
+using HelixToolkit.SharpDX;
 using HelixToolkit.Wpf.SharpDX;
-using SharpDX;
+using System.Numerics;
 
 namespace EveOMock
 {

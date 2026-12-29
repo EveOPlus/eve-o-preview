@@ -24,6 +24,7 @@ The short `AGENTS.md` files provide discovery and local constraints, while the p
 | [UI review and preservation map](docs/ai/ui-review.md) | Source UI/UX audit, legacy control parity, theme and profile identity requirements, future DPS/ESI boundaries |
 | [Windows and thumbnails](docs/ai/windows-and-thumbnails.md) | Discovery, DWM/static rendering, overlays, MRU z-order, focus, hotkeys, prediction, CPU affinity, ownership |
 | [Preview rendering](docs/ai/preview-rendering.md) | Portable presentation/graphics contracts, Windows DWM and native composition, compatibility fallback and validation |
+| [Avalonia 12 implementation brief](docs/ai/avalonia-migration.md#avalonia-12-implementation-brief) | Windows overlay ownership, package alignment, regression checks and the boundary for future Linux support |
 | [Augments: combat logs, alpha, DPS and location](docs/ai/combat-logs.md) | Event-driven shared file reads, automatic/manual folder selection, parsed storage, classification, thumbnail styling and simulation |
 | [Log language and event parsing](docs/ai/log-languages.md) | Automatic/manual log language, overview markup, multilingual combat/travel/decloak/mining/bounty events and SDE names |
 | [Robin and native integration](docs/ai/robin.md) | Injection lifecycle, pipe bytes, DXGI vtable hooks, frame pacing, audio interception, sidecar diagnostics |
@@ -57,7 +58,7 @@ flowchart TD
     P --> S[DebuggerSidecar: host crash diagnostics]
 ```
 
-The main process owns desktop UI, persisted settings, discovery, and switching decisions. Avalonia owns desktop lifetime, settings, tray, dialogs, thumbnail windows and overlay hosts. [Eve-O-Preview.UI](Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) targets plain `net10.0` and communicates through snapshots and commands without native handle types. Windows adapters preserve DWM images, DirectComposition graphics, nonactivation, global input and native integration. Linux support requires future capture/input/window adapters. Robin runs inside each target process and affects its rendering/audio. A pipe reply proves communication, not that every native hook is healthy. The sidecar debugs the preview host, not the injected game processes. See the [migration inventory and acceptance report](docs/ai/avalonia-migration.md) for current verification and remaining gates.
+The main process owns desktop UI, persisted settings, discovery, and switching decisions. Avalonia owns desktop lifetime, settings, tray, dialogs, thumbnail windows and overlay hosts. [Eve-O-Preview.UI](Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) targets plain `net11.0` and communicates through snapshots and commands without native handle types. Windows adapters preserve DWM images, DirectComposition graphics, nonactivation, global input and native integration. Linux support requires future capture/input/window adapters. Robin runs inside each target process and affects its rendering/audio. A pipe reply proves communication, not that every native hook is healthy. The sidecar debugs the preview host, not the injected game processes. See the [migration inventory and acceptance report](docs/ai/avalonia-migration.md) for current verification and remaining gates.
 
 ## Find a feature quickly
 
@@ -108,6 +109,21 @@ These are source-observed designs, not performance measurements. Before changing
 ## Prompt starters
 
 Use the concrete task in place of brackets. Avoid asking for broad cleanup when the desired outcome is a feature-specific fix.
+
+**Migrate to Avalonia 12 with Win32-owned DirectComposition overlays**
+
+```text
+Read AGENTS.md, src/AGENTS.md, src/README.md and the applicable project guides.
+Follow the Avalonia 12 implementation brief in src/docs/ai/avalonia-migration.md.
+Keep .NET 11 and preserve existing work. Move Windows DirectComposition overlays
+to owned Win32 popups, prove same-window recovery on the current version, then
+upgrade the host, portable UI and both headless smoke projects to Avalonia 12.2.2.
+Keep the Avalonia image window, persistent DWM sessions and portable Linux boundary.
+Integrate regression checks, run the documented build, dependency, desktop,
+mixed-DPI and performance checks, and update affected Markdown in place.
+Report measured results, regressions and unverified cases. Use isolated outputs.
+Leave live clients, profiles, release artifacts and the Git index untouched.
+```
 
 **Implement or fix a feature**
 

@@ -60,24 +60,23 @@ For screen-region docking, follow [RegionsView](../../Eve-O-Preview.UI/RegionsVi
 
 | File | Responsibility / review note | Guide |
 | --- | --- | --- |
+| [global.json](../../../global.json) | Stable .NET 11 SDK selection and optional local SDK path. | [build-and-test](build-and-test.md) |
 | [src/EVE-O-Preview.sln](../../../src/EVE-O-Preview.sln) | Full solution including app, Robin, Mock, tests, and release tooling. | [build-and-test](build-and-test.md) |
 
 ## Manual Mock application
 
 | File | Responsibility / review note | Guide |
 | --- | --- | --- |
-| [src/Eve-O-Mock/App.config](../../../src/Eve-O-Mock/App.config) | Framework 4.8 runtime configuration matching this legacy project. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/App.xaml](../../../src/Eve-O-Mock/App.xaml) | WPF startup resource/application declaration. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/App.xaml.cs](../../../src/Eve-O-Mock/App.xaml.cs) | WPF application code-behind. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/Eve-O-Mock.csproj](../../../src/Eve-O-Mock/Eve-O-Mock.csproj) | Project target, dependencies, configuration, artifacts and build inclusion. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/MainWindow.xaml](../../../src/Eve-O-Mock/MainWindow.xaml) | Swap-chain HelixToolkit viewport and camera. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/MainWindow.xaml.cs](../../../src/Eve-O-Mock/MainWindow.xaml.cs) | Rotating randomized cube/window for manual preview observation. | [build-and-test](build-and-test.md) |
-| [src/Eve-O-Mock/Properties/AssemblyInfo.cs](../../../src/Eve-O-Mock/Properties/AssemblyInfo.cs) | Legacy assembly identity/version metadata. | [build-and-test](build-and-test.md) |
+| [src/Eve-O-Mock/Properties/AssemblyInfo.cs](../../../src/Eve-O-Mock/Properties/AssemblyInfo.cs) | WPF theme lookup, COM visibility and CLS compliance. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/Properties/Resources.Designer.cs](../../../src/Eve-O-Mock/Properties/Resources.Designer.cs) | Generated resource/settings accessors and defaults. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/Properties/Resources.resx](../../../src/Eve-O-Mock/Properties/Resources.resx) | Resource schema/designer metadata; binary payloads are not C# logic. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/Properties/Settings.Designer.cs](../../../src/Eve-O-Mock/Properties/Settings.Designer.cs) | Generated resource/settings accessors and defaults. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Mock/Properties/Settings.settings](../../../src/Eve-O-Mock/Properties/Settings.settings) | Designer settings schema/defaults. | [build-and-test](build-and-test.md) |
-| [src/Eve-O-Mock/packages.config](../../../src/Eve-O-Mock/packages.config) | Legacy exact package versions; restore into src/packages. | [build-and-test](build-and-test.md) |
 
 ## Robin injected library
 
@@ -109,7 +108,6 @@ For screen-region docking, follow [RegionsView](../../Eve-O-Preview.UI/RegionsVi
 | [src/Eve-O-Preview/LICENSE.txt](../../../src/Eve-O-Preview/LICENSE.txt) | Packaged GPL v3 text; identical to root LICENSE. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Preview/Launch Eve-O Preview with Verbose Logging.cmd](<../../../src/Eve-O-Preview/Launch Eve-O Preview with Verbose Logging.cmd>) | Starts app with -v; does not change working directory. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Preview/Program.cs](../../../src/Eve-O-Preview/Program.cs) | STA startup, single-instance workaround, logger, Autofac composition, sidecar dispatch. | [application-and-configuration](application-and-configuration.md) |
-| [src/Eve-O-Preview/app.config](../../../src/Eve-O-Preview/app.config) | Legacy .NET Framework startup declaration; project target is authoritative. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Preview/app.manifest](../../../src/Eve-O-Preview/app.manifest) | asInvoker, uiAccess=false, DPI declarations and historical OS comments. | [build-and-test](build-and-test.md) |
 | [src/Eve-O-Preview/icon.ico](../../../src/Eve-O-Preview/icon.ico) | Binary application icon; metadata only. | [build-and-test](build-and-test.md) |
 
@@ -375,7 +373,7 @@ The [UI review](ui-review.md) describes control-preservation requirements; the [
 
 | File | Purpose |
 | --- | --- |
-| [src/Eve-O-Preview.UI/Eve-O-Preview.UI.csproj](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | Portable net10.0 Avalonia UI library and pinned theme/font dependencies |
+| [src/Eve-O-Preview.UI/Eve-O-Preview.UI.csproj](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | Portable net11.0 Avalonia UI library and pinned theme/font dependencies |
 | [src/Eve-O-Preview.UI/WorkspaceContract.cs](../../Eve-O-Preview.UI/WorkspaceContract.cs) | Platform-independent snapshots, settings commands, result and backend interface |
 | [src/Eve-O-Preview.UI/SettingCatalog.cs](../../Eve-O-Preview.UI/SettingCatalog.cs) | Setting metadata, discoverable labels, sections and input definitions |
 | [src/Eve-O-Preview.UI/WorkspaceApp.cs](../../Eve-O-Preview.UI/WorkspaceApp.cs) | Avalonia application initialization and Fluent theme resources |

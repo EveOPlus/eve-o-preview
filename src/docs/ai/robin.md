@@ -4,7 +4,7 @@ The Avalonia desktop host and Robin run in separate processes. The desktop migra
 
 ## Build and process boundary
 
-Robin targets .NET 10, x64, `PublishAot=true`, `NativeLib=Shared`. Publish it; a managed build DLL cannot be injected. `Initialize` is `uint Initialize(IntPtr)` with unmanaged Stdcall, matching a Windows thread entry point. Initialization is guarded once per loaded module. SharpDX supplies the dummy D3D11 device/swapchain; the extended swapchain interface is queried through the native COM ABI because SharpDX's reflective generic wrapper construction failed in the published AOT test.
+Robin targets .NET 11, x64, `PublishAot=true`, `NativeLib=Shared`. Publish it; a managed build DLL cannot be injected. `Initialize` is `uint Initialize(IntPtr)` with unmanaged Stdcall, matching a Windows thread entry point. Initialization is guarded once per loaded module. SharpDX supplies the dummy D3D11 device/swapchain; the extended swapchain interface is queried through the native COM ABI because SharpDX's reflective generic wrapper construction failed in the published AOT test.
 
 Desktop Autofac, MediatR and Serilog do not extend into Robin. Frame and audio exception callbacks must avoid recurring allocations, routine logging and IPC. Settings, pipe parsing and explicit diagnostics may allocate off those paths. A render thread creates its precision timer on first use; do not describe the complete runtime as GC-free.
 

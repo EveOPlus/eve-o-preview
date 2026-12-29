@@ -199,10 +199,10 @@ flowchart LR
   entry/offset/total commits. No database dependency enters Robin or the portable
   UI. `Logs/Combat.sqlite` is beside the resolved global settings file, following
   the existing portable/AppData policy. No EVE directory is written to.
-  The native dependency is pinned through `SQLitePCLRaw.bundle_e_sqlite3` 3.0.5
-  (SQLite 3.53.4), avoiding the old 2.1.11 transitive native library. See the
-  [maintainer's upgrade guidance](https://github.com/ericsink/SQLitePCL.raw/blob/main/v3.md)
-  and [old native library advisory](https://github.com/advisories/GHSA-2m69-gcr7-jv3q).
+  `Microsoft.Data.Sqlite` brings in `SQLitePCLRaw.bundle_e_sqlite3` 3.0.5.
+  The host directly references `SQLite` 3.55.0 so the bundled native engine
+  includes [upstream security fixes](https://www.sqlite.org/cves.html) beyond
+  the bundle minimum.
 - `CombatLogStore.Activity` owns the version-2 activity tables and durable hit counts, maxima,
   distinct damage counterparties and repair totals/counts. Contributions remain
   per source so an ambiguous listener retracts everything even after retention.

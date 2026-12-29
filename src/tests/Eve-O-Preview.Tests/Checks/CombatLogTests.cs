@@ -760,6 +760,7 @@ public sealed class CombatLogTests
     [Fact]
     public async Task WatcherFollowsConcurrentFilesPartialWritesRotationAndRestartWithoutPolling()
     {
+        var cancellation = TestContext.Current.CancellationToken;
         using var folder = new TempFolder(); using var logger = new LoggerConfiguration().CreateLogger();
         string logs = System.IO.Path.Combine(folder.Path, "logs"); Directory.CreateDirectory(System.IO.Path.Combine(logs, "Gamelogs")); Directory.CreateDirectory(System.IO.Path.Combine(logs, "Chatlogs"));
         var preferences = new ApplicationPreferences(System.IO.Path.Combine(folder.Path, "settings.json"), logger);
@@ -779,16 +780,16 @@ public sealed class CombatLogTests
             writer.Write(Encoding.UTF8.GetBytes("\r\n")); writer.Flush(flushToDisk: true);
             await WaitFor(service, x => Total(x) == 100);
             string second = System.IO.Path.Combine(logs, "Gamelogs", "20260913_120001_1.txt");
-            await File.WriteAllTextAsync(second, Header() + Hit(amount: 200));
+            await File.WriteAllTextAsync(second, Header() + Hit(amount: 200), cancellation);
             await WaitFor(service, x => Total(x) == 300);
             // Old file still receives a late entry after the replacement file exists.
             writer.Write(Encoding.UTF8.GetBytes(Hit(amount: 50))); writer.Flush(flushToDisk: true);
             await WaitFor(service, x => Total(x) == 350);
             string renamed = second.Replace("120001", "120002"); File.Move(second, renamed);
             await service.RescanLogsAsync();
-            await Task.Delay(150); Assert.Equal(350, Total(service.ReadLogs()));
+            await Task.Delay(150, cancellation); Assert.Equal(350, Total(service.ReadLogs()));
             string local = System.IO.Path.Combine(logs, "Chatlogs", "Local_20260913_120000.txt");
-            await File.WriteAllTextAsync(local, "Channel Name: Local\r\nListener: Pilot One\r\n[ 2026.09.13 12:00:00 ] EVE System > Channel changed to Local : Jita\r\n", Encoding.Unicode);
+            await File.WriteAllTextAsync(local, "Channel Name: Local\r\nListener: Pilot One\r\n[ 2026.09.13 12:00:00 ] EVE System > Channel changed to Local : Jita\r\n", Encoding.Unicode, cancellation);
             await WaitFor(service, x => x.Characters.Any(c => c.SolarSystem == "Jita"));
             Assert.Equal("Jita", service.CurrentSystems.GetSystem("Pilot One"));
             service.SimulationRequested += _ => Task.FromResult(CommandResult.Ok());
@@ -797,14 +798,14 @@ public sealed class CombatLogTests
             Interlocked.Add(ref time, 11);
             await WaitFor(service, x => x.Characters.All(c => c.Categories.All(k => k.Dps.Incoming == 0 && k.Dps.Outgoing == 0)));
             long reads = service.Diagnostics.Reads;
-            await Task.Delay(400, TestContext.Current.CancellationToken);
+            await Task.Delay(400, cancellation);
             Assert.Equal(reads, service.Diagnostics.Reads); // Display decay never polls EVE files.
         }
-        finally { service.Dispose(); await service.Completion.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { service.Dispose(); await service.Completion.WaitAsync(TimeSpan.FromSeconds(5), cancellation); }
         var restarted = new CombatLogService(preferences, null, logger, database, Catalog(), Clock);
         try
-        { await WaitFor(restarted, x => Total(x) == 350 && x.Characters.Any(c => c.SolarSystem == "Jita")); await Task.Delay(100); Assert.Equal(350, Total(restarted.ReadLogs())); }
-        finally { restarted.Dispose(); await restarted.Completion.WaitAsync(TimeSpan.FromSeconds(5)); }
+        { await WaitFor(restarted, x => Total(x) == 350 && x.Characters.Any(c => c.SolarSystem == "Jita")); await Task.Delay(100, cancellation); Assert.Equal(350, Total(restarted.ReadLogs())); }
+        finally { restarted.Dispose(); await restarted.Completion.WaitAsync(TimeSpan.FromSeconds(5), cancellation); }
     }
 
     [Fact]

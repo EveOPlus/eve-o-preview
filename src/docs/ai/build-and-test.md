@@ -9,20 +9,23 @@ artifact paths, performance limits and outstanding acceptance gates.
 | Entry point | Current role |
 | --- | --- |
 | [Source solution](../../EVE-O-Preview.sln) | Application, Robin, Mock, tests and release tooling. Open this solution for Test Explorer. Its Build configuration selects release tooling plus Debug Robin/tests; it is not an ordinary Release build. |
-| [Application](../../Eve-O-Preview/Eve-O-Preview.csproj) | net10.0-windows, Avalonia desktop lifetime and all shipping windows. Windows adapters retain DWM, DirectComposition and global input. Debug is x64; publishing uses win-x64. No Forms/WPF runtime or Robin project reference. |
-| [Portable UI](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | net10.0 Avalonia workspace and palettes, with no process/HWND contract. |
+| [Application](../../Eve-O-Preview/Eve-O-Preview.csproj) | net11.0-windows, Avalonia desktop lifetime and all shipping windows. Windows adapters retain DWM, DirectComposition and global input. Debug is x64; publishing uses win-x64. No Forms/WPF runtime or Robin project reference. |
+| [Portable UI](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | net11.0 Avalonia workspace and palettes, with no process/HWND contract. |
 | [Preview contracts](../../Eve-O-Preview.Preview/Eve-O-Preview.Preview.csproj) | Toolkit-independent image/scene contracts and physical-pixel snap session. |
 | [UI smoke](../../tests/Eve-O-Preview.UI.Smoke/Eve-O-Preview.UI.Smoke.csproj) | Headless/Skia workspace renders using a controlled backend. |
 | [Portable overlay smoke](../../tests/Eve-O-Preview.Preview.Smoke/Eve-O-Preview.Preview.Smoke.csproj) | Retained scenes and finite animations; does not establish Linux capture/hosting. |
 | [Renderer harness](../../tests/Preview.RenderingSmoke/README.md) | Opt-in synthetic/live production image and overlay checks. Desktop readback/performance require an interactive desktop. |
 | [Tests](../../tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj) | Windows xUnit v3 executable, Visual Studio adapter and custom private-desktop dispatch. Forms/WPF remain test-only for source/reference fixtures. |
 | [Robin](../../Eve-O-Preview.Robin/Eve-O-Preview.Robin.csproj) | Unsafe x64 NativeAOT shared library; managed build does not prove native publish/load/hook success. |
-| [Mock](../../Eve-O-Mock/Eve-O-Mock.csproj) | Separate WPF Framework 4.8 fixture, packages.config, assembly name ExeFile. |
+| [Mock](../../Eve-O-Mock/Eve-O-Mock.csproj) | Separate .NET 11 WPF fixture with HelixToolkit, assembly name ExeFile. |
 | [Build](../../../build/Build.csproj) | Cake release pipeline with cleanup, download, signing and packaging effects. |
 
 The nested application-only solution omits tests and Robin. The development
-prerequisite is the Windows .NET 10 SDK; no tracked global.json pins a patch.
-The historical application app.config does not determine its current target.
+prerequisite is the Windows x64 .NET 11 SDK. [global.json](../../../global.json)
+selects stable 11.0.101 or a later 11.0 feature band or patch. The system SDK
+takes priority over an optional SDK extracted into the ignored root `.dotnet`
+folder. For a local-only SDK, set `$env:DOTNET_ROOT = (Resolve-Path ..\.dotnet).Path`
+from `src` before starting framework-dependent executables and test workers.
 
 ## Routine commands
 
@@ -39,6 +42,14 @@ suite on an integrated change. Timing-sensitive checks run serially; do not
 benchmark alongside builds or competing native checks. An absolute OutputPath
 under ignored src/bin preserves baselines without replacing development output.
 Use --no-build only after building the same configuration and current sources.
+
+## Dependency checks
+
+Run `dotnet package list --project EVE-O-Preview.sln --vulnerable --include-transitive`
+and `dotnet package list --project EVE-O-Preview.sln --outdated` with NuGet.org
+available. Repeat both for each smoke project under `tests` outside the solution.
+Review native SQLite separately against the [upstream fixes](https://www.sqlite.org/cves.html).
+Publish Robin with the current patched SDK to check its NativeAOT toolchain.
 
 ## Test Explorer and private desktop workers
 
@@ -108,27 +119,34 @@ input-to-visible latency. Restore foreground, cursor and source state after
 authorized interaction. Do not manufacture gameplay input.
 
 The separate Mock rotates a cube to reveal frozen previews. ExeFile is its
-process-discovery contract, not an EVE performance/audio model. It requires
-Framework 4.8 targeting/build tools and restored src/packages. A Mock build failure
-does not by itself establish that the application or tests cannot build.
+process-discovery contract. Run the WPF fixture with the .NET 11 Desktop Runtime.
+The Debug executable remains at `Eve-O-Mock/bin/Debug/ExeFile.exe`.
 
 ## Standalone publishing and resources
 
-The shipping app requires the .NET 10 runtime, not Windows Desktop Runtime.
+The shipping app requires the .NET 11 runtime, not Windows Desktop Runtime.
 System.Drawing.Common remains an explicit Windows capture/changed-scene
-rasterization adapter. Avalonia stays pinned to 11.3.20.
+rasterization adapter. Keep Avalonia aligned across the host, UI and both
+headless smoke projects. Version 11.3.24 exposes the protected rendering hooks
+used by `ThumbnailOverlay`. [Avalonia 12.2.2](https://github.com/AvaloniaUI/Avalonia/blob/12.2.2/src/Avalonia.Controls/TopLevel.cs)
+restricts them to its own assembly. The [Avalonia 12 implementation brief](avalonia-migration.md#avalonia-12-implementation-brief)
+moves DirectComposition to an owned Win32 popup so the overlay no longer
+needs framework rendering hooks. The [prototype measurements](preview-rendering-review.md#windows-overlay-ownership)
+cover isolated builds. Repeat the checks on the integrated host and both
+headless projects before changing the production validation claims.
 
 Fody excludes Eve-O-Preview.UI and Eve-O-Preview.Preview from Costura so a stale
 loose assembly cannot shadow an embedded newer copy during development. The SDK
 bundles them, Avalonia/Skia/HarfBuzz, ColorPicker and native SQLite in single-file
-publishing. Icons, fonts, damage/platform SVGs and the offline catalog stay
+publishing. Only native libraries are extracted to disk. Managed assemblies load
+from the bundle. Icons, fonts, damage/platform SVGs and the offline catalog stay
 embedded. The license, verbose launcher and public certificate stay separate.
 AboutBox source/designer/resources remain tracked but excluded from compilation.
 
 Publish into a new ignored directory; Cake is not needed:
 
 ```powershell
-dotnet publish .\Eve-O-Preview\Eve-O-Preview.csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSelfContained=false -p:UsedAvaloniaProducts= -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:OutputPath=C:\dev\eve-o-preview\src\bin\publish-check\build\ -o .\bin\publish-check\package
+dotnet publish .\Eve-O-Preview\Eve-O-Preview.csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSelfContained=false -p:UsedAvaloniaProducts= -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:OutputPath=C:\dev\eve-o-preview\src\bin\publish-check\build\ -o .\bin\publish-check\package
 $validation = Start-Process -FilePath '.\bin\publish-check\package\EVE-O Preview.exe' -ArgumentList '--validate-desktop --validation-output C:\dev\eve-o-preview\src\bin\publish-check\results' -WindowStyle Hidden -Wait -PassThru
 $validation.ExitCode
 ```

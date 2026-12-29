@@ -48,12 +48,13 @@ public sealed class CharacterPortraitCacheTests
         var response = new TaskCompletionSource<HttpResponseMessage>();
         fixture.Handler.Reply = _ => response.Task;
         var cache = fixture.CreateCache();
-        Assert.Equal(fixture.Jpeg, await cache.GetCharacterPortraitAsync(95465272).WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(fixture.Jpeg, await cache.GetCharacterPortraitAsync(95465272).WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
         Assert.False(response.Task.IsCompleted);
         Assert.Equal(1, fixture.Handler.Count);
         response.SetResult(Ok(fixture.Jpeg));
         var deadline = DateTime.UtcNow.AddSeconds(3);
-        while (File.GetLastWriteTimeUtc(path) <= oldTime.AddSeconds(1) && DateTime.UtcNow < deadline) await Task.Delay(10);
+        while (File.GetLastWriteTimeUtc(path) <= oldTime.AddSeconds(1) && DateTime.UtcNow < deadline)
+            await Task.Delay(10, TestContext.Current.CancellationToken);
         Assert.True(File.GetLastWriteTimeUtc(path) > oldTime.AddSeconds(1));
         Assert.Equal(fixture.Jpeg, await cache.GetCharacterPortraitAsync(95465272));
         Assert.Equal(1, fixture.Handler.Count);

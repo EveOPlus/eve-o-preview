@@ -13,13 +13,13 @@ Keep an eye on your EVE characters and switch between them with a click or a hot
 ## Start here
 
 1. Download the application ZIP from [Releases](https://github.com/EveOPlus/eve-o-preview/releases/latest), rather than the source-code archive. Extract the **whole archive** into a folder of your choice. Keep its companion files together.
-2. Install the **.NET 10 Runtime for Windows x64** from [Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if it is not already installed. The current application uses .NET 10. The developer SDK and Windows Desktop Runtime are not required.
+2. Install the **.NET 11 Runtime for Windows x64** from [Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) if it is not already installed. The developer SDK and Windows Desktop Runtime are not required.
 3. Set each EVE client's display mode to **Fixed Window** or **Window Mode**. Exclusive fullscreen is not supported by the previews.
 4. Run `EVE-O Preview.exe` and log in your characters. Either application can start first. If the settings window does not appear, double-click EVE-O's icon in the Windows system tray, including the hidden-icons area.
 5. Click a character's preview to switch to that client. Right-click a preview and choose **Move**, **Resize all**, or **Resize > Resize individual** to arrange it.
 6. Open **Previews & layout** to adjust size, titles and highlights. Open **Switching & hotkeys** to set up a character cycle.
 
-Use a Windows x64 system supported by .NET 10. EVE-O Preview requires Windows; Linux and macOS are not supported.
+Use a Windows x64 system supported by .NET 11. EVE-O Preview requires Windows; Linux and macOS are not supported.
 
 **Already using EVE-O?** Back up your [profiles and global settings](#profiles-backups-and-updates), exit the old copy completely, then extract the new release. Use **Appearance → Legacy** for the familiar compact layout.
 
@@ -295,7 +295,7 @@ Select **Save character settings** to apply, or **Discard character edits** to u
 | A character is missing from cycling | Check group membership, order and the temporary skip marker |
 | A title looks different from the editor | Apply the changes, check Actual size versus Fit width, and check for a per-character active border override |
 | A setting did not save | Look for Apply, validation feedback or Retry; confirm the active profile |
-| The application asks for a runtime | Install the **Windows x64 .NET 10 Desktop Runtime**, not only the base .NET or ASP.NET runtime |
+| The application asks for a runtime | Install the [.NET 11 Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) |
 | Settings disappeared after moving or updating | Check both the portable and Local AppData storage locations above |
 
 For help, [pop into Discord and say hi](https://discord.gg/HzQHBtTEcB). To [report a bug](https://github.com/EveOPlus/eve-o-preview/issues), include the version from **Help & about**, steps to reproduce, theme, number of clients and relevant display settings. The included **Launch Eve-O Preview with Verbose Logging.cmd** can collect more detail. Review logs before sharing them because they can contain character names and local paths.

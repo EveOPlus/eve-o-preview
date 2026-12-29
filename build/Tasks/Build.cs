@@ -29,7 +29,7 @@ namespace Build.Tasks
 	{
 		public override void Run(Context context)
 		{
-            context.Information("Build started for .NET 10...");
+            context.Information("Build started for .NET 11...");
 
             context.DotNetPublish(Configuration.MainSolutionName, new DotNetPublishSettings
             {
@@ -45,7 +45,6 @@ namespace Build.Tasks
                     .WithProperty("PublishSelfContained", "false")
                     .WithProperty("OutputPath", context.BuildOutputFolder + "/app/")
                     .WithProperty("IncludeNativeLibrariesForSelfExtract", "true")
-                    .WithProperty("IncludeAllContentForSelfExtract", "true")
             });
 
 			context.DotNetPublish(Configuration.RobinSolutionName, new DotNetPublishSettings

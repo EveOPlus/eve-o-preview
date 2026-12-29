@@ -1,6 +1,6 @@
 # Optional native integration check
 
-Requires Windows x64, .NET 10, the Visual Studio C++ toolchain/Windows SDK, and a hardware D3D11 device. Run from `src` in an x64 Developer PowerShell. This is separate from the ordinary xUnit suite because it compiles native code and injects a DLL into a controlled child process.
+Requires Windows x64, .NET 11, the Visual Studio C++ toolchain/Windows SDK, and a hardware D3D11 device. Run from `src` in an x64 Developer PowerShell. This is separate from the ordinary xUnit suite because it compiles native code and injects a DLL into a controlled child process.
 
 ```powershell
 ./tests/Robin.NativeSmoke/build-probe.ps1
@@ -8,7 +8,7 @@ dotnet publish ./Eve-O-Preview.Robin/Eve-O-Preview.Robin.csproj -c Release -r wi
 if ($LASTEXITCODE -ne 0) { throw 'Native publish failed' }
 dotnet build ./tests/Robin.NativeSmoke/Robin.NativeSmoke.csproj -c Debug
 if ($LASTEXITCODE -ne 0) { throw 'Smoke driver build failed' }
-./tests/Robin.NativeSmoke/bin/Debug/net10.0-windows/Robin.NativeSmoke.exe ./bin/robin-native-check/Eve-O-Preview.Robin.dll ./tests/Robin.NativeSmoke/bin/native/probe.exe
+./tests/Robin.NativeSmoke/bin/Debug/net11.0-windows/Robin.NativeSmoke.exe ./bin/robin-native-check/Eve-O-Preview.Robin.dll ./tests/Robin.NativeSmoke/bin/native/probe.exe
 ```
 
 `IlcUseEnvironmentalTools=true` uses the loaded VS compiler environment, useful when SDK tool discovery cannot find vswhere. Check every exit code: a failed publish can otherwise leave an old DLL at the output path. The smoke output prints the loaded version and exact SHA-256. Restore again if an IDE build replaces the assets file without the win-x64 target. Cake is not needed.
@@ -27,7 +27,7 @@ The synthetic audio DLL uses `/NOENTRY`: it has no CRT loader callback on its co
 To exercise production injection/lifecycle in Eve-O-Mock instead:
 
 ```powershell
-./tests/Robin.NativeSmoke/bin/Debug/net10.0-windows/Robin.NativeSmoke.exe ./bin/robin-native-check/Eve-O-Preview.Robin.dll ./Eve-O-Mock/bin/Debug/ExeFile.exe
+./tests/Robin.NativeSmoke/bin/Debug/net11.0-windows/Robin.NativeSmoke.exe ./bin/robin-native-check/Eve-O-Preview.Robin.dll ./Eve-O-Mock/bin/Debug/ExeFile.exe
 ```
 
 This starts a fresh Mock and closes only that child. Its HelixToolkit rendering is not used as a DXGI Present pacing assertion.
@@ -35,7 +35,7 @@ This starts a fresh Mock and closes only that child. Its HelixToolkit rendering 
 For an interactive-desktop focus check with four owned Mock instances:
 
 ```powershell
-./tests/Robin.NativeSmoke/bin/Debug/net10.0-windows/Robin.NativeSmoke.exe ./bin/robin-native-check/Eve-O-Preview.Robin.dll --focus-mock ./Eve-O-Mock/bin/Debug/ExeFile.exe
+./tests/Robin.NativeSmoke/bin/Debug/net11.0-windows/Robin.NativeSmoke.exe ./bin/robin-native-check/Eve-O-Preview.Robin.dll --focus-mock ./Eve-O-Mock/bin/Debug/ExeFile.exe
 ```
 
 This changes foreground between those four test windows for 16 cycles at 60/1/1 FPS, checks actual foreground and message processing, clears native settings, then closes only its own children. Run on the input desktop when the user is ready for focus changes. It does not synthesize a hotkey or validate EVE-specific input handling.

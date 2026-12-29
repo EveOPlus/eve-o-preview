@@ -100,7 +100,7 @@ public sealed partial class StaticDataTests
             void Sql(string sql) { using var q = db.CreateCommand(); q.CommandText = sql; q.ExecuteNonQuery(); }
             long records = Scalar("SELECT COUNT(*) FROM records"), blocks = Scalar("SELECT SUM(length(data)) FROM blocks");
             Sql("DROP TABLE combat_index; UPDATE combat SET platform=2 WHERE id=50; CREATE TRIGGER fail_upgrade BEFORE INSERT ON combat BEGIN SELECT RAISE(ABORT,'test rollback'); END");
-            Assert.Throws<SqliteException>(() => StaticDataDatabase.UpgradeCombatIndex(path));
+            Assert.Throws<SqliteException>(() => StaticDataDatabase.UpgradeCombatIndex(path, TestContext.Current.CancellationToken));
             Assert.Equal(2, Scalar("SELECT platform FROM combat WHERE id=50"));
             Assert.True(Scalar("SELECT COUNT(*) FROM names") > 0);
             Assert.Equal(0, Scalar("SELECT COUNT(*) FROM sqlite_master WHERE name='combat_index'"));
@@ -112,7 +112,7 @@ public sealed partial class StaticDataTests
                 Assert.Equal(WeaponPlatform.Blaster, (await offline.ReadSimulationCatalogAsync()).Weapons.Single(x => x.Id == 50).Attack.Platform);
                 Assert.Equal("kept for future features", offline.ReadRecord("futureDataset", "test-key").RootElement.GetProperty("value").GetString());
             }
-            Assert.False(StaticDataDatabase.UpgradeCombatIndex(path));
+            Assert.False(StaticDataDatabase.UpgradeCombatIndex(path, TestContext.Current.CancellationToken));
             Assert.Equal(records, Scalar("SELECT COUNT(*) FROM records")); Assert.Equal(blocks, Scalar("SELECT SUM(length(data)) FROM blocks"));
             Assert.Equal(StaticDataDatabase.CombatIndexVersion, Scalar("SELECT version FROM combat_index"));
         }

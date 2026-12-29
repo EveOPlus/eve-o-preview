@@ -28,6 +28,12 @@ namespace EveOPreview.View
 {
     public partial class ClientNameInputBox
     {
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool IsWaitingOnUserInput { get; set; }
+
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public string SelectedClientName { get; set; }
+
         public ClientNameInputBox()
         {
             InitializeComponent();

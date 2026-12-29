@@ -97,7 +97,7 @@ While native graphics owns the overlay, `ThumbnailOverlay` suspends Avalonia's
 unused rendering with the protected `StopRendering` lifecycle method after show
 and native window-state restoration. This reduces redundant framework graphics
 resources without replacing the HWND or modifying the DWM image host. In the
-pinned [Avalonia 11.3.20 TopLevel](https://github.com/AvaloniaUI/Avalonia/blob/11.3.20/src/Avalonia.Controls/TopLevel.cs),
+pinned [Avalonia 11.3.24 TopLevel](https://github.com/AvaloniaUI/Avalonia/blob/11.3.24/src/Avalonia.Controls/TopLevel.cs),
 `StopRendering` removes the top-level from `MediaContext`; `StartRendering`
 reenables it. Suspension does not promise to dispose every resource already
 allocated by the framework. Do not dispose its renderer or reflect into internals
@@ -127,7 +127,26 @@ large zoom/font allocation. `SurfaceAllocationCount` and `SurfaceUploadCount`
 distinguish allocation reuse from avoided drawing. Surface reuse reduces churn;
 it does not eliminate rasterization/upload of changed text.
 
-The composition arrangement was checked with Avalonia 11.3.20 and actual Windows compositor pixels before integrating the host. Both DWM source and destination are top-level windows, as required by [DwmRegisterThumbnail](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmregisterthumbnail); no native child image surface or bitmap copy is substituted. A separately owned transparent Avalonia top-level accepts the native DirectComposition target while Avalonia owns its lifetime. The permanent [rendering harness](../../tests/Preview.RenderingSmoke/README.md) `--host-proof` exercises the production host using a controlled source and backdrop: source `FF0F5AB4` blends to `FF082D5A` at 50% whole-window opacity; half-red tint produces `FF872D5A`; full-red tint retains all four green edges and every sampled opaque white title pixel. Native graphics passed the compositor border and title checks. During forced fallback to compatibility graphics, the overlay kept its HWND but all 338 sampled opaque title pixels disappeared. The original and updated DWM backends produced identical fallback images. This overlay painting issue remains open. Compatibility tint clips to the inset image's `AlertBounds`, preserving the host-drawn frame, and clearing selection restores full-image tint. Renderer switching retains the image HWND/DWM relationship. The source-lifetime phase exercises real source minimize/restore, then production manager removal/recreation through controlled discovery snapshots; a same-title new source produces new pixels and all registrations balance at disposal. These checks preserve foreground and do not establish EVE discovery, physical device-loss or live gameplay behavior; those have separate validation boundaries.
+Both DWM source and destination are top-level windows, as required by
+[DwmRegisterThumbnail](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmregisterthumbnail).
+The production [rendering harness](../../tests/Preview.RenderingSmoke/README.md)
+`--host-proof` checks actual compositor pixels with a controlled source and
+backdrop. Source `FF0F5AB4` blends to `FF082D5A` at 50% whole-window opacity.
+Half-red tint produces `FF872D5A`. Full-red tint retains all four green edges
+and every sampled opaque white title pixel.
+
+On .NET 11 with Avalonia 11.3.24 the production host retained the overlay HWND
+and all 338 sampled title pixels through forced fallback. An earlier missing-title
+failure did not reproduce. Keep the pixel assertion because handle continuity
+alone cannot establish that painting resumed. Compatibility tint clips to the
+inset image's `AlertBounds`, preserving the frame until selection clears.
+Renderer switching retains the image HWND and DWM registration. The source
+lifetime fixture minimizes and restores its source, then exercises manager
+removal and recreation through controlled discovery snapshots. A same-title
+replacement produces new pixels and registrations balance at disposal.
+These checks preserve foreground. Live discovery, gameplay and physical device
+loss need separate validation. The [Win32 overlay experiment](preview-rendering-review.md#windows-overlay-ownership)
+describes the proposed Avalonia 12 migration and its separate test coverage.
 
 Native visual construction runs from back to front. `AddVisual` passes `insertAbove = false` with a null reference visual to append above existing siblings, matching [the Windows API semantics](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositionvisual-addvisual). The previous value inserted later children underneath earlier ones; a synthetic compositor capture demonstrated damage tint covering the title and active frame. The correction keeps both above the tint. Treat this as a corrected baseline defect when comparing captures.
 

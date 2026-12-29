@@ -2,13 +2,70 @@
 
 ## Acceptance status
 
-Production cutover is implemented and packaged for local review. Full release
-acceptance remains open: native-host GPU allocation increased, one maintenance
-batch and one live foreground interval need investigation, and sustained
-resource/input-latency validation has not been completed. The baseline is commit `1b2b15a`
-on `AvaloniaUI`, with a clean working tree at the start. Avalonia remains pinned to
-11.3.20; the host targets .NET 10 on Windows. The separate .NET Framework WPF mock
-application is outside the production UI migration.
+The production Windows host uses .NET 11 and Avalonia 11.3.24. Avalonia owns
+the image and overlay windows. The [Win32 overlay experiment](preview-rendering-review.md#windows-overlay-ownership)
+validated a candidate for 12.2.2 in isolated builds. The production migration
+and its acceptance checks remain open. The original Forms-to-Avalonia comparison
+uses commit `1b2b15a` on `AvaloniaUI`. Use the optimized 11.3.24 host as the
+baseline for the next upgrade. The separate WPF mock is outside scope.
+
+## Avalonia 12 implementation brief
+
+Start with the [migration prompt](../../README.md#prompt-starters),
+[design and measurements](preview-rendering-review.md#windows-overlay-ownership),
+[production rendering guide](preview-rendering.md), [Windows interaction rules](windows-and-thumbnails.md)
+and [build and test guide](build-and-test.md). If available, the ignored
+`.ai-work/win32-overlay/edge/` tree contains the prototype with immediate frame
+recovery and extended tests. Keep production and all permanent tests buildable
+from a clean checkout without that tree.
+
+1. **Isolate the host change on 11.3.24.** Record a fresh baseline. Keep
+   Avalonia's desktop lifetime, settings, thumbnail image window, menus and
+   input handling. Give the DirectComposition overlay a same-thread Win32
+   popup owned by the image HWND. Reuse the renderer and shared scene. Preserve
+   click-through, nonactivation, MRU order, menu guards, physical client bounds,
+   zoom, opacity, native hide/restore and deferred hidden updates. Release the
+   composition target before destroying its HWND. Cover owner-driven teardown
+   and repeated disposal. Keep Win32 and GDI dependencies in the Windows host.
+2. **Prove recovery.** Handle creation, update and device-health failures on
+   the same popup. Replay the latest scene and immediately restore the image
+   inset, highlight and tint bounds. Keep the image HWND and healthy DWM
+   registration. Bound software buffer usage at maximum zoom and skip unchanged
+   updates. Preserve explicit Legacy graphics selection and the independent
+   Legacy UI theme. Keep the portable renderer usable without a second window
+   or Windows handles. Linux capture and input remain separate work.
+3. **Upgrade together.** Align Avalonia packages in `Eve-O-Preview`,
+   `Eve-O-Preview.UI`, `Eve-O-Preview.UI.Smoke` and `Eve-O-Preview.Preview.Smoke`
+   on 12.2.2. Use [public replacements](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes)
+   for window decorations, input placeholders and clipboard calls. Remove the
+   overlay's dependency on `StopRendering` and `StartRendering`. Avoid private
+   framework APIs. Recheck Win32 input hooks, menu resources, tray behavior
+   and [session query, cancellation and confirmed shutdown](application-and-configuration.md)
+   against the upgraded framework. Preserve profile keys and user settings.
+4. **Integrate the evidence.** Update tests coupled to Avalonia overlay
+   inheritance or private fields, retaining the dependency exclusions in
+   `DesktopDependencyTests`. Cover native ownership, actual hit targets, focus,
+   overlapping pairs, active-frame recovery before maintenance, changed glyphs
+   after hidden updates, resize, renderer switching and balanced disposal.
+   Move the relevant prototype assertions into the existing xUnit suite and
+   [rendering harness](../../tests/Preview.RenderingSmoke/README.md). Keep real
+   display checks opt-in. Run the full serial suite, both headless smoke projects,
+   NuGet vulnerability checks including transitive packages, and isolated
+   single-file `--validate-desktop` and `--validate-workspace` checks.
+5. **Compare the integrated build.** Run `--host-proof` and `--mixed-dpi`
+   on the interactive desktop, including 100% and 150% when available. Repeat
+   the matched twelve-preview workload from the rendering review serially.
+   Compare dedicated GPU allocation, private memory, handles, maintenance
+   timings, focus and DWM counts with the fresh baseline. Measure fallback
+   separately. Investigate material regressions. Report unavailable checks
+   explicitly and keep prototype results separate from integrated results.
+
+Update the applicable `AGENTS.md` files, source README and index, production
+rendering, Windows, application, migration and build guides, and affected test
+READMEs in place. Replace superseded ownership diagrams, API references and
+test assumptions. Keep measured scope and remaining hardware or live-client
+checks together. Keep Linux plans in developer documentation. Use isolated
+outputs and leave release packaging, live-client state and profiles untouched.
 
 ## Ownership and dependency order
 
@@ -21,10 +78,9 @@ application is outside the production UI migration.
 | Manager dispatch/timers, shared menu styling, project/dependency cutover | Lead | Avalonia dispatcher priorities, coalesced updates, production dependency audit |
 | Existing test migration, harnesses, packaging, integration review | Lead | Existing xUnit/private-desktop infrastructure and standalone publish |
 
-Workers own non-overlapping files. Shared contracts are agreed before integration.
-The native Avalonia/DWM/DirectComposition prototype is a prerequisite for broad
-thumbnail integration. Native timing and live-input checks run serially without
-concurrent builds. Source HWND, destination HWND and process identity stay distinct.
+The table describes the original desktop cutover. For the Avalonia 12 change,
+keep the source HWND, image HWND, overlay HWND and process identity distinct.
+Run native timing and input checks serially without concurrent builds.
 
 ## Production dependency inventory
 
@@ -55,6 +111,11 @@ The excluded AboutBox source/resources are historical. ResX reader/writer names
 in resource metadata are build-time descriptors, not runtime UI dependencies.
 
 ## Feature and validation matrix
+
+These results describe the original Forms-to-Avalonia cutover, including its
+package and performance comparison. Use the [current production measurements](preview-rendering.md#current-validation-and-open-acceptance-gates)
+and the [isolated Win32 comparison](preview-rendering-review.md#windows-overlay-ownership)
+when evaluating the next migration. Neither establishes integrated 12.2.2 coverage.
 
 | Area | Required coverage | Current evidence |
 | --- | --- | --- |
@@ -146,11 +207,11 @@ $evidence = 'C:\dev\eve-o-preview\src\bin\avalonia-migration'
 dotnet test tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj -c Debug -p:UsedAvaloniaProducts= -nodeReuse:false "-p:OutputPath=$evidence\integrated\tests\" --logger 'trx;LogFileName=final.trx' --results-directory "$evidence\integrated\results" -- xUnit.ParallelizeTestCollections=false
 dotnet test tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj -c Debug --no-build --list-tests "-p:OutputPath=$evidence\integrated\tests\"
 dotnet run --project tests/Eve-O-Preview.UI.Smoke/Eve-O-Preview.UI.Smoke.csproj -c Debug -p:UsedAvaloniaProducts= -- --output bin/avalonia-migration/ui-smoke
-dotnet run --project tests/Preview.Smoke/Preview.Smoke.csproj -c Debug -p:UsedAvaloniaProducts= -- --output bin/avalonia-migration/portable-preview
+dotnet run --project tests/Eve-O-Preview.Preview.Smoke/Eve-O-Preview.Preview.Smoke.csproj -c Debug -p:UsedAvaloniaProducts= -- --output bin/avalonia-migration/portable-preview
 dotnet build tests/Preview.RenderingSmoke/Preview.RenderingSmoke.csproj -c Debug -p:UsedAvaloniaProducts= "-p:OutputPath=$evidence\migrated-renderer\"
 & "$evidence\migrated-renderer\Preview.RenderingSmoke.exe" --host-proof --output "$evidence\native-host-proof"
 & "$evidence\migrated-renderer\Preview.RenderingSmoke.exe" --mixed-dpi --output "$evidence\mixed-dpi"
-dotnet publish Eve-O-Preview/Eve-O-Preview.csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSelfContained=false -p:UsedAvaloniaProducts= -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -nodeReuse:false "-p:OutputPath=$evidence\release-final\" -o bin/avalonia-migration/publish-final
+dotnet publish Eve-O-Preview/Eve-O-Preview.csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSelfContained=false -p:UsedAvaloniaProducts= -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -nodeReuse:false "-p:OutputPath=$evidence\release-final\" -o bin/avalonia-migration/publish-final
 ```
 
 Copy only the executable into a fresh directory for the bundle check; then use
@@ -229,17 +290,18 @@ these results do not support an unconditional no-regression claim.
   pair and live keyboard latency distributions. Short maintenance timings measure
   native/host work, not input-to-visible or game-frame latency.
 - Validate ordinary published Main startup against an isolated client, in addition
-  to the executable's isolated desktop/workspace modes. Four existing live clients
-  already have Robin loaded. Ordinary startup would claim their native ownership
-  and replace settings even when injection is disabled; the protocol cannot read
-  every field needed to restore that state. Their settings were left intact.
-- Physical monitor transitions cover 100% and 125%. The 150%/200% cases use
-  synthetic scale messages. Physical driver reset and actual Windows shutdown
-  remain separate from tested device-failure and session-message paths.
+  to the executable's isolated desktop/workspace modes. Ordinary startup can
+  claim existing Robin sessions and replace settings even when injection is
+  disabled. The protocol cannot read every field needed to restore that state.
+- The original desktop migration exercised physical 100% and 125% monitors.
+  Its 150% and 200% checks used synthetic messages. The separate Win32 prototype
+  exercised real 100% and 150% displays. Repeat physical transitions on the
+  integrated version. Physical driver reset and actual Windows shutdown remain
+  separate from tested device-failure and session-message paths.
 
 ## Design and review decisions
 
-Avalonia 11.3.20 remains pinned. The application uses one classic desktop lifetime;
+Avalonia 11.3.24 remains pinned. The application uses one classic desktop lifetime;
 native hook threads have small message-only HWNDs and never run a second UI
 framework. The physical-pixel adapter owns the conversion between persisted
 client/outer geometry and Avalonia DIPs. Native source activation precedes

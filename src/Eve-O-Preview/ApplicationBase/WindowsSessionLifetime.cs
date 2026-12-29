@@ -7,10 +7,10 @@ using Serilog;
 namespace EveOPreview;
 
 /// <summary>
-/// Avalonia 11.3.20's hidden dispatch window raises desktop ShutdownRequested during
+/// Avalonia 11.3.24's hidden dispatch window raises desktop ShutdownRequested during
 /// WM_QUERYENDSESSION. Windows has not committed to ending the session at that point.
 /// Intercept only the session pair so cancelled OS queries preserve windows, drafts and services.
-/// See Avalonia 11.3.20 Win32Platform.WndProc; revisit when changing framework versions.
+/// See Avalonia 11.3.24 Win32Platform.WndProc; revisit when changing framework versions.
 /// </summary>
 internal sealed class WindowsSessionLifetime : IDisposable
 {

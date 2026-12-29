@@ -75,7 +75,7 @@ Legacy's nine original tabs. `WorkspacePreviewRenderingTests` compares title
 and highlight pixels with the original native controls; the portable fixture
 does not claim native font-rendering accuracy.
 
-The project targets plain `net10.0` and does not reference the Windows app. This
+The project targets plain `net11.0` and does not reference the Windows app. This
 is a UI portability check, not Linux support for Windows preview capture, focus,
 audio interception or CPU services. The Windows test suite separately covers the
 platform adapter. Real desktop keyboard/focus, screen-reader and high-DPI checks

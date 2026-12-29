@@ -10,10 +10,6 @@ namespace EveOPreview.View
         /// </summary>
         private System.ComponentModel.IContainer components = null;
 
-        public bool IsWaitingOnUserInput { get; set; }
-
-        public string SelectedClientName { get; set; }
-
         /// <summary>
         /// Clean up any resources being used.
         /// </summary>
