@@ -137,7 +137,7 @@ public sealed partial class CombatLogView
             group.Children.Add(Text(label, 12));
             var picker = new AutoCompleteBox { Name = name, ItemsSource = choices, MinimumPrefixLength = 0,
                 FilterMode = AutoCompleteFilterMode.Contains, ValueMemberBinding = new Binding("Name"),
-                Watermark = L("Search…"), HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 32,
+                PlaceholderText = L("Search…"), HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 32,
                 MaxDropDownHeight = 260, IsTextCompletionEnabled = false, SelectedItem = current, Text = current?.ToString() ?? "" };
             picker.SelectionChanged += (_, _) => { if (!_disposed) { changed(picker.SelectedItem as T); RefreshPreview(); } };
             picker.TextChanged += (_, _) =>

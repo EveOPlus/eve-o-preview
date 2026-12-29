@@ -20,9 +20,14 @@ internal static class Program
         Console.SetError(output);
         try
         {
-            Infrastructure.TestAvalonia.Initialize();
+            // These two probes enumerate their own process and measure its handles.
+            // Only the synthetic Form should contribute a candidate main window.
+            // Starting an unrelated compositor also adds asynchronous handle churn.
+            if (args[1] is not ("settings-window-session-discovery" or "settings-resources"))
+                Infrastructure.TestAvalonia.Initialize();
             if (args[1].StartsWith("thumbnail-mouse-")) ThumbnailMouseTests.Check(args[1][16..]);
             else if (args[1] == "pointer-thread-exit") PointerDispatchTests.CheckNativeThreadExit();
+            else if (args[1] == "pointer-menu-release") PointerDispatchTests.CheckMenuRelease();
             else if (args[1] == "hotkey-lifecycle") HotkeyTests.CheckLifecycle();
             else if (args[1] == "feature-controls") FeatureAvailabilityTests.CheckControls();
             else if (args[1] == "workspace-host") WorkspaceHostTests.CheckHost();

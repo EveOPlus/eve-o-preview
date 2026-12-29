@@ -368,7 +368,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             Padding = new Thickness(9, 5, 7, 5), Margin = new Thickness(0, 0, 14, 0), MaxWidth = 440,
             HorizontalAlignment = HorizontalAlignment.Left, Child = profile };
         header.Children.Add(_profileCard);
-        _search = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = "search-settings", Watermark = L("Search settings…  Ctrl+K"), Width = 240, HorizontalAlignment = HorizontalAlignment.Right, MinHeight = 34, Text = _query, FontSize = 12 };
+        _search = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = "search-settings", PlaceholderText = L("Search settings…  Ctrl+K"), Width = 240, HorizontalAlignment = HorizontalAlignment.Right, MinHeight = 34, Text = _query, FontSize = 12 };
         AutomationProperties.SetName(_search, L("Search all settings and features"));
         _search.TextChanged += (_, _) => { _query = _search.Text?.Trim() ?? ""; RenderPage(false); };
         Grid.SetColumn(_search, 1); header.Children.Add(_search);
@@ -576,7 +576,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
     private Button CommandButton(string label, WorkspaceCommand command, string? name = null, bool primary = false) => ActionButton(label, async () => await Run(command), name, primary);
     private TextBox FormInput(string id, string watermark, string initial = "")
     {
-        var box = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = id, Text = _formDrafts.GetValueOrDefault(id, initial), Watermark = L(watermark), MinHeight = 36, FontSize = 12 };
+        var box = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = id, Text = _formDrafts.GetValueOrDefault(id, initial), PlaceholderText = L(watermark), MinHeight = 36, FontSize = 12 };
         AutomationProperties.SetName(box, L(watermark));
         box.TextChanged += (_, _) => { if (box.Text == initial) _formDrafts.Remove(id); else _formDrafts[id] = box.Text ?? ""; UpdateFooter(); };
         return box;

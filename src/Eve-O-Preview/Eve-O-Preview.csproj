@@ -16,9 +16,9 @@
     <TargetZone>LocalIntranet</TargetZone>
     <AssemblyOriginatorKeyFile />
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <FileVersion>10.1.0.35</FileVersion>
-    <AssemblyVersion>10.1.0.35</AssemblyVersion>
-    <Version>10.1.0.35</Version>
+    <FileVersion>11.0.0.2</FileVersion>
+    <AssemblyVersion>11.0.0.2</AssemblyVersion>
+    <Version>11.0.0.2</Version>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -41,9 +41,10 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Eve-O-Preview.Tests" />
+    <InternalsVisibleTo Include="Preview.RenderingSmoke" />
     <ProjectReference Include="..\Eve-O-Preview.Preview\Eve-O-Preview.Preview.csproj" />
     <ProjectReference Include="..\Eve-O-Preview.UI\Eve-O-Preview.UI.csproj" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Autofac" Version="10.0.0" />
     <PackageReference Include="Autofac.Extensions.DependencyInjection" Version="12.0.0" />
     <PackageReference Include="Costura.Fody" Version="6.2.0" PrivateAssets="all" />

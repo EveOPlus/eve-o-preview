@@ -7,3 +7,4 @@ Read [the source instructions](../AGENTS.md) and [preview rendering guide](../do
 - `IPreviewSession` represents an image-presentation lifetime, including DWM's native relationship. Do not require a frame stream for native presentation.
 - Overlay state uses preview-client pixels and ARGB colors. Preserve the existing title font's drawing units and full-title persistence keys in host adapters.
 - Renderer calls run on the owning UI thread. Immutable scenes and finite alerts cross the boundary; frame callbacks must not call configuration, telemetry or IPC.
+- The owned Win32 popup, layered fallback buffer and image inset recovery belong to the Windows host. A backend may compose the scene inside one surface. Keep the number and ownership of native windows out of the portable contract.

@@ -135,13 +135,14 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         CanMinimize = false;
         CanMaximize = false;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        SystemDecorations = SystemDecorations.Full;
+        WindowDecorations = WindowDecorations.Full;
         Background = Brushes.Black;
         Content = ImageSurface;
         _native = new(this);
         Win32Properties.AddWndProcHookCallback(this, NativeMessages);
         ClientSize = new(153, 89);
         _overlay = new(this);
+        _overlay.Recovered += UpdateAfterRecovery;
         _native.SetOpacity(_opacity);
         _overlay.Opacity = .55;
 
@@ -243,6 +244,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
     }
 
     internal Canvas ImageSurface { get; } = new() { Background = Brushes.Transparent };
+    internal ThumbnailOverlay OverlayHost => _overlay;
     public IntPtr Handle => _native.Handle;
     public bool IsDisposed => _disposed;
     public bool Visible => IsVisible;
@@ -475,15 +477,15 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
     public void SetFrames(bool enable)
     {
         enable &= _config.GetThumbnailRegion(Title) == null;
-        var decorations = enable ? SystemDecorations.Full : SystemDecorations.None;
-        if (SystemDecorations == decorations) return;
+        var decorations = enable ? WindowDecorations.Full : WindowDecorations.None;
+        if (WindowDecorations == decorations) return;
         // A frame changes only outer size. Never save a transient framework client
         // rectangle as the user's requested image size (BUG-014).
         Size client = ClientSize;
         Point location = Location;
         SetGeometry(() =>
         {
-            SystemDecorations = decorations;
+            WindowDecorations = decorations;
             _native.EnsureStyles();
             _native.ClientSize = client;
             _native.Location = location;
@@ -566,15 +568,18 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
     public void RefreshAppearance() => RefreshAppearance(false);
     private void RefreshAppearance(bool forceRefresh)
     {
-        var renderer = _overlay.RendererKind;
         HighlightThumbnail(forceRefresh || _isSizeChanged || _isHighlightChanged);
         RefreshOverlay(forceRefresh || _isSizeChanged || _isLocationChanged);
-        if (renderer != _overlay.RendererKind) HighlightThumbnail(true);
         _isSizeChanged = _isHighlightChanged = false;
     }
     protected abstract void RefreshThumbnail(bool forceRefresh);
     protected abstract void ResizeThumbnail(int baseWidth, int baseHeight, int highlightWidthTop,
         int highlightWidthRight, int highlightWidthBottom, int highlightWidthLeft);
+
+    private void UpdateAfterRecovery(ThumbnailOverlay sender)
+    {
+        if (!_disposed && sender == _overlay && IsVisible) HighlightThumbnail(true);
+    }
 
     private void HighlightThumbnail(bool forceRefresh)
     {
@@ -599,7 +604,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
                 new(thickness, thickness, Math.Max(0, width - 2 * thickness), Math.Max(0, height - 2 * thickness))));
             if (_overlay.RendererKind != OverlayRendererKind.NativeComposition)
             {
-                HighlightThumbnail(true); // Device loss must immediately restore the compatibility inset.
+                // Recovery already restored the inset synchronously.
                 return;
             }
             // Native selection is a retained frame. Activation never changes the
@@ -622,9 +627,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
     {
         if (_isOverlayVisible && !forceRefresh) return;
         _overlay.EnableOverlayLabel(IsOverlayEnabled);
-        var bounds = _native.ClientScreenBounds;
-        _overlay.Size = bounds.Size;
-        _overlay.Location = bounds.Location;
+        _overlay.SetBounds(_native.ClientScreenBounds);
         if (!_isOverlayVisible && IsVisible)
         {
             _overlay.Show();
@@ -632,7 +635,6 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
             ZOrderChanged?.Invoke();
         }
         _isLocationChanged = false;
-        _overlay.Refresh();
     }
 
     private void RefreshCycleSkipIndicator()
@@ -649,6 +651,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         bool wasVisible = _isOverlayVisible;
         _overlay.Dispose();
         _overlay = new(this, kind);
+        _overlay.Recovered += UpdateAfterRecovery;
         _overlay.SetOverlayLabel(Title.Replace("EVE - ", ""));
         if (_titleFontSettings != null) _overlay.SetOverlayFont(_titleFontSettings);
         _overlay.EnableOverlayLabel(IsOverlayEnabled);
@@ -680,7 +683,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         switch (message)
         {
             case 0x0021: // WM_MOUSEACTIVATE
-                // Avalonia 11.3 invokes the multicast hook once, retaining only
+                // Avalonia 12.2.2 invokes the multicast hook once, retaining only
                 // its last return value. Preserve the adapter's noactivate result.
                 handled = true;
                 return new IntPtr(3);
@@ -690,7 +693,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
             case 0x0206: // WM_RBUTTONDBLCLK
             case 0x0207: // WM_MBUTTONDOWN
             case 0x0209: // WM_MBUTTONDBLCLK
-                // Avalonia 11.3's Win32 input path can call SetFocus before it
+                // Avalonia 12.2.2's Win32 input path can call SetFocus before it
                 // dispatches PointerPressed, even on a WS_EX_NOACTIVATE window.
                 // This surface has no focusable controls: dispatch its gestures
                 // here so clicking the image never transiently focuses the host.

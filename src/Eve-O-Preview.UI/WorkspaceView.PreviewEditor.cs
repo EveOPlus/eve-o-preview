@@ -193,7 +193,7 @@ public sealed partial class WorkspaceView
                 Grid.SetColumn(refresh, 1); sampleHeading.Children.Add(refresh);
             }
             content.Children.Add(sampleHeading);
-            var sampleTitle = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = "preview-character-title", Text = _previewCharacter, Watermark = L("Preview character name"), MinHeight = 30, FontSize = 11 };
+            var sampleTitle = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = "preview-character-title", Text = _previewCharacter, PlaceholderText = L("Preview character name"), MinHeight = 30, FontSize = 11 };
             AutomationProperties.SetName(sampleTitle, L("Sample character name for preview only"));
             sampleTitle.TextChanged += (_, _) =>
             {

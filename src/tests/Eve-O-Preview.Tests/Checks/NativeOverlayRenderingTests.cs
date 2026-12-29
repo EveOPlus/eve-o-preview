@@ -39,12 +39,32 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
         PrivateDesktopRunner.RunAsync("native-overlay-host", output);
 
     [Fact]
+    public Task NativeWin32UpdateFailureReplaysTheSceneOnTheSamePopup() =>
+        PrivateDesktopRunner.RunAsync("native-overlay-host-win32", output);
+
+    [Fact]
     public Task NativeInitializationFailureCreatesAUsableCompatibilityWindow() =>
         PrivateDesktopRunner.RunAsync("native-overlay-initialization", output);
 
     [Fact]
+    public Task TransientLayeredSetupFailureReplaysTheLatestSceneOnMaintenance() =>
+        PrivateDesktopRunner.RunAsync("native-overlay-software-retry", output);
+
+    [Fact]
+    public Task ClosingTheOwnerReleasesNativeAndSoftwareResourcesExactlyOnce() =>
+        PrivateDesktopRunner.RunAsync("native-overlay-owner", output);
+
+    [Fact]
+    public Task CompatibilityRetainsOneBoundedSurfaceAndSkipsUnchangedFrames() =>
+        PrivateDesktopRunner.RunAsync("native-overlay-software", output);
+
+    [Fact]
     public Task MaintenanceQuarantinesARemovedSharedDeviceAndRecoversIdleOverlays() =>
         PrivateDesktopRunner.RunAsync("native-overlay-health", output);
+
+    [Fact]
+    public Task DeviceFailureImmediatelyInsetsTheImageAndTintOnTheSamePopup() =>
+        PrivateDesktopRunner.RunAsync("native-overlay-recovery", output);
 
     [Fact]
     public Task FocusPrecedesImmediateRetainedHighlightWithoutDwmUpdatesDuringRapidSwitching() =>
@@ -202,22 +222,48 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
             CheckDeviceMaintenance(client, foreground);
             return;
         }
+        if (scenario == "recovery")
+        {
+            string path = Path.Combine(Path.GetTempPath(), "EveOPreviewRecovery-" + Guid.NewGuid().ToString("N") + ".json");
+            try { CheckActiveRecovery(client, foreground, path); }
+            finally { File.Delete(path); }
+            return;
+        }
         if (scenario == "initialization")
         {
-            using var overlay = new OccupiedCompositionOverlay() { ClientSize = new Size(320, 180) };
+            using var owner = new OverlayOwner();
+            using var overlay = new OccupiedCompositionOverlay(owner) { ClientSize = new Size(320, 180) };
+            var original = overlay.Handle;
             overlay.SetOverlayLabel("Fallback title"); overlay.Show();
             Assert.Equal(OverlayRendererKind.Legacy, overlay.RendererKind);
-            int style = Native.GetWindowLong(overlay.Handle, -20);
-            Assert.NotEqual(0, style & 0x08000000);
-            Assert.IsType<CompatibilityOverlayRenderer>(overlay.Content);
+            Assert.Equal(original, overlay.Handle);
+            CheckPopup(owner, overlay, true);
+            var software = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
+            Assert.True(software.PresentCount > 0);
+            Assert.NotNull(software.Buffer);
             Assert.True(Native.IsWindowVisible(overlay.Handle));
             Assert.Equal(client.Handle, Native.GetActiveWindow());
             Assert.Equal(foreground, Native.GetForegroundWindow());
             return;
         }
-        if (scenario == "host")
+        if (scenario == "owner")
         {
-            CheckProductionHost(client, foreground);
+            CheckOwnerTeardown(client, foreground);
+            return;
+        }
+        if (scenario == "software")
+        {
+            CheckSoftwareBuffer(client, foreground);
+            return;
+        }
+        if (scenario == "software-retry")
+        {
+            CheckSoftwareRetry(client, foreground);
+            return;
+        }
+        if (scenario is "host" or "host-win32")
+        {
+            CheckProductionHost(client, foreground, win32Failure: scenario == "host-win32");
             return;
         }
         using var host = new CompositionHost { Owner = client, ClientSize = new Size(320, 180) };
@@ -341,70 +387,207 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
         Assert.Equal(foreground, Native.GetForegroundWindow());
     }
 
-    private static void CheckProductionHost(Form client, nint foreground)
+    private static void CheckProductionHost(Form client, nint foreground, bool win32Failure)
     {
-        using var overlay = new ThumbnailOverlay(null, OverlayRendererKind.NativeComposition)
-        { ClientSize = new Size(320, 180), Location = client.Location };
+        using var owner = new OverlayOwner();
+        using var overlay = new UpdateFailureOverlay(owner, win32Failure)
+        { ClientSize = new Size(320, 180), Location = new Point(25, 35) };
         overlay.SetOverlayLabel("Configured native title");
         overlay.SetOverlayFont(new FontSettings { Name = "Consolas", Size = 19, Style = FontStyle.Bold,
             ForeColor = Color.White, OutlineColor = Color.Red, OutlineWidth = 2,
             PositionOffsetFromLeft = 17, PositionOffsetFromTop = 13 });
         overlay.SetCycleSkipIndicator(true, "Pause", Color.Lime);
         overlay.Show(); overlay.Opacity = 0.7;
-        Assert.False(FrameworkRenderingEnabled(overlay));
         Assert.Equal(OverlayRendererKind.NativeComposition, overlay.RendererKind);
         Assert.True(overlay.GraphicsCapabilities.HasFlag(OverlayCapabilities.CompositorAnimations));
-        int styles = Native.GetWindowLong(overlay.Handle, -20);
-        Assert.NotEqual(0, styles & 0x00200000);
-        Assert.NotEqual(0, styles & 0x08000000);
-        Assert.Equal(0, styles & 0x00080000);
-        var point = overlay.PointToScreen(new Point(40, 40));
-        Assert.Equal(new nint(-1), SendMessage(overlay.Handle, 0x0084, 0, (nint)((point.Y << 16) | (point.X & 0xffff))));
+        CheckPopup(owner, overlay, false);
         Assert.Equal(client.Handle, Native.GetActiveWindow());
         Assert.Equal(foreground, Native.GetForegroundWindow());
         overlay.Hide(); overlay.Show();
         nint originalHandle = overlay.Handle;
-        typeof(ThumbnailOverlay).GetMethod("UseCompatibilityRenderer", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(overlay, [new COMException("Simulated graphics-device removal", unchecked((int)0x887A0005))]);
+        overlay.FailUpdate = true;
+        overlay.SetOverlayLabel("Latest title");
         Assert.Equal(OverlayRendererKind.Legacy, overlay.RendererKind);
         Assert.Equal(OverlayCapabilities.Title | OverlayCapabilities.CycleMarker | OverlayCapabilities.Stats, overlay.GraphicsCapabilities);
-        styles = Native.GetWindowLong(overlay.Handle, -20);
-        Assert.NotEqual(0, styles & 0x08000000);
+        CheckPopup(owner, overlay, true);
         Assert.Equal(originalHandle, overlay.Handle);
-        var compatibility = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Content);
-        Assert.True(FrameworkRenderingEnabled(overlay));
-        Assert.True(compatibility.IsVisible);
-        Assert.Equal("Configured native title", overlay.Scene.Title);
+        Assert.Equal(1, overlay.NativeDisposals);
+        var compatibility = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
+        Assert.True(compatibility.PresentCount > 0);
+        Assert.Equal("Latest title", overlay.Scene.Title);
         Assert.Equal(19, overlay.Scene.Font.Size);
         Assert.Equal((17, 13), (overlay.Scene.Font.OffsetX, overlay.Scene.Font.OffsetY));
-        Assert.Contains(compatibility.Children.OfType<Avalonia.Controls.Image>(), image => image.Source != null);
+        CheckSoftwarePixels(overlay, compatibility);
         Assert.Equal(0.7, overlay.Opacity);
         Assert.Equal(client.Handle, Native.GetActiveWindow());
         Assert.Equal(foreground, Native.GetForegroundWindow());
     }
 
-    private static bool FrameworkRenderingEnabled(ThumbnailOverlay overlay)
+    private static void CheckSoftwareRetry(Form client, nint foreground)
     {
-        var renderer = typeof(Avalonia.Controls.TopLevel).GetProperty("Renderer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay)!;
-        var target = renderer.GetType().GetProperty("CompositionTarget", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!;
-        return (bool)target.GetType().GetProperty("IsEnabled")!.GetValue(target)!;
+        using var owner = new OverlayOwner();
+        using var overlay = new UpdateFailureOverlay(owner)
+            { ClientSize = new Size(320, 180), FailFirstSoftwareSetup = true };
+        overlay.SetOverlayLabel("Initial text");
+        overlay.Show();
+        var popup = overlay.Handle;
+        overlay.FailUpdate = true;
+        overlay.SetOverlayLabel("Failed update");
+        Assert.Null(overlay.Renderer);
+        Assert.Equal("Failed update", overlay.Scene.Title);
+        Assert.Equal(popup, overlay.Handle);
+        Assert.Equal(1, overlay.NativeDisposals);
+        Assert.Equal(1, overlay.SoftwareAttempts);
+        overlay.SetOverlayLabel("Queued after device loss");
+        overlay.MaintainGraphics();
+        CheckPopup(owner, overlay, true);
+        Assert.Equal(popup, overlay.Handle);
+        Assert.Equal("Queued after device loss", overlay.Scene.Title);
+        var software = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
+        Assert.Equal(1, software.PresentCount);
+        CheckSoftwarePixels(overlay, software);
+        overlay.MaintainGraphics();
+        Assert.Equal(1, software.PresentCount);
+        Assert.Equal(1, overlay.NativeAttempts);
+        Assert.Equal(2, overlay.SoftwareAttempts);
+        overlay.Dispose();
+        Assert.Equal(1, overlay.NativeDisposals);
+        Assert.Null(software.Buffer);
+        Assert.Equal(client.Handle, Native.GetActiveWindow());
+        Assert.Equal(foreground, Native.GetForegroundWindow());
+    }
+
+    private static void CheckSoftwarePixels(ThumbnailOverlay overlay, CompatibilityOverlayRenderer software)
+    {
+        using var expected = OverlaySceneRasterizer.Render(overlay.Scene, new(overlay.Size.Width, overlay.Size.Height));
+        Assert.Equal(expected.Size, software.Buffer.Size);
+        for (int y = 0; y < expected.Height; y++)
+            for (int x = 0; x < expected.Width; x++)
+                Assert.Equal(expected.GetPixel(x, y).ToArgb(), software.Buffer.GetPixel(x, y).ToArgb());
+    }
+
+    private static void CheckPopup(OverlayOwner owner, ThumbnailOverlay overlay, bool layered)
+    {
+        Assert.NotEqual(IntPtr.Zero, overlay.Handle);
+        Assert.Equal(owner.Handle, Native.GetWindow(overlay.Handle, 4)); // GW_OWNER
+        Assert.Equal(GetWindowThreadProcessId(owner.Handle, 0), GetWindowThreadProcessId(overlay.Handle, 0));
+        Assert.True((Native.GetWindowLong(overlay.Handle, -16) & int.MinValue) != 0); // WS_POPUP
+        int styles = Native.GetWindowLong(overlay.Handle, -20);
+        const int required = 0x00200000 | 0x08000000 | 0x80 | 0x20; // No redirection, no activation, tool window, transparent.
+        Assert.Equal(required, styles & required);
+        Assert.Equal(layered, (styles & 0x00080000) != 0);
+        var point = overlay.PointToScreen(new Point(40, 40));
+        Assert.Equal(new nint(-1), SendMessage(overlay.Handle, 0x0084, 0, (nint)((point.Y << 16) | (point.X & 0xffff))));
+        Assert.Equal(new nint(3), SendMessage(overlay.Handle, 0x0021, owner.Handle, 0)); // MA_NOACTIVATE
+    }
+
+    private static void CheckOwnerTeardown(Form client, nint foreground)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            using var owner = new OverlayOwner();
+            using var overlay = new UpdateFailureOverlay(owner) { ClientSize = new Size(320, 180) };
+            overlay.SetOverlayLabel("Owned popup");
+            overlay.Show();
+            var popup = overlay.Handle;
+            bool fallback = i % 2 == 1;
+            if (fallback)
+            {
+                overlay.FailUpdate = true;
+                overlay.SetOverlayLabel("Recovered popup");
+            }
+            var software = fallback ? Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer) : null;
+            CheckPopup(owner, overlay, fallback);
+            Assert.Equal(fallback ? 1 : 0, overlay.NativeDisposals);
+            if (i % 3 == 2) overlay.Hide();
+
+            // Let Windows destroy its owned popup without calling ThumbnailOverlay.Dispose first.
+            owner.Close();
+            Assert.True(overlay.IsDisposed);
+            Assert.Equal(IntPtr.Zero, overlay.Handle);
+            Assert.False(IsWindow(popup));
+            Assert.True(overlay.DisposedWhileWindowExisted);
+            Assert.Null(software?.Buffer);
+            Assert.Throws<ObjectDisposedException>(overlay.Show);
+            overlay.Dispose();
+            overlay.Dispose();
+            Assert.Equal(1, overlay.NativeDisposals);
+        }
+        Assert.Equal(client.Handle, Native.GetActiveWindow());
+        Assert.Equal(foreground, Native.GetForegroundWindow());
+    }
+
+    private static void CheckSoftwareBuffer(Form client, nint foreground)
+    {
+        using var owner = new OverlayOwner();
+        using var overlay = new ThumbnailOverlay(owner, OverlayRendererKind.Legacy)
+            { ClientSize = new Size(384, 216), Location = new Point(25, 35) };
+        overlay.SetOverlayLabel("Stable");
+        overlay.Show();
+        CheckPopup(owner, overlay, true);
+        var renderer = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
+        long presents = renderer.PresentCount;
+        long allocations = renderer.BufferAllocationCount;
+        var buffer = renderer.Buffer;
+        Assert.Equal(new Size(384, 216), buffer.Size);
+        for (int i = 0; i < 50; i++)
+        {
+            overlay.SetOverlayLabel("Stable");
+            overlay.ClientSize = new Size(384, 216);
+            overlay.Opacity = 1;
+            overlay.RestoreGraphicsVisibility();
+            overlay.Refresh();
+        }
+        Assert.Equal(presents, renderer.PresentCount);
+        for (int i = 0; i < 50; i++) overlay.SetOverlayLabel("Update " + i);
+        Assert.Equal(presents + 50, renderer.PresentCount);
+        Assert.Equal(allocations, renderer.BufferAllocationCount);
+        Assert.Same(buffer, renderer.Buffer);
+
+        // Exercise maximum 25x zoom on the popup alone. Only a small corner can be visible.
+        var desktop = SystemInformation.VirtualScreen;
+        overlay.Location = new Point(desktop.Right - 384, desktop.Bottom - 216);
+        overlay.ClientSize = new Size(384 * 25, 216 * 25);
+        overlay.SetDamageFlash(null, 0x804080FF);
+        var zoomBuffer = renderer.Buffer;
+        Assert.InRange((long)zoomBuffer.Width * zoomBuffer.Height, 1, CompatibilityOverlayRenderer.MaxBufferPixels);
+        Assert.True(zoomBuffer.Width <= 384 && zoomBuffer.Height <= 216);
+        Assert.Equal(128, zoomBuffer.GetPixel(0, 0).A);
+        overlay.Location = new Point(desktop.Right + 1, desktop.Bottom + 1);
+        Assert.Null(renderer.Buffer);
+        overlay.Location = new Point(desktop.Left - overlay.Size.Width + 160, desktop.Top - overlay.Size.Height + 90);
+        Assert.Equal(new Size(160, 90), renderer.Buffer.Size);
+        Assert.Equal(128, renderer.Buffer.GetPixel(159, 89).A);
+        overlay.ClientSize = new Size(190, 110);
+        overlay.Location = new Point(25, 35);
+        Assert.Equal(new Size(190, 110), renderer.Buffer.Size);
+        // A leaked HBITMAP or memory DC per replacement will grow this count on every resize.
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        uint handles = GetGuiResources(process.Handle, 0);
+        Assert.NotEqual(0u, handles);
+        for (int i = 0; i < 32; i++) overlay.ClientSize = new Size(210 + i, 140 + i);
+        Assert.True(GetGuiResources(process.Handle, 0) <= handles + 2, "Resizing must release the old DIB and DC.");
+        overlay.Dispose();
+        Assert.Null(renderer.Buffer);
+        Assert.Equal(client.Handle, Native.GetActiveWindow());
+        Assert.Equal(foreground, Native.GetForegroundWindow());
     }
 
     private static void CheckHiddenOverlay(Form client, nint foreground, bool native)
     {
-        using var overlay = new ThumbnailOverlay(null, native ? OverlayRendererKind.NativeComposition : OverlayRendererKind.Legacy)
+        using var owner = new OverlayOwner();
+        using var overlay = new ThumbnailOverlay(owner, native ? OverlayRendererKind.NativeComposition : OverlayRendererKind.Legacy)
         { ClientSize = new Size(320, 180) };
         overlay.SetOverlayLabel("Initial title");
         overlay.SetStats([new OverlayStat("", "100")]);
         overlay.Show(); TestAvalonia.Pump();
-        var renderer = (IOverlayRenderer)typeof(ThumbnailOverlay).GetField("_renderer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay)!;
-        var graphics = renderer as NativeCompositionOverlayRenderer;
-        var images = (overlay.Content as CompatibilityOverlayRenderer)?.Children.OfType<Avalonia.Controls.Image>().ToArray();
-        var sources = images?.Select(x => x.Source).ToArray();
+        var graphics = native ? Assert.IsType<NativeCompositionOverlayRenderer>(overlay.Renderer) : null;
+        var software = native ? null : Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
         var hwnd = overlay.Handle;
-        // Dispatch through Window as owner-driven hiding does.
-        ((Avalonia.Controls.Window)overlay).Hide();
+        overlay.Hide();
+        Assert.False(Native.IsWindowVisible(hwnd));
         long uploads = graphics?.SurfaceUploadCount ?? 0, commits = graphics?.CommitCount ?? 0;
+        long presents = software?.PresentCount ?? 0, allocations = software?.BufferAllocationCount ?? 0;
         for (int i = 0; i < 100; i++)
         {
             overlay.SetOverlayLabel("Hidden title " + i);
@@ -420,31 +603,45 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
             Assert.Equal(commits, graphics.CommitCount);
         }
         else
-            for (int i = 0; i < images!.Length; i++) Assert.Same(sources![i], images[i].Source);
+        {
+            Assert.Equal(presents, software.PresentCount);
+            Assert.Equal(allocations, software.BufferAllocationCount);
+        }
         overlay.Show(); TestAvalonia.Pump();
         Assert.Equal(hwnd, overlay.Handle);
         Assert.Equal(new Size(419, 279), overlay.ClientSize);
         Assert.Equal(.6, overlay.Opacity);
         Assert.Equal("Hidden title 99", overlay.Scene.Title);
-        var applied = (OverlayScene)renderer.GetType().GetField("_scene", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!;
-        Assert.Equal(overlay.Scene, applied);
-        Assert.Equal(!native, FrameworkRenderingEnabled(overlay));
+        Assert.Equal("99", Assert.Single(overlay.Scene.Stats).Value);
+        if (native)
+        {
+            Assert.Same(graphics, overlay.Renderer);
+            var applied = (OverlayScene)typeof(NativeCompositionOverlayRenderer)
+                .GetField("_scene", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(graphics)!;
+            Assert.Equal(overlay.Scene, applied);
+            Assert.True(graphics.SurfaceUploadCount > uploads);
+        }
+        else
+        {
+            Assert.Same(software, overlay.Renderer);
+            Assert.Equal(presents + 1, software.PresentCount);
+            Assert.Equal(allocations + 1, software.BufferAllocationCount);
+            Assert.Equal(overlay.ClientSize, software.Buffer.Size);
+        }
         Native.ShowWindow(overlay.Handle, 7); TestAvalonia.Pump(); // SW_SHOWMINNOACTIVE
         Assert.True(Native.IsIconic(overlay.Handle));
         Native.ShowWindow(overlay.Handle, 4); TestAvalonia.Pump(); // SW_SHOWNOACTIVATE
         Assert.False(Native.IsIconic(overlay.Handle));
-        Assert.Equal(!native, FrameworkRenderingEnabled(overlay));
-        if (graphics != null) Assert.True(graphics.SurfaceUploadCount > uploads);
-        else
-            for (int i = 0; i < images!.Length; i++) Assert.NotSame(sources![i], images[i].Source);
+        CheckPopup(owner, overlay, !native);
         Assert.Equal(client.Handle, Native.GetActiveWindow());
         Assert.Equal(foreground, Native.GetForegroundWindow());
     }
 
     private static void CheckDeviceMaintenance(Form client, nint foreground)
     {
-        using var first = new ThumbnailOverlay(null, OverlayRendererKind.NativeComposition);
-        using var second = new ThumbnailOverlay(null, OverlayRendererKind.NativeComposition);
+        using var owner = new OverlayOwner();
+        using var first = new ThumbnailOverlay(owner, OverlayRendererKind.NativeComposition) { ClientSize = new Size(320, 180) };
+        using var second = new ThumbnailOverlay(owner, OverlayRendererKind.NativeComposition) { ClientSize = new Size(320, 180) };
         first.SetOverlayLabel("First independent title"); second.SetOverlayLabel("Second independent title");
         first.Show(); second.Show();
         var firstRenderer = Renderer(first);
@@ -455,7 +652,7 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
         shared.GetType().GetField("_healthProbe", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(shared, (Func<int>)(() => { probeCalls++; return simulatedReason; }));
         ResetInterval();
-        Maintain(first); Maintain(second);
+        first.MaintainGraphics(); second.MaintainGraphics();
         Assert.Equal(1, probeCalls);
         Assert.Equal(OverlayRendererKind.NativeComposition, first.RendererKind);
         Assert.Equal(OverlayRendererKind.NativeComposition, second.RendererKind);
@@ -463,34 +660,105 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
         // Inject a return value, never a driver reset or native device operation.
         simulatedReason = unchecked((int)0x887A0005); // DXGI_ERROR_DEVICE_REMOVED
         ResetInterval();
-        Maintain(first);
+        first.MaintainGraphics();
         Assert.Equal(2, probeCalls);
         Assert.Equal(OverlayRendererKind.Legacy, first.RendererKind);
         Assert.Equal(OverlayRendererKind.NativeComposition, second.RendererKind);
 
-        using var replacement = new ThumbnailOverlay(null, OverlayRendererKind.NativeComposition);
+        using var replacement = new ThumbnailOverlay(owner, OverlayRendererKind.NativeComposition) { ClientSize = new Size(320, 180) };
         replacement.Show();
         var freshDevice = Device(Renderer(replacement));
         Assert.NotSame(shared, freshDevice);
         Renderer(replacement).CheckDeviceHealth(); // Exercise the actual healthy native status ABI.
-        Maintain(second);
+        second.MaintainGraphics();
         Assert.Equal(2, probeCalls); // Cached removal reaches every old owner immediately.
         Assert.Equal(OverlayRendererKind.Legacy, second.RendererKind);
 
-        using var subsequent = new ThumbnailOverlay(null, OverlayRendererKind.NativeComposition);
+        using var subsequent = new ThumbnailOverlay(owner, OverlayRendererKind.NativeComposition) { ClientSize = new Size(320, 180) };
         subsequent.Show();
         Assert.Same(freshDevice, Device(Renderer(subsequent))); // Old disposal cannot clear the replacement cache.
         Assert.Equal(client.Handle, Native.GetActiveWindow());
         Assert.Equal(foreground, Native.GetForegroundWindow());
 
         void ResetInterval() => shared.GetType().GetField("_lastHealthCheck", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shared, -1L);
-        static void Maintain(ThumbnailOverlay overlay) => typeof(ThumbnailOverlay)
-            .GetMethod("MaintainGraphics", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(overlay, null);
         static NativeCompositionOverlayRenderer Renderer(ThumbnailOverlay overlay) =>
-            Assert.IsType<NativeCompositionOverlayRenderer>(typeof(ThumbnailOverlay)
-                .GetField("_renderer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay));
-        static object Device(NativeCompositionOverlayRenderer renderer) => typeof(NativeCompositionOverlayRenderer)
-            .GetField("_device", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!;
+            Assert.IsType<NativeCompositionOverlayRenderer>(overlay.Renderer);
+    }
+
+    private static object Device(NativeCompositionOverlayRenderer renderer) => typeof(NativeCompositionOverlayRenderer)
+        .GetField("_device", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(renderer)!;
+
+    private static void CheckActiveRecovery(Form client, nint foreground, string preferencesPath)
+    {
+        int registrations = 0, releases = 0;
+        Rectangle destination = default;
+        var windows = Stub.Create<IWindowManager>((method, _) =>
+        {
+            if (method.Name != "GetLiveThumbnail") return Stub.Default(method.ReturnType);
+            registrations++;
+            return Stub.Create<IDwmThumbnail>((operation, args) =>
+            {
+                if (operation.Name == "Move")
+                    destination = Rectangle.FromLTRB((int)args[0], (int)args[1], (int)args[2], (int)args[3]);
+                if (operation.Name == "Unregister") releases++;
+                return operation.Name == "Update" ? true : Stub.Default(operation.ReturnType);
+            });
+        });
+        using var logger = new LoggerConfiguration().CreateLogger();
+        var config = new ThumbnailConfiguration { ActiveClientHighlightColor = Color.Lime };
+        var preferences = new ApplicationPreferences(preferencesPath, logger);
+        var controller = Stub.Create<IApplicationController>((_, _) => new LiveThumbnailView(windows, config,
+            Stub.Create<IThumbnailManager>(), Stub.Create<IMediator>(), Stub.Create<IGlobalPointerInput>(), logger));
+        using var factory = new ThumbnailViewFactory(controller, config, preferences);
+        using var view = Assert.IsType<LiveThumbnailView>(factory.Create(client.Handle, "EVE - Recovery", new Size(320, 180)));
+        view.ThumbnailLocation = new(60, 70);
+        view.SetHighlight(true, 5);
+        view.SetDamageFlash(null, 0xFFFF0000);
+        view.Show();
+        var image = view.Handle;
+        for (int cycle = 0; cycle < 3; cycle++)
+        {
+            var overlay = view.OverlayHost;
+            var popup = overlay.Handle;
+            Assert.Equal(image, Native.GetWindow(popup, 4));
+            Assert.Equal(new Rectangle(0, 0, 320, 180), destination);
+            var native = Assert.IsType<NativeCompositionOverlayRenderer>(overlay.Renderer);
+            Assert.Equal(new PreviewRect(5, 5, 310, 170), native.ActiveBorder.InnerBounds);
+            var device = Device(native);
+            device.GetType().GetField("_healthProbe", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(device, (Func<int>)(() => unchecked((int)0x887A0005)));
+            device.GetType().GetField("_lastHealthCheck", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(device, -1L);
+            overlay.MaintainGraphics();
+            // No view refresh, dispatcher work or maintenance tick may repair the result.
+            Assert.Equal(image, view.Handle);
+            Assert.Equal(popup, view.OverlayHost.Handle);
+            Assert.Equal(1, registrations);
+            Assert.Equal(0, releases);
+            Assert.Equal(Color.Lime.ToArgb(), view.BackColor.ToArgb());
+            Assert.Equal(new Rectangle(9, 5, 302, 170), destination);
+            Assert.Equal(new PreviewRect(9, 5, 302, 170), overlay.Scene.AlertBounds);
+            var software = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
+            Assert.Equal(1, software.PresentCount);
+            Assert.Equal(Color.Red.ToArgb(), software.Buffer.GetPixel(9, 5).ToArgb());
+            Assert.Equal(0, software.Buffer.GetPixel(8, 5).A);
+            Assert.Equal(0, software.Buffer.GetPixel(9, 4).A);
+            // An unrelated preference notification must not recreate the failed target.
+            preferences.SetTheme(cycle % 2 == 0 ? "Legacy" : "Dark");
+            Assert.Equal("NativeComposition", preferences.PreviewOverlayRenderer);
+            Assert.Same(software, view.OverlayHost.Renderer);
+            Assert.Equal(popup, view.OverlayHost.Handle);
+            preferences.SetPreviewOverlayRenderer("Legacy");
+            Assert.Equal(OverlayRendererKind.Legacy, view.OverlayRenderer);
+            preferences.SetPreviewOverlayRenderer("NativeComposition");
+            Assert.IsType<NativeCompositionOverlayRenderer>(view.OverlayHost.Renderer);
+            Assert.False(IsWindow(popup));
+            Assert.Null(software.Buffer);
+            Assert.Equal(client.Handle, Native.GetActiveWindow());
+            Assert.Equal(foreground, Native.GetForegroundWindow());
+        }
+        view.Dispose();
+        Assert.Equal(1, registrations);
+        Assert.Equal(1, releases);
     }
 
     private static void CheckActiveHighlight(Form client, nint foreground)
@@ -550,9 +818,9 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
             Native.SetActiveWindow(client.Handle);
             Assert.Equal(2, registrations);
             Select(first);
-            var firstOverlay = Overlay(first);
+            var firstOverlay = first.OverlayHost;
             var firstGraphics = Graphics(firstOverlay);
-            var secondGraphics = Graphics(Overlay(second));
+            var secondGraphics = Graphics(second.OverlayHost);
             first.ShowAlert(new PreviewAlert(DurationSeconds: 0.15, Intensity: 1, ShakePixels: 24));
             firstGraphics.WaitForPendingCommit();
             long effectCommits = firstGraphics.CommitCount;
@@ -569,8 +837,7 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
             long stableUploads = firstGraphics.SurfaceUploadCount + secondGraphics.SurfaceUploadCount;
             for (int i = 0; i < 200; i++) Select(i % 2 == 0 ? first : second);
             Assert.Equal(stableUploads, firstGraphics.SurfaceUploadCount + secondGraphics.SurfaceUploadCount);
-            Assert.Equal("First highlight", ((OverlayScene)typeof(ThumbnailOverlay)
-                .GetProperty("Scene", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(firstOverlay)!).Title);
+            Assert.Equal("First highlight", firstOverlay.Scene.Title);
 
             config.ActiveClientHighlightThickness = 2;
             config.ActiveClientHighlightColor = Color.Gold;
@@ -624,7 +891,7 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
         }
         void Select(ThumbnailView view)
         {
-            var a = Graphics(Overlay(first)); var b = Graphics(Overlay(second));
+            var a = Graphics(first.OverlayHost); var b = Graphics(second.OverlayHost);
             long commits = a.CommitCount + b.CommitCount;
             int updates = imageUpdates, requests = activationRequests;
             inspectBeforeSourceFocus = selected =>
@@ -647,7 +914,7 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
             {
                 var bounds = imageBounds[view.Id];
                 Assert.Equal(new Rectangle(Point.Empty, view.ClientSize), bounds);
-                var graphics = Graphics(Overlay(view));
+                var graphics = Graphics(view.OverlayHost);
                 if (view == selected)
                 {
                     Assert.NotNull(graphics.ActiveBorder);
@@ -659,7 +926,7 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
                     Assert.Equal(unchecked((uint)(view == second ? Color.OrangeRed : config.ActiveClientHighlightColor).ToArgb()), graphics.ActiveBorder.Color);
                 }
                 else Assert.Null(graphics.ActiveBorder);
-                var overlay = Overlay(view);
+                var overlay = view.OverlayHost;
                 var expectedClip = graphics.ActiveBorder?.InnerBounds ?? new PreviewRect(0, 0, view.ClientSize.Width, view.ClientSize.Height);
                 Assert.Equal(expectedClip, graphics.AlertClipBounds);
                 Assert.Equal(OverlayRendererKind.NativeComposition, overlay.RendererKind);
@@ -671,11 +938,8 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
             Assert.Equal(client.Handle, Native.GetActiveWindow());
             Assert.Equal(foreground, Native.GetForegroundWindow());
         }
-        static ThumbnailOverlay Overlay(ThumbnailView view) => (ThumbnailOverlay)typeof(ThumbnailView)
-            .GetField("_overlay", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
         static NativeCompositionOverlayRenderer Graphics(ThumbnailOverlay overlay) =>
-            Assert.IsType<NativeCompositionOverlayRenderer>(typeof(ThumbnailOverlay)
-                .GetField("_renderer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(overlay));
+            Assert.IsType<NativeCompositionOverlayRenderer>(overlay.Renderer);
         static bool IsAbove(nint upper, nint lower)
         {
             for (nint hwnd = Native.GetWindow(lower, 3); hwnd != 0; hwnd = Native.GetWindow(hwnd, 3))
@@ -686,6 +950,9 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint SendMessage(nint hwnd, uint message, nint wparam, nint lparam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd, nint processId);
+    [DllImport("user32.dll")] private static extern bool IsWindow(nint hwnd);
+    [DllImport("user32.dll")] private static extern uint GetGuiResources(nint process, uint flags);
 
     private sealed class CompositionHost : Form
     {
@@ -697,13 +964,53 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
         protected override void OnPaintBackground(PaintEventArgs e) { }
     }
 
-    private sealed class OccupiedCompositionOverlay()
-        : ThumbnailOverlay(null, OverlayRendererKind.NativeComposition)
+    private sealed class OccupiedCompositionOverlay(OverlayOwner owner)
+        : ThumbnailOverlay(owner, OverlayRendererKind.NativeComposition)
     {
         protected override IOverlayRenderer CreateNativeRenderer(IntPtr handle)
         {
             using var occupied = new NativeCompositionOverlayRenderer(handle);
             return base.CreateNativeRenderer(handle);
+        }
+    }
+
+    private sealed class UpdateFailureOverlay(OverlayOwner owner, bool win32Failure = false)
+        : ThumbnailOverlay(owner, OverlayRendererKind.NativeComposition)
+    {
+        public bool FailUpdate { get; set; }
+        public bool FailFirstSoftwareSetup { get; init; }
+        public int NativeAttempts { get; private set; }
+        public int SoftwareAttempts { get; private set; }
+        public int NativeDisposals { get; private set; }
+        public bool DisposedWhileWindowExisted { get; private set; }
+
+        internal override IOverlayRenderer CreateCompatibilityRenderer()
+        {
+            SoftwareAttempts++;
+            if (FailFirstSoftwareSetup && SoftwareAttempts == 1)
+                throw new System.ComponentModel.Win32Exception(8, "Simulated transient layered setup failure");
+            return base.CreateCompatibilityRenderer();
+        }
+
+        protected override IOverlayRenderer CreateNativeRenderer(IntPtr handle)
+        {
+            NativeAttempts++;
+            var renderer = base.CreateNativeRenderer(handle);
+            return Stub.Create<IOverlayRenderer>((method, args) =>
+            {
+                if (FailUpdate && method.Name == nameof(IOverlayRenderer.SetScene))
+                {
+                    if (win32Failure)
+                        throw new System.ComponentModel.Win32Exception(8, "Simulated Win32 update failure");
+                    throw new COMException("Simulated update failure", unchecked((int)0x887A0005));
+                }
+                if (method.Name == nameof(IDisposable.Dispose))
+                {
+                    NativeDisposals++;
+                    DisposedWhileWindowExisted = IsWindow(handle);
+                }
+                return method.Invoke(renderer, args);
+            });
         }
     }
 }

@@ -57,7 +57,10 @@ entry point. The suite covers the following behaviors:
   and disabling it when selecting Windows hotkeys. Thumbnail mouse checks in
   both input modes cover clicks and modifiers, overlay/title routes, hover zoom,
   menu commands, move/resize subscriptions and cleanup, including mode changes
-  and hotkey capture during movement. Real input and focus timing remain in the
+  and hotkey capture during movement. `PointerDispatchTests` queues a release
+  before a menu command starts a new drag on the same native hook. Only the
+  original listener receives that release. Rejoining the hook also excludes
+  packets queued before the new subscription. Real input and focus timing remain in the
   opt-in [live rendering harness](../Preview.RenderingSmoke/README.md#live-hotkey-input-latency).
 - Thumbnail group checks cover Shift+right-click selection, yellow highlighting,
   compact group menus, relative movement, bounded proportional resizing, per-client
@@ -86,12 +89,27 @@ entry point. The suite covers the following behaviors:
   validation and automatic saving in the UI, and sending/clearing custom IDs
   alongside presets through a simulated audio pipe. UI renders are saved as
   `fps-audio-ui.png` and `fps-audio-invalid-ui.png` beside the test executable.
-- Eleven thumbnail cases cover activation order, competing topmost windows,
+- Thumbnail cases cover activation order, competing topmost windows,
   recovery after external hiding/demotion or minimizing, Hide All, individual
   and active-client hiding, focus-loss hiding, and the Always on top setting.
-  Immediate-activation cases verify that reordering precedes client activation
-  and image capture, submits the border immediately after the native focus request without a UI continuation, preserves focus,
-  and respects hiding settings without waiting for a refresh tick.
+  Immediate-activation cases verify that the native focus request precedes
+  graphics work, the border and MRU raise follow without a UI continuation,
+  and hiding settings are respected without waiting for a refresh tick.
+  Overlapping native and software pairs must preserve their image and popup
+  HWNDs, ownership, physical client bounds and interleaved order.
+- `NativeOverlayRenderingTests` checks same-thread Win32 popup styles,
+  transparent hit testing and nonactivation. It forces a target creation
+  conflict, COM and Win32 update failures and shared-device removal. A transient
+  layered setup failure must retry on maintenance and replay pending changes
+  without opening another native target. Repeated loss
+  must preserve the image and popup HWNDs, restore the highlight inset and
+  tint clip immediately, and retain one healthy simulated DWM registration.
+  Changing the UI theme must leave a recovered popup intact. Explicitly
+  reselecting native graphics through the factory must restore composition.
+  Other checks cover owner-driven destruction, repeated disposal, hidden
+  update deferral, stable buffer reuse, GDI handles across repeated resizing
+  and clipping a 25x software viewport to the virtual desktop. The zoom test
+  enlarges only the popup and checks offscreen eviction and reentry.
 
 Live-thumbnail cases also exercise the production live view with a simulated
 DWM backend: healthy refreshes and border/z-order changes retain the existing
@@ -99,8 +117,9 @@ image, while failed updates replace it only after populating the replacement.
 
 The UI and thumbnail cases automatically launch an STA worker on a private
 Windows desktop that is never displayed. Each case gets fresh windows and state.
-The worker initializes the actual Avalonia platform and uses production windows and the thumbnail manager, with a stubbed image
-renderer. The dedicated hotkey workers install and remove keyboard hooks and
+The worker initializes Avalonia 12.2.2 and uses production image windows, owned
+Win32 overlays and the thumbnail manager. The DWM image backend is stubbed.
+The dedicated hotkey workers install and remove keyboard hooks and
 Windows hotkey registrations on their private desktops; they do not inject
 desktop input. The workers do not launch EVE or alter the user's windows.
 Worker failures and timeouts fail their corresponding xUnit case.
@@ -123,7 +142,12 @@ or establish the cause of intermittent disappearance in a live EVE session.
 The defect-investigation additions exercise full profile load/edit/save/rename/clone
 workflows, live settings propagation and current factory configuration, production
 hotkey subscriptions with pending affinity and immediate borders/focus, and process/GDI/affinity lifetime
-in isolated workers. Pipe tests cover both old/new audio protocols and response
+in isolated workers. The `settings-resources` and `settings-window-session-discovery`
+workers use only synthetic Forms clients and native services. They omit Avalonia
+startup so unrelated window candidates and asynchronous compositor handle
+allocations cannot contaminate the worker's own process measurements. The
+resource check still requires the handle delta across 200 polls to stay within
+10 handles in either direction. Pipe tests cover both old/new audio protocols and response
 timeouts. The current complete suite and migration evidence are recorded in [the migration report](../../docs/ai/avalonia-migration.md).
 
 The workspace cases cover
@@ -149,9 +173,12 @@ modern window size after switching themes.
 
 The PNG captures and original control metrics are written beside the test
 executable in `original-ui`, `title-preview`, and `native-ui`. Title pixel
-comparisons invoke the shared production scene rasterizer and compare with the
-original `OutlinedLabel` isolated under `LegacyReference`. The highlight reference uses production `ThumbnailView`
-insets with a solid image fixture. These checks do not capture a live EVE client.
+comparisons check the shared production scene rasterizer against the original
+`OutlinedLabel` isolated under `LegacyReference` and the retained premultiplied
+software bitmap over a known background. The highlight reference uses production
+`ThumbnailView` insets with a solid image fixture. Only the opt-in
+[rendering harness](../Preview.RenderingSmoke/README.md) checks actual compositor
+pixels, desktop hit targets and physical monitor transitions.
 
 The separate [portable visual smoke executable](../Eve-O-Preview.UI.Smoke/README.md)
 renders the actual Avalonia controls in all three themes and checks navigation,

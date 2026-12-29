@@ -84,7 +84,7 @@ public sealed partial class CombatLogView : UserControl, IDisposable, IWorkspace
         var manual = new StackPanel { Spacing = 8 };
         manual.Children.Add(Text("Folder containing Gamelogs and Chatlogs", 12));
         _directory = new TextBox { Name = "logs-directory", Text = _drafts.Directory ?? settings.Directory,
-            Watermark = L("Automatic: Documents / EVE / logs"), MinWidth = 180 };
+            PlaceholderText = L("Automatic: Documents / EVE / logs"), MinWidth = 180 };
         _directory.TextChanged += (_, _) => _drafts.Directory = _directory.Text == _logs.ReadLogSettings().Directory ? null : _directory.Text ?? "";
         manual.Children.Add(_directory);
         var folderButtons = new WrapPanel { Orientation = Orientation.Horizontal };

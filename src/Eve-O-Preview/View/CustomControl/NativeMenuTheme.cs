@@ -47,7 +47,7 @@ public static class NativeMenuTheme
         menu.Opened -= MenuOpened;
         menu.Opened -= ThumbnailOpened;
         menu.Opening += thumbnail ? ThumbnailOpening : MenuOpening;
-        // Explicit ContextMenu.Open(Control) skips Opening in Avalonia 11.3.24.
+        // Explicit ContextMenu.Open(Control) skips Opening in Avalonia 12.2.2.
         menu.Opened += thumbnail ? ThumbnailOpened : MenuOpened;
         Apply(menu, thumbnail);
     }
@@ -97,7 +97,7 @@ public static class NativeMenuTheme
         menu.Foreground = foreground;
         menu.BorderBrush = border;
         menu.BorderThickness = new Thickness(1);
-        // Resource names match Avalonia 11.3.24 MenuItem.xaml and Separator.xaml;
+        // Resource names match Avalonia 12.2.2 MenuItem.xaml and Separator.xaml;
         // verify the actual template parts when upgrading the Fluent theme.
         menu.Resources["MenuFlyoutPresenterBackground"] = background;
         menu.Resources["MenuFlyoutPresenterBorderBrush"] = border;

@@ -41,7 +41,7 @@ internal sealed class ThumbnailRegionWindow : Window, IDisposable
         ShowActivated = false;
         ShowInTaskbar = false;
         CanResize = false;
-        SystemDecorations = SystemDecorations.None;
+        WindowDecorations = WindowDecorations.None;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
         Background = Brushes.Transparent;
         Topmost = true;

@@ -14,10 +14,10 @@ internal static partial class Program
 {
     private static void CapturePopup(Control content, string path)
     {
-        var root = (TopLevel)content.GetVisualRoot()!;
+        var root = TopLevel.GetTopLevel(content)!;
         using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(
             (int)Math.Ceiling(root.Bounds.Width), (int)Math.Ceiling(root.Bounds.Height)));
-        bitmap.Render(root); bitmap.Save(path);
+        bitmap.Render(root); bitmap.Save(path, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
     private static int CheckInstalledWeaponChoices(string output, string path)
@@ -49,7 +49,7 @@ internal static partial class Program
                 "Keyboard navigation must skip disabled platform headings.");
             installedWeapons.SelectedItem = selected; Flush();
             installedWeapons.BringIntoView(); Flush(); installedWeapons.IsDropDownOpen = true; Flush();
-            var visibleHeading = installedWeapons.GetRealizedContainers().OfType<ComboBoxItem>().First(x => x.GetVisualRoot() is not null);
+            var visibleHeading = installedWeapons.GetRealizedContainers().OfType<ComboBoxItem>().First(x => TopLevel.GetTopLevel(x) is not null);
             CapturePopup(visibleHeading, Path.Combine(output, theme.ToLowerInvariant() + "-sde-weapon-dropdown.png")); renders++;
             installedWeapons.IsDropDownOpen = false; Flush();
             foreach (var family in catalog.Weapons.GroupBy(x => x.Attack.Platform))
@@ -399,7 +399,7 @@ internal static partial class Program
             platformPreview.BringIntoView(); Flush();
             Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-combat-weapon-platform.png")); renders++;
             using (var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)platformPreview.Bounds.Width, (int)platformPreview.Bounds.Height)))
-            { bitmap.Render(platformPreview); bitmap.Save(Path.Combine(output, theme.ToLowerInvariant() + "-weapon-platform-alpha.png")); }
+            { bitmap.Render(platformPreview); bitmap.Save(Path.Combine(output, theme.ToLowerInvariant() + "-weapon-platform-alpha.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); }
             FindControl<ComboBox>(view, "logs-overlay-measures").SelectedItem = "DPS only"; Flush();
             FindControl<ComboBox>(view, "logs-overlay-character").SelectedItem = "All thumbnails (defaults)"; Flush();
             FindControl<CheckBox>(view, "logs-show-alpha").IsChecked = false; Flush();
@@ -439,7 +439,7 @@ internal static partial class Program
             view.GetVisualDescendants().OfType<EveOPreview.UI.Previews.AvaloniaPreviewOverlay>().Single().BringIntoView(); Flush();
             var appearancePreview = view.GetVisualDescendants().OfType<EveOPreview.UI.Previews.AvaloniaPreviewOverlay>().Single();
             using (var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)appearancePreview.Bounds.Width, (int)appearancePreview.Bounds.Height)))
-            { bitmap.Render(appearancePreview); bitmap.Save(Path.Combine(output, theme.ToLowerInvariant() + "-combat-icons.png")); }
+            { bitmap.Render(appearancePreview); bitmap.Save(Path.Combine(output, theme.ToLowerInvariant() + "-combat-icons.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions()); }
             Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-combat-simulation.png")); renders++;
             FindControl<CheckBox>(view, "logs-overlay-repairs").IsChecked = false; Flush();
             var completeOptions = backend.Settings.Overlays[title] with { Incoming = true, Outgoing = true, DamageEvents = true };

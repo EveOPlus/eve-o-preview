@@ -9,7 +9,7 @@ artifact paths, performance limits and outstanding acceptance gates.
 | Entry point | Current role |
 | --- | --- |
 | [Source solution](../../EVE-O-Preview.sln) | Application, Robin, Mock, tests and release tooling. Open this solution for Test Explorer. Its Build configuration selects release tooling plus Debug Robin/tests; it is not an ordinary Release build. |
-| [Application](../../Eve-O-Preview/Eve-O-Preview.csproj) | net11.0-windows, Avalonia desktop lifetime and all shipping windows. Windows adapters retain DWM, DirectComposition and global input. Debug is x64; publishing uses win-x64. No Forms/WPF runtime or Robin project reference. |
+| [Application](../../Eve-O-Preview/Eve-O-Preview.csproj) | net11.0-windows, Avalonia 12.2.2 lifetime, workspace and image windows. Owned Win32 popups host DirectComposition and layered software graphics. Windows adapters retain DWM and global input. Debug is x64; publishing uses win-x64. No Forms/WPF runtime or Robin project reference. |
 | [Portable UI](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | net11.0 Avalonia workspace and palettes, with no process/HWND contract. |
 | [Preview contracts](../../Eve-O-Preview.Preview/Eve-O-Preview.Preview.csproj) | Toolkit-independent image/scene contracts and physical-pixel snap session. |
 | [UI smoke](../../tests/Eve-O-Preview.UI.Smoke/Eve-O-Preview.UI.Smoke.csproj) | Headless/Skia workspace renders using a controlled backend. |
@@ -62,10 +62,11 @@ Read the [test README](../../tests/Eve-O-Preview.Tests/README.md),
 - Only the exact three-argument --private-desktop path runs a worker. The parent
   creates a fresh undisplayed Windows desktop and starts the test assembly's
   apphost with CREATE_NO_WINDOW, not the IDE/testhost/dotnet process.
-- TestAvalonia initializes the real platform backend in each worker. Production
-  WorkspaceWindow, ThumbnailView and ThumbnailOverlay are Avalonia top-level
-  windows. Test-only Forms supply simulated clients and historical references;
-  they never ship in the application.
+- TestAvalonia initializes the real platform backend for UI workers. WorkspaceWindow
+  and ThumbnailView are Avalonia windows. ThumbnailOverlay coordinates a same-thread
+  Win32 popup. Test-only Forms supply simulated clients and historical references.
+  The two process discovery/resource probes omit unrelated framework initialization
+  so they measure their own simulated main window and process handles.
 - The process-discovery tests inspect the worker's own main window. An elevated
   Windows session can supply a `UAC_InputIndicatorOverlayWnd` instead of the
   fixture HWND. Run the built suite at normal user permissions with a writable
@@ -93,7 +94,7 @@ Read the [test README](../../tests/Eve-O-Preview.Tests/README.md),
 | Process/CPU/IPC | Enumeration/handle cleanup, login account/PID ordering and lifecycle, opt-in group/account matching (order, skips, ambiguity, prediction and login transitions), duplicate-title application identity, EVE-only native/CPU routing, CPU-set topology/planning/restoration, prediction, bounded silent/truncated peers, old audio clear/add and atomic replacement protocol. |
 | Augments | Log reads/rollover/deduplication, SQLite migration/restart, simulation isolation, recorded statistics, damage/repair filters, concurrent repair rates, platform icons, nine overlay positions and row order. |
 | Languages/static data | All eight grammar catalogs, Important Names in English, visible-name lookup, unknown rejection, offline fixtures/import/cancellation and localization catalogs. |
-| Dependencies | Shipping hosts derive from Avalonia Window; no Forms/WPF/MouseKeyHook/embedded-host references in assembly/deps/runtimeconfig. |
+| Dependencies | Workspace and image derive from Avalonia Window. Overlay owns a native popup. Assembly, deps and runtimeconfig exclude Forms/WPF/MouseKeyHook/embedded-host dependencies. |
 
 Test bodies define exact assertions. Passing synthetic cases does not establish
 low-FPS Robin wake, audio interception, driver reset, physical mixed-DPI moves or
@@ -101,9 +102,9 @@ input-to-visible EVE latency. The [Robin smoke driver](../../tests/Robin.NativeS
 separately publishes/loads AOT; managed allocation measurements are not native
 timing. Defect status and remaining live checks are in [reported bugs](reported-bugs.md).
 
-The native `settings-resources` scenario has intermittently exceeded its ±10
-process-handle delta assertion. Its cause remains unresolved; keep that assertion
-intact and report failures separately from feature and UI-render results.
+The native `settings-resources` scenario retains the ±10 process-handle bound
+across 200 enumerations. Check the worker's own window and process identity if
+a resource or discovery assertion fails. Do not widen the bound to mask failures.
 
 ## Visual and native checks
 
@@ -116,7 +117,15 @@ The interactive renderer harness uses synthetic windows by default. Record build
 count, dimensions, renderer, profile, monitor/DPI and workload for comparisons.
 CPU is a percentage of one logical core; maintenance duration is not
 input-to-visible latency. Restore foreground, cursor and source state after
-authorized interaction. Do not manufacture gameplay input.
+authorized interaction. Do not manufacture gameplay input. The
+[single-process soak](../../tests/Preview.RenderingSmoke/README.md#passive-single-process-soak)
+requires a single continuous process and a new result directory. Supply paired
+profile and settings copies to verify saved geometry and group membership.
+The default is passive. The [combined workload](../../tests/Preview.RenderingSmoke/README.md#combined-soak)
+can exercise Augments and, with explicit authorization, real foreground
+changes and minimization. Verify clicks and hotkeys separately. Check the
+final summary, per-mode evidence, resource trends and teardown counts before
+treating the run as complete.
 
 The separate Mock rotates a cube to reveal frozen previews. ExeFile is its
 process-discovery contract. Run the WPF fixture with the .NET 11 Desktop Runtime.
@@ -127,13 +136,12 @@ The Debug executable remains at `Eve-O-Mock/bin/Debug/ExeFile.exe`.
 The shipping app requires the .NET 11 runtime, not Windows Desktop Runtime.
 System.Drawing.Common remains an explicit Windows capture/changed-scene
 rasterization adapter. Keep Avalonia aligned across the host, UI and both
-headless smoke projects. Version 11.3.24 exposes the protected rendering hooks
-used by `ThumbnailOverlay`. [Avalonia 12.2.2](https://github.com/AvaloniaUI/Avalonia/blob/12.2.2/src/Avalonia.Controls/TopLevel.cs)
-restricts them to its own assembly. The [Avalonia 12 implementation brief](avalonia-migration.md#avalonia-12-implementation-brief)
-moves DirectComposition to an owned Win32 popup so the overlay no longer
-needs framework rendering hooks. The [prototype measurements](preview-rendering-review.md#windows-overlay-ownership)
-cover isolated builds. Repeat the checks on the integrated host and both
-headless projects before changing the production validation claims.
+headless smoke projects at 12.2.2. Use the [public Avalonia 12 APIs](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes)
+for decorations, placeholders, clipboard and bitmap encoding. The Win32 overlay
+has no framework render loop. Run the [renderer harness](../../tests/Preview.RenderingSmoke/README.md)
+with `--host-proof`, then `--mixed-dpi` on an interactive desktop with different
+physical monitor scales. See the [migration report](avalonia-migration.md)
+for matched native and recovered-software workloads and verification scope.
 
 Fody excludes Eve-O-Preview.UI and Eve-O-Preview.Preview from Costura so a stale
 loose assembly cannot shadow an embedded newer copy during development. The SDK

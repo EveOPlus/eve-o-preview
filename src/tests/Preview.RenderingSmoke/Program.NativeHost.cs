@@ -23,7 +23,7 @@ internal static partial class Program
         nint foreground = Native.GetForegroundWindow();
         if (foreground == 0) throw new InvalidOperationException("Host proof requires the interactive Windows desktop.");
         using var logger = new LoggerConfiguration().MinimumLevel.Warning().CreateLogger();
-        var config = (IThumbnailConfiguration)Activator.CreateInstance(typeof(ThumbnailView).Assembly.GetType("EveOPreview.Configuration.Implementation.ThumbnailConfiguration")!)!;
+        IThumbnailConfiguration config = new ThumbnailConfiguration();
         config.EnableThumbnailSnap = false; config.ShowThumbnailFrames = false;
         config.ShowThumbnailsAlwaysOnTop = true; config.ShowThumbnailOverlays = true;
         config.ActiveClientHighlightColor = Color.Lime; config.ThumbnailOpacity = 1;
@@ -35,8 +35,8 @@ internal static partial class Program
         using var source = new SolidSource(sourceColor) { Location = new(screen.Right - 410, screen.Bottom - 260), ClientSize = size };
         using var backdrop = new SolidSource(Color.Black) { Location = location, ClientSize = size, TopMost = true };
         source.Show(); backdrop.Show();
-        using var view = (ThumbnailView)Activator.CreateInstance(typeof(ThumbnailView).Assembly.GetType("EveOPreview.View.LiveThumbnailView")!,
-            windows, config, NoOp.Create<IThumbnailManager>(), NoOp.Create<IMediator>(), NoOp.Create<IGlobalPointerInput>(), logger)!;
+        using var view = new LiveThumbnailView(windows, config, NoOp.Create<IThumbnailManager>(), NoOp.Create<IMediator>(),
+            NoOp.Create<IGlobalPointerInput>(), logger);
         var stages = new List<object>();
         var checks = new List<string>();
         var portable = new Dictionary<ThumbnailView, EveOPreview.UI.Previews.AvaloniaPreviewOverlayWindow>();
@@ -45,11 +45,11 @@ internal static partial class Program
             if (!condition) throw new InvalidOperationException("Native host proof failed: " + check);
             checks.Add(check);
         }
-        Bitmap Capture(string stage)
+        Bitmap Capture(string stage, bool raise = true)
         {
             Pump(TimeSpan.FromMilliseconds(100));
             string path = Path.Combine(output, stage + ".png");
-            CaptureOwnedPreview(view, portable, path);
+            CaptureOwnedPreview(view, portable, path, raise);
             return new Bitmap(path);
         }
         static bool Near(Color actual, Color expected, int tolerance = 2) =>
@@ -62,9 +62,19 @@ internal static partial class Program
             view.IsOverlayEnabled = false; view.SetOpacity(1); view.SetFrames(false);
             view.ThumbnailSize = size; view.ThumbnailLocation = location;
             view.Show(); view.SetTopMost(true); view.RestoreAndBringToFront();
-            Require(view.OverlayRenderer == OverlayRendererKind.NativeComposition, "native renderer initialized on the Avalonia overlay HWND");
+            Require(view.OverlayRenderer == OverlayRendererKind.NativeComposition, "native renderer initialized on the Win32 overlay HWND");
             nint imageHandle = view.Handle, overlayHandle = Overlay(view).Handle;
+            Require(Native.GetWindow(overlayHandle, 4) == imageHandle && (Native.GetWindowLongPtr(overlayHandle, -16).ToInt64() & 0x80000000) != 0,
+                "the DWM destination owns the popup");
+            uint thread = Native.GetWindowThreadProcessId(imageHandle, out _);
+            Require(thread != 0 && Native.GetWindowThreadProcessId(overlayHandle, out _) == thread,
+                "the image and overlay share their window thread");
+            Require(Native.SendMessage(overlayHandle, 0x84, 0, 0) == -1 && Native.SendMessage(overlayHandle, 0x21, 0, 0) == 3,
+                "the popup answers HTTRANSPARENT and MA_NOACTIVATE");
+            Require((Native.GetWindowLongPtr(overlayHandle, -20).ToInt64() & 0x00280000) == 0x00200000,
+                "the DirectComposition popup is unredirected and not layered");
             int registrations = windows.Registrations;
+            Require(registrations == 1, "the source has exactly one DWM relationship");
             using (var image = Capture("opaque-image"))
             {
                 var center = image.GetPixel(size.Width / 2, size.Height / 2);
@@ -129,8 +139,7 @@ internal static partial class Program
                     for (int x = 6; x < image.Width - 6; x++)
                         if (image.GetPixel(x, y).ToArgb() == Color.Red.ToArgb()) redStats.Add(new(x, y));
             Require(redStats.Count > 10, "stat glyphs are present before surface reuse");
-            var nativeGraphics = (NativeCompositionOverlayRenderer)typeof(ThumbnailOverlay)
-                .GetField("_renderer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(Overlay(view))!;
+            var nativeGraphics = (NativeCompositionOverlayRenderer)Overlay(view).Renderer;
             long allocations = nativeGraphics.SurfaceAllocationCount;
             view.SetOverlayStats([new OverlayStat("", "888", 0xFF00FF00)]);
             using (var image = Capture("stats-after-reuse"))
@@ -144,20 +153,70 @@ internal static partial class Program
             using (var image = Capture("stats-after-hidden-update"))
                 Require(redStats.All(point => image.GetPixel(point.X, point.Y).ToArgb() == Color.Red.ToArgb()), "show submits the latest hidden stat update");
             view.SetOverlayStats([]);
-            view.ClearBorder();
-            // Simulate the recovery route, not a hardware reset. Framework
-            // rendering must resume on the existing native overlay HWND.
-            typeof(ThumbnailOverlay).GetMethod("UseCompatibilityRenderer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                .Invoke(Overlay(view), [new System.Runtime.InteropServices.COMException("Synthetic recovery")]);
-            using (var image = Capture("same-window-fallback"))
+            view.SetHighlight(true, 5);
+            view.Refresh(true);
+            view.SetDamageFlash(null, 0xFFFF0000);
+            var hitPoint = view.PointToScreen(glyphs[0]);
+            Require(Native.GetAncestor(Native.WindowFromPoint(hitPoint), 2) == imageHandle,
+                "the image receives hit testing over an opaque native glyph");
+            Native.ShowWindow(overlayHandle, 0);
+            Require(!Native.IsWindowVisible(overlayHandle) && view.RestoreAndBringToFront() && Native.IsWindowVisible(overlayHandle),
+                "pair restore repairs external native hiding");
+
+            ForceDeviceRemoval([view], windows);
+            var inset = windows.LastDestination;
+            Require(inset == new Rectangle(9, 5, 366, 206), "device removal synchronously restores the aspect-correct DWM inset");
+            using (var image = Capture("same-window-fallback", raise: false))
             {
-                Require(Overlay(view).Handle == overlayHandle, "fallback retains the existing overlay HWND");
-                Require(glyphs.All(point => image.GetPixel(point.X, point.Y).ToArgb() == Color.White.ToArgb()), "fallback resumes framework painting on the same window");
+                Require(view.Handle == imageHandle && Overlay(view).Handle == overlayHandle && view.OverlayRenderer == OverlayRendererKind.Legacy,
+                    "fallback retains both HWNDs and switches to software");
+                Require(glyphs.All(point => image.GetPixel(point.X, point.Y).ToArgb() == Color.White.ToArgb()),
+                    "fallback preserves every opaque title pixel on the same window");
+                int x = size.Width / 2, y = size.Height / 2;
+                var edges = new[] { image.GetPixel(inset.Left - 1, y), image.GetPixel(inset.Right, y),
+                    image.GetPixel(x, inset.Top - 1), image.GetPixel(x, inset.Bottom) };
+                Require(edges.All(edge => Near(edge, Color.Lime)), "all four frame edges recover before a refresh or restore");
+                Require(Near(image.GetPixel(inset.Left, y), Color.Red) && Near(image.GetPixel(inset.Right - 1, y), Color.Red)
+                    && Near(image.GetPixel(x, inset.Top), Color.Red) && Near(image.GetPixel(x, inset.Bottom - 1), Color.Red)
+                    && Near(image.GetPixel(x, y), Color.Red), "fallback tint fills exactly the inset image before maintenance");
+                stages.Add(new { Stage = "same-window-fallback", Inset = inset, Edges = edges.Select(Argb), TitlePixels = glyphs.Count });
             }
+            Require(Native.GetAncestor(Native.WindowFromPoint(hitPoint), 2) == imageHandle,
+                "the image receives hit testing over an opaque layered glyph");
+            view.Refresh(true);
+            using (var image = Capture("fallback-refreshed"))
+                Require(Near(image.GetPixel(0, size.Height / 2), Color.Lime), "the frame survives the first forced maintenance");
+            view.ClearBorder();
+            view.SetOpacity(.5);
+            using (var image = Capture("fallback-opacity"))
+                Require(Near(image.GetPixel(size.Width / 2, size.Height / 2), Color.FromArgb(193, 11, 22), 3),
+                    "half image opacity and three-quarter overlay opacity compose independently");
+            view.SetOpacity(1);
+            view.Hide();
+            view.SetDamageFlash(0xFF00FF00, null);
+            view.Show(); view.RestoreAndBringToFront();
+            using (var image = Capture("fallback-repaint"))
+            {
+                Require(glyphs.All(point => image.GetPixel(point.X, point.Y).ToArgb() == Color.Lime.ToArgb()),
+                    "every opaque title pixel changes after a hidden update on the recovered popup");
+                Require(Near(image.GetPixel(size.Width / 2, size.Height / 2), sourceColor), "clearing the wash reveals DWM source pixels");
+            }
+            Require(Overlay(view).Handle == overlayHandle && Native.GetWindow(overlayHandle, 4) == imageHandle && Native.GetForegroundWindow() == foreground,
+                "fallback and hidden repaint retain the owner, popup and foreground");
+            view.SetDamageFlash(null, null);
+            view.SetOverlayRenderer(OverlayRendererKind.NativeComposition);
+            view.Refresh(true);
+            nint restoredHandle = Overlay(view).Handle;
+            Require(restoredHandle != overlayHandle && !Native.IsWindow(overlayHandle) && view.Handle == imageHandle
+                && registrations == windows.Registrations && view.OverlayRenderer == OverlayRendererKind.NativeComposition,
+                "explicit retry releases the layered popup and acquires a new native device without replacing the image");
             view.SetOverlayRenderer(OverlayRendererKind.Legacy); view.Refresh(true);
+            nint legacyHandle = Overlay(view).Handle;
+            Require(!Native.IsWindow(restoredHandle) && Native.GetWindow(legacyHandle, 4) == imageHandle,
+                "explicit Legacy selection replaces only the native popup");
             using (var image = Capture("compatibility-image"))
             {
-                Require(view.OverlayRenderer == OverlayRendererKind.Legacy, "explicit compatibility selection initializes the Avalonia retained renderer");
+                Require(view.OverlayRenderer == OverlayRendererKind.Legacy, "explicit compatibility selection initializes software graphics");
                 Require(Near(image.GetPixel(size.Width / 2, size.Height / 2), sourceColor), "compatibility selection preserves the native DWM source image");
                 Require(glyphs.All(point => image.GetPixel(point.X, point.Y).ToArgb() == Color.White.ToArgb()), "compatibility preserves the same opaque title glyph pixels");
             }
@@ -179,8 +238,21 @@ internal static partial class Program
             using (var image = Capture("compatibility-cleared-frame"))
                 Require(image.GetPixel(0, size.Height / 2).ToArgb() == Color.Red.ToArgb(), "clearing compatibility selection restores tint across the whole image");
             Require(view.Handle == imageHandle && windows.Registrations == registrations, "renderer replacement preserves the image HWND and DWM relationship");
+            view.SetDamageFlash(null, null);
+            view.ThumbnailSize = new Size(337, 191);
+            view.ThumbnailLocation = new Point(location.X + 40, location.Y + 40);
+            view.Refresh(true);
+            using (var image = Capture("compatibility-resized"))
+            {
+                Require(Overlay(view).Location == view.PointToScreen(Point.Empty) && Overlay(view).Size == view.ClientSize,
+                    "the moved and resized layered popup follows the image client rectangle");
+                Require(Near(image.GetPixel(168, 95), sourceColor), "resized transparent pixels reveal the source");
+            }
+            Require(Native.GetForegroundWindow() == foreground, "foreground is retained through renderer changes and resize");
             view.Dispose();
-            Require(windows.Unregistrations == registrations, "closing the production view unregisters its DWM relationship");
+            Require(!Native.IsWindow(legacyHandle) && !Native.IsWindow(imageHandle), "disposal destroys the final popup and its owner");
+            Require(windows.Unregistrations == registrations && windows.Registrations == registrations && windows.FailedUpdates == 0,
+                "closing the production view balances its only healthy DWM relationship");
             var sourceLifetime = ValidateSourceLifetime(output, logger);
             var result = new { Passed = true, Checks = checks, Stages = stages, ImageHandle = imageHandle.ToInt64(), OverlayHandle = overlayHandle.ToInt64(),
                 DwmRegistrations = registrations, SourceLifetime = sourceLifetime };

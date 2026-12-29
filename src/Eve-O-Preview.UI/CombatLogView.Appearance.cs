@@ -133,7 +133,7 @@ public sealed partial class CombatLogView
         var panel = new StackPanel { Spacing = 4 };
         panel.Children.Add(Text(label, 12));
         var row = new Grid { ColumnDefinitions = new("64,*,Auto"), ColumnSpacing = 6 };
-        var input = new TextBox { Name = name, Text = _drafts.Colors.GetValueOrDefault(draftKey) ?? current, Watermark = "#RRGGBB", MaxLength = 7,
+        var input = new TextBox { Name = name, Text = _drafts.Colors.GetValueOrDefault(draftKey) ?? current, PlaceholderText = "#RRGGBB", MaxLength = 7,
             FlowDirection = FlowDirection.LeftToRight };
         var picker = WorkspacePickers.Color(Color.TryParse(input.Text, out var initial) ? initial : Colors.White,
             name + "-picker", F($"Choose {L(label)}"));

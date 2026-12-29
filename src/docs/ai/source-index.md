@@ -284,7 +284,7 @@ For screen-region docking, follow [RegionsView](../../Eve-O-Preview.UI/RegionsVi
 | [IGlobalPointerInput.cs](../../Eve-O-Preview/Input/IGlobalPointerInput.cs) | Physical screen-pixel movement/release contract |
 | [WindowsGlobalPointerInput.cs](../../Eve-O-Preview/Input/WindowsGlobalPointerInput.cs), [PointerDispatchQueue.cs](../../Eve-O-Preview/Input/PointerDispatchQueue.cs) | Dedicated native hook thread, bounded/coalesced UI dispatch and subscription lifetime |
 | [WindowsMessageWindow.cs](../../Eve-O-Preview/Input/WindowsMessageWindow.cs) | Framework-free message-only HWND and owner-thread pump |
-| [WindowsSessionLifetime.cs](../../Eve-O-Preview/ApplicationBase/WindowsSessionLifetime.cs) | Query/cancel/confirmed session handling for workspace and Avalonia dispatcher HWND |
+| [WindowsSessionLifetime.cs](../../Eve-O-Preview/ApplicationBase/WindowsSessionLifetime.cs) | Session query, cancellation and confirmation at the Avalonia dispatcher HWND, paired with `WorkspaceWindow.WindowMessage` |
 | [DesktopValidation.cs](../../Eve-O-Preview/ApplicationBase/DesktopValidation.cs) | Isolated actual-desktop-loop validation of themes, SQLite and live/static native hosts |
 
 ## Main application: View
@@ -294,9 +294,9 @@ For screen-region docking, follow [RegionsView](../../Eve-O-Preview.UI/RegionsVi
 | [src/Eve-O-Preview/View/Implementation/LiveThumbnailView.cs](../../../src/Eve-O-Preview/View/Implementation/LiveThumbnailView.cs) | Persistent DWM maintenance and replacement-before-unregister recovery. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/View/Implementation/StaticThumbnailView.cs](../../../src/Eve-O-Preview/View/Implementation/StaticThumbnailView.cs) | Forced bitmap capture, image replacement/disposal, geometry. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/View/Implementation/ThumbnailDescription.cs](../../../src/Eve-O-Preview/View/Implementation/ThumbnailDescription.cs) | Full title and mutable disabled state for UI lists. | [windows-and-thumbnails](windows-and-thumbnails.md) |
-| [src/Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs](../../../src/Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs) | Owned nonactivating Avalonia window hosting native or compatibility graphics. | [windows-and-thumbnails](windows-and-thumbnails.md) |
+| [src/Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs](../../../src/Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs) | Coordinates the image-owned Win32 popup, retained scene, deferred presentation and same-HWND software recovery. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/View/Implementation/ThumbnailView.cs](../../../src/Eve-O-Preview/View/Implementation/ThumbnailView.cs) | Avalonia preview host, physical-pixel geometry, native restore, highlight, zoom, menus and pointer gestures. | [windows-and-thumbnails](windows-and-thumbnails.md) |
-| [src/Eve-O-Preview/View/Implementation/ThumbnailViewFactory.cs](../../../src/Eve-O-Preview/View/Implementation/ThumbnailViewFactory.cs) | Per-view creation with cached compatibility/font settings. | [windows-and-thumbnails](windows-and-thumbnails.md) |
+| [src/Eve-O-Preview/View/Implementation/ThumbnailViewFactory.cs](../../../src/Eve-O-Preview/View/Implementation/ThumbnailViewFactory.cs) | Reads current image mode and font at creation. Tracks the requested overlay renderer so unrelated preferences leave recovered popups intact. | [windows-and-thumbnails](windows-and-thumbnails.md) |
 | [src/Eve-O-Preview/View/Interface/IClientNameInputBoxView.cs](../../../src/Eve-O-Preview/View/Interface/IClientNameInputBoxView.cs) | View callback/property contract; implemented by production controls. | [application-and-configuration](application-and-configuration.md) |
 | [src/Eve-O-Preview/View/Interface/IMainFormView.cs](../../../src/Eve-O-Preview/View/Interface/IMainFormView.cs) | View callback/property contract; implemented by production controls. | [application-and-configuration](application-and-configuration.md) |
 | [src/Eve-O-Preview/View/Interface/IThumbnailDescription.cs](../../../src/Eve-O-Preview/View/Interface/IThumbnailDescription.cs) | View callback/property contract; implemented by production controls. | [windows-and-thumbnails](windows-and-thumbnails.md) |
@@ -329,7 +329,7 @@ preserving character order, skips, wraparound and prediction.
 | [src/tests/Eve-O-Preview.Tests/Checks/CustomAudioTests.cs](../../../src/tests/Eve-O-Preview.Tests/Checks/CustomAudioTests.cs) | Parser, production UI/persistence, synthetic host pipe checks. | [build-and-test](build-and-test.md) |
 | [src/tests/Eve-O-Preview.Tests/Checks/FeatureAvailabilityTests.cs](../../../src/tests/Eve-O-Preview.Tests/Checks/FeatureAvailabilityTests.cs) | Legacy license-field compatibility, feature controls and FPS routing. | [build-and-test](build-and-test.md) |
 | [LiveThumbnailTests.cs](../../tests/Eve-O-Preview.Tests/Checks/LiveThumbnailTests.cs), [StaticPreviewCaptureTests.cs](../../tests/Eve-O-Preview.Tests/Checks/StaticPreviewCaptureTests.cs) | Healthy and failed DWM replacements, initial registration retries, stalled compatibility capture and preview recreation. | [build-and-test](build-and-test.md) |
-| [src/tests/Eve-O-Preview.Tests/Checks/ThumbnailZOrderTests.cs](../../../src/tests/Eve-O-Preview.Tests/Checks/ThumbnailZOrderTests.cs) | Private-desktop preview/overlay order, visibility/focus, immediate activation. | [build-and-test](build-and-test.md) |
+| [src/tests/Eve-O-Preview.Tests/Checks/ThumbnailZOrderTests.cs](../../../src/tests/Eve-O-Preview.Tests/Checks/ThumbnailZOrderTests.cs) | Private-desktop image/popup pair order, visibility, menu protection, focus and immediate activation. | [build-and-test](build-and-test.md) |
 | [ThumbnailZOrderTests.Undo.cs](../../tests/Eve-O-Preview.Tests/Checks/ThumbnailZOrderTests.Undo.cs) | Private-desktop single/group Undo through menus and native geometry notifications, persistence and lifecycle checks. | [build-and-test](build-and-test.md) |
 | [src/tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj](../../../src/tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj) | Project target, dependencies, configuration, artifacts and build inclusion. | [build-and-test](build-and-test.md) |
 | [src/tests/Eve-O-Preview.Tests/Infrastructure/Native.cs](../../../src/tests/Eve-O-Preview.Tests/Infrastructure/Native.cs) | Test desktop/window/process native declarations. | [build-and-test](build-and-test.md) |
@@ -364,7 +364,7 @@ Update the appropriate subsystem table when adding, deleting or moving a source 
 | `src/tests/Robin.NativeSmoke/Program.cs` | Production injection/protocol/lifecycle orchestration and separate allocation checks |
 | `src/tests/Robin.NativeSmoke/probe.cpp` | Real D3D11 Present/Present1 and native exception/audio consumer |
 | `src/tests/Robin.NativeSmoke/audio.cpp` / `audio.def` | Synthetic Wwise export fixture with SDK-pinned action values |
-| `src/tests/Robin.NativeSmoke/build-probe.ps1` | Build the two controlled native fixtures using VS x64 tools |
+| `src/tests/Robin.NativeSmoke/build-probe.ps1` | Build the controlled ExeFile DXGI fixture and synthetic audio DLL for the driver's `--probe` mode using VS x64 tools |
 | `src/tests/Robin.NativeSmoke/README.md` | Commands, prerequisites and validation boundaries |
 
 ## Portable UI and Windows host integration
@@ -373,7 +373,7 @@ The [UI review](ui-review.md) describes control-preservation requirements; the [
 
 | File | Purpose |
 | --- | --- |
-| [src/Eve-O-Preview.UI/Eve-O-Preview.UI.csproj](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | Portable net11.0 Avalonia UI library and pinned theme/font dependencies |
+| [src/Eve-O-Preview.UI/Eve-O-Preview.UI.csproj](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | Portable net11.0 Avalonia 12.2.2 UI library and matching theme/font dependencies |
 | [src/Eve-O-Preview.UI/WorkspaceContract.cs](../../Eve-O-Preview.UI/WorkspaceContract.cs) | Platform-independent snapshots, settings commands, result and backend interface |
 | [src/Eve-O-Preview.UI/SettingCatalog.cs](../../Eve-O-Preview.UI/SettingCatalog.cs) | Setting metadata, discoverable labels, sections and input definitions |
 | [src/Eve-O-Preview.UI/WorkspaceApp.cs](../../Eve-O-Preview.UI/WorkspaceApp.cs) | Avalonia application initialization and Fluent theme resources |
@@ -406,7 +406,7 @@ The [UI review](ui-review.md) describes control-preservation requirements; the [
 | [src/Eve-O-Preview/View/Implementation/WindowsWorkspacePreviewCapture.cs](../../Eve-O-Preview/View/Implementation/WindowsWorkspacePreviewCapture.cs) | One-shot client background through the existing process cache and compatibility capture path, without activation or live-preview changes |
 | [src/Eve-O-Preview/View/Interface/IAsyncSettingsView.cs](../../Eve-O-Preview/View/Interface/IAsyncSettingsView.cs) | Optional awaited settings/size commit route for reliable command feedback |
 | [src/Eve-O-Preview/Configuration/Implementation/ApplicationPreferences.cs](../../Eve-O-Preview/Configuration/Implementation/ApplicationPreferences.cs) | Generic global settings JSON beside the resolved Profiles directory or in AppData; retains future fields while persisting the application theme |
-| [src/Eve-O-Preview/View/CustomControl/NativeMenuTheme.cs](../../Eve-O-Preview/View/CustomControl/NativeMenuTheme.cs) | Menu-owned opening handler applies Light/Dark/Legacy chrome with system high-contrast fallback; no preview lifetime changes |
+| [src/Eve-O-Preview/View/CustomControl/NativeMenuTheme.cs](../../Eve-O-Preview/View/CustomControl/NativeMenuTheme.cs) | Menu-owned `Opening` and `Opened` handlers apply the saved palette with system high-contrast fallback |
 | [src/tests/Eve-O-Preview.UI.Smoke/Eve-O-Preview.UI.Smoke.csproj](../../tests/Eve-O-Preview.UI.Smoke/Eve-O-Preview.UI.Smoke.csproj) | Portable Avalonia Headless/Skia rendering and interaction smoke executable |
 | [src/tests/Eve-O-Preview.UI.Smoke/SmokeBackend.cs](../../tests/Eve-O-Preview.UI.Smoke/SmokeBackend.cs) | Controlled in-memory sample settings/clients/profiles for smoke checks |
 | [src/tests/Eve-O-Preview.UI.Smoke/Program.cs](../../tests/Eve-O-Preview.UI.Smoke/Program.cs) | Headless production workspace rendering, navigation/editor command checks and PNG capture |
@@ -419,7 +419,7 @@ The [UI review](ui-review.md) describes control-preservation requirements; the [
 | [src/tests/Eve-O-Preview.Tests/Checks/WorkspaceCompositionTests.cs](../../tests/Eve-O-Preview.Tests/Checks/WorkspaceCompositionTests.cs) | Production Autofac workspace graph with real configuration and an isolated profile root |
 | [build/Tasks/ValidateWorkspace.cs](../../../build/Tasks/ValidateWorkspace.cs) | Published single-file startup/rendering check before Cake signing and packaging |
 | [src/tests/Eve-O-Preview.Tests/Checks/LegacyBaselineTests.cs](../../tests/Eve-O-Preview.Tests/Checks/LegacyBaselineTests.cs) | Original MainForm tab screenshots and measured control geometry on a private desktop |
-| [src/tests/Eve-O-Preview.Tests/Checks/WorkspacePreviewRenderingTests.cs](../../tests/Eve-O-Preview.Tests/Checks/WorkspacePreviewRenderingTests.cs) | Pixel comparison of workspace sample against actual ThumbnailOverlay and ThumbnailView controls |
+| [src/tests/Eve-O-Preview.Tests/Checks/WorkspacePreviewRenderingTests.cs](../../tests/Eve-O-Preview.Tests/Checks/WorkspacePreviewRenderingTests.cs) | Workspace title sample compared with historical label pixels and the Win32 software overlay buffer |
 | [src/tests/Eve-O-Preview.Tests/Checks/WorkspaceVisualReviewTests.cs](../../tests/Eve-O-Preview.Tests/Checks/WorkspaceVisualReviewTests.cs) | Real Windows host captures and pinned preview editing checks with fractional font/outline values and draft/application separation |
 | [src/docs/ai/ui-review.md](ui-review.md) | UX findings, complete capability preservation matrix and future DPS/ESI design seams |
 | [src/Eve-O-Preview.UI/WorkspaceView.CycleOrder.cs](../../Eve-O-Preview.UI/WorkspaceView.CycleOrder.cs) | Shared order list, pointer drag/edge scrolling, Skip/Resume controls and expansion within the existing window |
@@ -438,15 +438,17 @@ The [UI review](ui-review.md) describes control-preservation requirements; the [
 
 ## Preview rendering
 
-The [migration report](avalonia-migration.md) records current architecture and acceptance gates.
+The [migration report](avalonia-migration.md) records Avalonia 12.2.2 verification and remaining acceptance gates. The [Windows guide](windows-and-thumbnails.md#overlay-ownership-and-recovery) explains the image and popup lifetimes.
 
 | Source | Responsibility |
 | --- | --- |
 | [Eve-O-Preview.Preview](../../Eve-O-Preview.Preview/Eve-O-Preview.Preview.csproj), [instructions](../../Eve-O-Preview.Preview/AGENTS.md) | Portable contracts with no graphics toolkit or Windows dependencies |
 | [OverlayContract.cs](../../Eve-O-Preview.Preview/OverlayContract.cs) | Shared title/stat scenes, finite alerts, renderer capability/lifetime contract |
 | [PreviewContract.cs](../../Eve-O-Preview.Preview/PreviewContract.cs) | Native-or-captured image presentation lifetime; opaque client identity |
-| [WindowsPreviewWindowAdapter.cs](../../Eve-O-Preview/View/Rendering/WindowsPreviewWindowAdapter.cs) | Native nonactivation, owned-overlay z-order and physical client/outer geometry boundary |
-| [WindowsBitmap.cs](../../Eve-O-Preview/View/Rendering/WindowsBitmap.cs), [CompatibilityOverlayRenderer.cs](../../Eve-O-Preview/View/Rendering/CompatibilityOverlayRenderer.cs) | Windows bitmap bridge and compatibility scene presentation through Avalonia |
+| [WindowsPreviewWindowAdapter.cs](../../Eve-O-Preview/View/Rendering/WindowsPreviewWindowAdapter.cs) | Avalonia image HWND styles, nonactivation, native restore and physical client/outer geometry |
+| [WindowsOverlayPopup.cs](../../Eve-O-Preview/View/Rendering/WindowsOverlayPopup.cs) | Same-thread owned Win32 popup, click-through, nonactivation, native bounds, layered styles and owner-driven teardown |
+| [CompatibilityOverlayRenderer.cs](../../Eve-O-Preview/View/Rendering/CompatibilityOverlayRenderer.cs) | Explicit Legacy and automatic fallback on the popup, reusable premultiplied DIB, oversized viewport clipping and `UpdateLayeredWindow` |
+| [WindowsBitmap.cs](../../Eve-O-Preview/View/Rendering/WindowsBitmap.cs) | Static capture bitmap conversion for the Avalonia image sink |
 | [ThumbnailSnapSession.cs](../../Eve-O-Preview.Preview/ThumbnailSnapSession.cs), [DesktopSnapTargets.cs](../../Eve-O-Preview/View/Implementation/DesktopSnapTargets.cs), [ThumbnailSnapGuideWindow.cs](../../Eve-O-Preview/View/Implementation/ThumbnailSnapGuideWindow.cs) | Shared thumbnail/region snap hysteresis, monitor/preview targets and nonactivating guides |
 | [WindowsDwmPreviewBackend.cs](../../Eve-O-Preview/View/Rendering/WindowsDwmPreviewBackend.cs) | Persistent DWM image relationship and recovery |
 | [WindowsStaticPreviewBackend.cs](../../Eve-O-Preview/View/Rendering/WindowsStaticPreviewBackend.cs) | Compatibility image/control ownership and last-valid-frame retention |
@@ -454,15 +456,18 @@ The [migration report](avalonia-migration.md) records current architecture and a
 | [NativeCompositionInterop.cs](../../Eve-O-Preview/View/Rendering/NativeCompositionInterop.cs) | Windows COM ABI for D3D11, D2D and DirectComposition |
 | [OverlaySceneRasterizer.cs](../../Eve-O-Preview/View/Rendering/OverlaySceneRasterizer.cs) | Changed alpha text/marker/stat assets and matching title-settings preview |
 | [OverlayRendererKind.cs](../../Eve-O-Preview/View/Rendering/OverlayRendererKind.cs) | Windows enhanced and compatibility renderer selection |
-| [AvaloniaPreviewOverlay.cs](../../Eve-O-Preview.UI/Previews/AvaloniaPreviewOverlay.cs), [window](../../Eve-O-Preview.UI/Previews/AvaloniaPreviewOverlayWindow.cs), [notes](../../Eve-O-Preview.UI/Previews/README.md) | Portable candidate graphics and validation host; no Linux capture implementation |
+| [AvaloniaPreviewOverlay.cs](../../Eve-O-Preview.UI/Previews/AvaloniaPreviewOverlay.cs), [window](../../Eve-O-Preview.UI/Previews/AvaloniaPreviewOverlayWindow.cs), [notes](../../Eve-O-Preview.UI/Previews/README.md) | Portable overlay control with optional validation window. Linux capture and input remain separate work. |
 | [WorkspaceView.PreviewGraphics.cs](../../Eve-O-Preview.UI/WorkspaceView.PreviewGraphics.cs) | Modern-only renderer preference and synthetic visual-alert test |
-| [NativeOverlayRenderingTests.cs](../../tests/Eve-O-Preview.Tests/Checks/NativeOverlayRenderingTests.cs) | Retained native lifecycle, alpha assets, unchanged-state reuse and fallback checks |
+| [NativeOverlayRenderingTests.cs](../../tests/Eve-O-Preview.Tests/Checks/NativeOverlayRenderingTests.cs), [OverlayOwner.cs](../../tests/Eve-O-Preview.Tests/Infrastructure/OverlayOwner.cs) | Private-desktop popup ownership, renderer failures, immediate highlight recovery, buffer bounds and reuse, hidden scene changes and disposal |
+| [DesktopDependencyTests.cs](../../tests/Eve-O-Preview.Tests/Checks/DesktopDependencyTests.cs) | Avalonia image host, disposable non-Avalonia overlay and exclusions for retired desktop assemblies, packages and frameworks |
 | [LoggingResponsivenessTests.cs](../../tests/Eve-O-Preview.Tests/Checks/LoggingResponsivenessTests.cs) | Blocked file-sink isolation, bounded diagnostic overload and shutdown drain |
 | [WindowsShutdownTests.cs](../../tests/Eve-O-Preview.Tests/Checks/WindowsShutdownTests.cs) | Isolated Windows session query/cancellation/confirmation, busy/draft/tray handling and bounded cleanup |
 | [Portable smoke project](../../tests/Eve-O-Preview.Preview.Smoke/Eve-O-Preview.Preview.Smoke.csproj), [runner](../../tests/Eve-O-Preview.Preview.Smoke/Program.cs), [instructions](../../tests/Eve-O-Preview.Preview.Smoke/README.md) | Headless visual/style/finite-animation verification |
-| [Windows rendering project](../../tests/Preview.RenderingSmoke/Preview.RenderingSmoke.csproj), [runner](../../tests/Preview.RenderingSmoke/Program.cs), [matrix](../../tests/Preview.RenderingSmoke/run-matrix.ps1), [GPU counters](../../tests/Preview.RenderingSmoke/collect-gpu.ps1), [instructions](../../tests/Preview.RenderingSmoke/README.md) | Opt-in mock/live DWM renderer measurements, external PDH sampling and scoped images |
-| [Program.NativeHost.cs](../../tests/Preview.RenderingSmoke/Program.NativeHost.cs), [Program.NativeLifetime.cs](../../tests/Preview.RenderingSmoke/Program.NativeLifetime.cs) | Actual compositor image/opacity/tint/title/frame proof across native and compatibility graphics, plus owned source minimize/exit/reconnect |
-| [Program.MixedDpi.cs](../../tests/Preview.RenderingSmoke/Program.MixedDpi.cs) | Real monitor transitions, client/outer pixel measurements, hover restoration and saved-geometry/recreated-host checks |
+| [Windows rendering project](../../tests/Preview.RenderingSmoke/Preview.RenderingSmoke.csproj), [runner](../../tests/Preview.RenderingSmoke/Program.cs), [matrix](../../tests/Preview.RenderingSmoke/run-matrix.ps1), [GPU counters](../../tests/Preview.RenderingSmoke/collect-gpu.ps1), [instructions](../../tests/Preview.RenderingSmoke/README.md) | Opt-in DWM measurements with separate native and forced fallback workloads, external PDH sampling and scoped images |
+| [Program.NativeHost.cs](../../tests/Preview.RenderingSmoke/Program.NativeHost.cs), [Program.NativeLifetime.cs](../../tests/Preview.RenderingSmoke/Program.NativeLifetime.cs) | Actual compositor pixels, hit targets, same-HWND frame recovery, hidden glyph changes, renderer switching and owned source minimize/exit/reconnect |
+| [Program.Soak.cs](../../tests/Preview.RenderingSmoke/Program.Soak.cs) | Single-process soak with a duration or absolute deadline, fixed source identities, optional copied layout and group checks, phase telemetry and balanced DWM teardown |
+| [Program.SoakAugments.cs](../../tests/Preview.RenderingSmoke/Program.SoakAugments.cs), [Program.SoakCycling.cs](../../tests/Preview.RenderingSmoke/Program.SoakCycling.cs) | Synthetic Augments scenes and expiry, opt-in production cycling, host debugger startup, real foreground confirmation and restoration checks |
+| [Program.MixedDpi.cs](../../tests/Preview.RenderingSmoke/Program.MixedDpi.cs) | Real monitor transitions, client/outer pixels, hover restoration, fallback glyph alignment and saved-geometry/recreated-host checks |
 | [Preview rendering guide](preview-rendering.md), [technology review](preview-rendering-review.md) | Implemented architecture, platform boundaries and validation evidence |
 
 ## Augments, log parsing and static data

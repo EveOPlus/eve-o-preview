@@ -89,7 +89,7 @@ public sealed partial class WorkspaceView
             .Distinct(StringComparer.Ordinal).OrderBy(title => title, StringComparer.OrdinalIgnoreCase).ToArray();
         _clientSettingsTitle ??= titles.FirstOrDefault();
         var picker = new AutoCompleteBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = "client-settings-character", ItemsSource = titles, Text = _clientSettingsTitle ?? "",
-            MinimumPrefixLength = 0, FilterMode = AutoCompleteFilterMode.Contains, MinHeight = 32, Watermark = L("Choose or type a character name") };
+            MinimumPrefixLength = 0, FilterMode = AutoCompleteFilterMode.Contains, MinHeight = 32, PlaceholderText = L("Choose or type a character name") };
         AutomationProperties.SetName(picker, L("Online or offline character name"));
         var pickerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 7 };
         pickerRow.Children.Add(picker);

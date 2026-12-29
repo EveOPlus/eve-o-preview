@@ -7,8 +7,8 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia.Headless" Version="11.3.24" />
-    <PackageReference Include="Avalonia.Skia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
     <ProjectReference Include="../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj" />
   </ItemGroup>
 </Project>

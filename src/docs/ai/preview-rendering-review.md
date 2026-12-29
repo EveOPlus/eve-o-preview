@@ -1,6 +1,6 @@
 # Preview rendering technology review
 
-This document records rendering architecture decisions and remaining platform work. Current Windows implementation and validation boundaries are tracked in the [preview rendering guide](preview-rendering.md). Avalonia owns production windows and lifetime; Linux capture/input backends remain future work. Scope: rich preview graphics, platform-specific image backends, and preservation of existing functionality.
+This document records rendering architecture decisions and remaining platform work. Current Windows implementation and validation boundaries are tracked in the [preview rendering guide](preview-rendering.md). Avalonia owns the desktop lifetime and image windows. Win32 owns graphics popups. Linux capture and input backends remain future work. Scope: rich preview graphics, platform-specific image backends, and preservation of existing functionality.
 
 ## Recommendation
 
@@ -8,7 +8,7 @@ Implementation outcome: the subsequent comparison selected **DWM plus native Dir
 
 Windows is the first-class platform. Preserve its complete feature set and prioritize its performance; Linux may expose fewer capabilities. A small measured portability cost is acceptable, but a material Windows regression is not. Linux readiness must not delay Windows features or force a common-denominator renderer.
 
-Retain DWM as the normal Windows image presenter and DirectComposition as the enhanced overlay renderer. Avalonia owns settings, thumbnail and overlay top-level windows while Windows adapters enforce native focus, pixel geometry, compositor ownership and recovery. Image presentation and overlays use independent platform contracts. Linux can use the portable Avalonia vector renderer and its own capture implementation without replacing the Windows native path.
+Retain DWM as the normal Windows image presenter and DirectComposition as the enhanced overlay renderer. Avalonia owns settings and thumbnail image windows. Windows adapters handle owned overlay popups, focus, pixel geometry and graphics recovery. Image presentation and overlays use independent platform contracts. Linux can use the portable Avalonia vector renderer and its own capture implementation without replacing the Windows native path.
 
 Do not require every backend to produce bitmap frames: DWM is a native presentation relationship, while a Linux backend may deliver GPU textures. Add a Windows Graphics Capture backend only where image-level effects or measured benefits justify it. Capture, copies, transparency, window count and scheduling can dominate toolkit differences; benchmark the complete preview path. No renderer has been proven fastest by this investigation.
 
@@ -16,9 +16,9 @@ Do not require every backend to produce bitmap frames: DWM is a native presentat
 
 - [LiveThumbnailView](../../Eve-O-Preview/View/Implementation/LiveThumbnailView.cs) maintains a persistent DWM relationship. The discovery/maintenance timer does not render every game frame.
 - [DwmThumbnail](../../Eve-O-Preview/Services/Implementation/DwmThumbnail.cs) supplies native registration, bounds and property updates. Microsoft describes DWM thumbnails as live source/destination relationships; its public thumbnail API does not expose a texture for arbitrary shader processing. [DWM overview](https://learn.microsoft.com/is-is/windows/win32/dwm/thumbnail-ovw).
-- [ThumbnailView](../../Eve-O-Preview/View/Implementation/ThumbnailView.cs) is an Avalonia top-level owning geometry, hover zoom, gestures, highlight, opacity and nonactivating restoration. The [overlay](../../Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs) is a separately owned transparent Avalonia top-level receiving a native DirectComposition target. Compatibility fallback uses cached raster assets in Avalonia controls, without a transparency key or HWND recreation.
+- [ThumbnailView](../../Eve-O-Preview/View/Implementation/ThumbnailView.cs) is an Avalonia top-level owning geometry, hover zoom, gestures, highlight, opacity and nonactivating restoration. The [overlay](../../Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs) uses a same-thread Win32 popup receiving a native DirectComposition target. Compatibility graphics draws into a reusable layered DIB on that popup.
 - [IThumbnailView](../../Eve-O-Preview/View/Interface/IThumbnailView.cs) still exposes native identity, System.Drawing geometry and host services. It is not the future portable contract.
-- [Eve-O-Preview.UI](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) already targets net11.0 and pins Avalonia 11.3.24. [WorkspaceContract](../../Eve-O-Preview.UI/WorkspaceContract.cs) establishes the portable command/snapshot boundary.
+- [Eve-O-Preview.UI](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) targets net11.0 and pins Avalonia 12.2.2. [WorkspaceContract](../../Eve-O-Preview.UI/WorkspaceContract.cs) establishes the portable command/snapshot boundary.
 - [Augments](combat-logs.md) supplies log-derived combat, repairs and location scenes independently of the image and graphics adapters.
 
 ## Technology comparison
@@ -29,7 +29,7 @@ The suitability judgments below are engineering assessments for this repository,
 | --- | --- | --- |
 | Avalonia composition, with selective custom Skia drawing | Reuses C#, settings controls and styling; supports render-thread composition and custom drawing. Native capture remains backend work. | Preferred portable candidate; Windows adoption is performance-gated. |
 | Qt Quick / QML | Strong GPU scene graph, batching and native graphics integration. Would introduce a second UI stack and substantial C++/QML integration or rewrite. | Strong alternative for a new native application; insufficient benefit here without benchmark evidence. |
-| Native Windows composition with Direct2D/DirectWrite | Direct control over Windows visual surfaces and animations; requires explicit input, DPI, menus and resource lifecycle engineering. | First-class Windows overlay candidate, even if Linux needs a separate renderer. |
+| Native Windows composition with Direct2D/DirectWrite | Direct control over Windows visual surfaces and animations; requires explicit input, DPI, menus and resource lifecycle engineering. | Production Windows graphics path with a separate portable renderer. |
 | Flutter | Supports Windows/Linux desktop and native plugins; requires Dart migration and custom desktop capture/control integration. | No clear advantage over extending the current workspace technology. |
 | Electron | Rich web graphics, but Chromium's process model adds runtime and integration machinery to this desktop utility. | Not preferred for this workload; no numerical performance claim. |
 | Avalonia top-levels with native Windows adapters | Retains DWM/DirectComposition without requiring screenshots or replacing global input with focused controls. | Production Windows hosting arrangement; native behavior still requires separate validation. |
@@ -38,24 +38,19 @@ Framework evidence: [Avalonia custom rendering](https://docs.avaloniaui.net/docs
 
 Windows composition evidence: [DirectComposition architecture](https://learn.microsoft.com/en-us/windows/win32/directcomp/architecture-and-components) describes retained visual trees and compositor-side processing; [animation](https://learn.microsoft.com/en-us/windows/win32/directcomp/animation) runs independently of application threads. Microsoft recommends Windows.UI.Composition for modern Windows desktop applications; evaluate that [desktop visual layer](https://learn.microsoft.com/en-ca/windows/apps/desktop/modernize/ui/visual-layer-in-desktop-apps) first, with lower-level DirectComposition where host interoperability or measured results justify it. Neither API automatically makes public DWM thumbnails shader-readable or guarantees same-window overlay ordering.
 
-## Avalonia 12 migration path
+## Avalonia 12 hosting decision
 
-Keep the host, portable UI and smoke projects on the same Avalonia version. The
-[Avalonia 12 migration guide](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes#toplevel)
-places public rendering controls on `EmbeddableControlRoot`. That type controls
-its own embedded content. It cannot suspend an existing `ThumbnailOverlay`
-window. [Native Wayland support](https://docs.avaloniaui.net/docs/supported-platforms)
-is opt-in from Avalonia 12.1 and concerns the application's own windows.
+The [Avalonia 12 migration guide](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes#toplevel)
+places public rendering controls on `EmbeddableControlRoot`. A second Avalonia
+window would create a redundant rendering surface for graphics that Windows
+already provides. The [production host](preview-rendering.md#windows-graphics-path)
+uses no private framework rendering APIs.
 
 ### Windows overlay ownership
 
-**Use a Win32-owned popup for DirectComposition in the migration candidate.**
-Keep Avalonia in charge of the application lifetime, settings and thumbnail
-image window. Keep the existing DWM registration on that image window. Production
-still uses two Avalonia windows on 11.3.24. Follow the
-[implementation brief](avalonia-migration.md#avalonia-12-implementation-brief)
-for the production change. The experiment below used isolated builds and
-required no private Avalonia rendering APIs in the Win32 path.
+The following figures are from the isolated prototype comparison. See the
+[integrated measurements](avalonia-migration.md#matched-performance-comparison)
+for the .NET 11 production changes and the separate fallback workload.
 
 All four .NET 11 Debug builds used the [rendering harness](../../tests/Preview.RenderingSmoke/README.md)
 on Windows build 26300. Each ran twelve 384×216 previews of two animated synthetic
@@ -65,7 +60,7 @@ allocation samples. Private memory covers the whole test process at the end.
 
 | Avalonia | Overlay host | Dedicated GPU MiB | Private MiB |
 | --- | --- | ---: | ---: |
-| 11.3.24 | Avalonia with rendering suspended (production) | 89.11 | 148.09 |
+| 11.3.24 | Avalonia with rendering suspended (baseline) | 89.11 | 148.09 |
 | 11.3.24 | Win32 popup | 88.94 | 144.18 |
 | 12.2.2 | Avalonia with normal rendering | 160.21 | 180.38 |
 | 12.2.2 | Win32 popup | 88.85 | 147.67 |
@@ -73,50 +68,25 @@ allocation samples. Private memory covers the whole test process at the end.
 All runs kept twelve registrations, completed 720 DWM updates without failure,
 submitted 168 alerts and recorded zero preview focus captures. The popup avoided
 71.36 MiB of dedicated allocation against the normal 12.2.2 window and was
-within 0.3 MiB of production. One run per variant establishes neither a CPU
+within 0.3 MiB of the 11.3.24 baseline. One run per variant establishes neither a CPU
 speedup nor long-session or live-client performance. The workload exercised
 DirectComposition throughout, so it gives no software fallback cost estimate.
 
-Implement the Windows host behind the existing `ThumbnailView` overlay boundary.
+The prototype established three constraints retained in production.
 
-- Create an owned `WS_POPUP` on the image window's UI thread, passing the image
-  HWND as owner. Use `WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT`,
-  return `HTTRANSPARENT` and `MA_NOACTIVATE`, and match the image's physical client
-  rectangle. Keep the existing nonactivating pair ordering and menu guard.
+- The image HWND owns a same-thread, unredirected Win32 popup.
   [CreateTargetForHwnd](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositiondevice-createtargetforhwnd)
-  controls composition relative to child windows. Desktop z-order still needs
-  the existing image-first, overlay-second restore.
-- Reuse `NativeCompositionOverlayRenderer` and defer hidden scene changes.
-  On failure, release the target, retain `WS_EX_NOREDIRECTIONBITMAP`, add
-  `WS_EX_LAYERED` and present premultiplied BGRA overlay pixels with
-  [UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow).
-  Clearing the original flag returned Win32 error 87 on this system. Keeping it
-  worked on the same HWND. Verify this transition on other supported Windows
-  builds. The [layered window API](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows)
-  supplies its own pixels. Keep `SetLayeredWindowAttributes` off that popup.
-- Notify the image host immediately when compatibility rendering takes over.
-  Recompute the inset DWM rectangle, host frame and tint bounds before replaying
-  the scene. Without this step, a forced failure during an active highlight
-  exposed source blue at the edge until maintenance. With the notification,
-  all four green edges were present before the next refresh. Explicit renderer
-  changes may replace the popup. Automatic recovery retained both HWNDs and
-  the DWM registration.
-
-Both Avalonia controls and both Win32 variants passed the synthetic compositor
-proof. The extended 12.2.2 Win32 proof checked owner identity, hit testing over
-opaque text, native hide/restore, opacity, changing all 338 title pixels after
-a hidden fallback update, resize, explicit switch back and cleanup. The mixed-DPI
-proof passed 461 checks across 48 stages on three displays at 96 and 144 DPI,
-including negative coordinates, hover zoom and saved geometry. All 358 sampled
-title pixels matched after fallback on every display in framed and borderless
-mode. Fourteen DWM registrations had zero failed updates.
-
-Before adoption, preserve explicit Legacy behavior, exercise real pointer and
-menu interaction, handle owner-driven destruction and test repeated device loss
-and teardown. Bound fallback memory at maximum zoom. The prototype redraws a
-full overlay bitmap on changes and the API submits the entire window. Measure
-that path separately and avoid allocating a new full-size buffer per update.
-Keep HWNDs, the message procedure and resource cleanup in the Windows project.
+  controls composition relative to child windows. Desktop MRU order still
+  requires image-first, popup-second native raises and an open-menu guard.
+- Releasing the target, retaining `WS_EX_NOREDIRECTIONBITMAP` and adding
+  `WS_EX_LAYERED` allowed [UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow)
+  on the same popup. Removing the original flag produced Win32 error 87.
+  Other supported Windows builds need independent testing.
+- The first fallback capture exposed source pixels along the active frame until
+  maintenance. Synchronous notification to the image owner restored the inset,
+  frame and tint bounds before presentation. Production also reuses one
+  premultiplied DIB, clips extreme zoom and handles owner-driven destruction.
+  See [software recovery](preview-rendering.md#recovery-and-software-buffers).
 
 ### Linux feasibility
 
@@ -138,7 +108,7 @@ Keep HWNDs, the message procedure and resource cleanup in the Windows project.
 flowchart TD
     E[Telemetry events] --> S[Shared preview state and alert rules]
     S --> G[Overlay renderer contract]
-    G --> N[Windows native composition or measured Avalonia path]
+    G --> N[Windows popup with native composition or layered software]
     G --> A[Linux Avalonia renderer]
     S --> P[Preview session contract]
     P --> W[Windows: DWM native presentation]
@@ -163,7 +133,7 @@ Use a small family of contracts rather than one interface covering the entire op
 
 Any future texture interface must specify buffer ownership, fences/synchronization, size/format changes and disposal. A native presenter must not need to implement a dummy frame stream. Report capabilities such as image transforms, nonactivating raise, window selection and capture availability individually.
 
-Windows uses an Avalonia top-level as the DWM destination and a separately owned transparent Avalonia top-level for native composition. The permanent production-host `--host-proof` verifies actual compositor image pixels, 50% whole-window opacity, alpha tint, text and all four border edges above full DamageTint, nonactivation and hide/restore while retaining both HWNDs and the DWM registration. No native child destination is used: Windows requires DWM source/destination HWNDs to be top-level. Raising, moving and hiding still coordinate both windows, and an open menu remains part of the interaction boundary. This composition proof does not replace native input, mixed-DPI geometry, fallback and performance acceptance checks.
+Windows uses an Avalonia top-level as the DWM destination and an owned Win32 popup for native composition or layered software graphics. The permanent production-host `--host-proof` verifies actual compositor image pixels, 50% whole-window opacity, alpha tint, text and all four border edges above full DamageTint, nonactivation and hide/restore while retaining both HWNDs and the DWM registration. No native child destination is used: Windows requires DWM source/destination HWNDs to be top-level. Raising, moving and hiding still coordinate both windows, and an open menu remains part of the interaction boundary. This composition proof does not replace native input, mixed-DPI geometry, fallback and performance acceptance checks.
 
 ## Effects and image acquisition
 
@@ -211,8 +181,8 @@ New settings/effects target Light/Dark under the existing theme policy; Legacy r
 
 ## Remaining validation and platform work
 
-1. Resolve the measured Avalonia private/GPU memory and handle increase, unexplained maintenance tails, and the unassigned live foreground change. Matched native measurements are complete for two idle and twelve alerted previews; the reverse idle pair did not repeat the CPU increase. Full performance acceptance remains open.
-2. Complete sustained lifetime, matched compatibility performance and end-to-end latency checks. Keep the [production compositor check](preview-rendering.md) and [Win32 migration checks](#windows-overlay-ownership) distinct. Physical device reset, HDR, multi-GPU and game-frame timing remain separate hardware/live-client limits.
+1. Use the [production comparison](avalonia-migration.md#matched-performance-comparison) for short native and software allocation, handles and timing. Examine sustained lifetime and live input latency independently.
+2. Establish live foreground stability, driver-loss behavior, HDR, multi-GPU operation and game-frame timing on appropriate hardware. The [production compositor checks](preview-rendering.md) use synthetic sources.
 3. Run the [Linux feasibility checks](#linux-feasibility) independently of Windows delivery.
 4. Add optional texture capture only for required image effects or demonstrated benefits. Publish platform capability results only after native validation.
 

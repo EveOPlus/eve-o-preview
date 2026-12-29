@@ -16,6 +16,44 @@ namespace EveOPreview.Tests.Checks;
 public sealed class PointerDispatchTests(ITestOutputHelper output)
 {
     [Fact]
+    public Task QueuedMenuReleaseDoesNotMoveOrEndANewDragOnTheSameHook() =>
+        PrivateDesktopRunner.RunAsync("pointer-menu-release", output);
+
+    internal static void CheckMenuRelease()
+    {
+        using var logger = new LoggerConfiguration().CreateLogger();
+        using var input = new WindowsGlobalPointerInput(logger);
+        var deliveries = new List<string>();
+        void Menu(object sender, GlobalPointerEventArgs args) => deliveries.Add("menu");
+        void Move(object sender, GlobalPointerEventArgs args) => deliveries.Add("move");
+        void End(object sender, GlobalPointerEventArgs args) => deliveries.Add("end");
+        input.MouseUp += Menu;
+        object Field(string name) => typeof(WindowsGlobalPointerInput)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(input);
+        var queue = (PointerDispatchQueue)Field("_dispatch");
+        int generation = (int)Field("_generation");
+        void Release() => queue.Enqueue(Point.Empty, PointerButtons.Left, PointerButtons.None, ShortcutKeys.None, generation);
+
+        // The native callback runs before Avalonia dispatches the menu command.
+        // The UI may start the drag before it drains the selecting release.
+        Release();
+        input.MouseMove += Move;
+        input.MouseUp += End;
+        TestAvalonia.Pump();
+        Assert.Equal(new[] { "menu" }, deliveries);
+        input.MouseUp -= Menu;
+        Release();
+        TestAvalonia.Pump();
+        Assert.Equal(new[] { "menu", "move", "end" }, deliveries);
+
+        Release();
+        input.MouseUp -= End;
+        input.MouseUp += End;
+        TestAvalonia.Pump();
+        Assert.Equal(new[] { "menu", "move", "end", "move" }, deliveries);
+    }
+
+    [Fact]
     public Task DisconnectedNativeThreadAllowsWindowSubscriptionCleanup() =>
         PrivateDesktopRunner.RunAsync("pointer-thread-exit", output);
 

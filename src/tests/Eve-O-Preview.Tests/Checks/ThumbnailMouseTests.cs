@@ -101,8 +101,7 @@ public sealed class ThumbnailMouseTests(ITestOutputHelper output)
         focusSource.Show();
         Native.SetActiveWindow(focusSource.Handle);
         Assert.Equal(focusSource.Handle, Native.GetActiveWindow());
-        var overlay = typeof(ThumbnailView).GetField("_overlay", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(view);
-        var overlayHandle = (IntPtr)overlay.GetType().GetProperty("Handle").GetValue(overlay);
+        var overlayHandle = view.OverlayHost.Handle;
         foreach (var local in new[] { new Point(12, 12), new Point(150, 100) })
         {
             Point screen = view.PointToScreen(local);

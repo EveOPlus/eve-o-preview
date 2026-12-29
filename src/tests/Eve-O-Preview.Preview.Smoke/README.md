@@ -7,7 +7,7 @@ dotnet run --project tests/Eve-O-Preview.Preview.Smoke/Eve-O-Preview.Preview.Smo
 ```
 
 This uses the actual `AvaloniaPreviewOverlayWindow` and renderer with Avalonia Headless
-and Skia at the repository's pinned version. It checks outlined font styles, all skip
+and Skia at 12.2.2. It checks outlined font styles, all skip
 markers with titles hidden, stats, unchanged-state drawing idleness, compositor alerts,
 finite expiry, clear and hide/show recovery. Incoming damage checks render five
 fade strengths without rebuilding geometry. Nine position captures stack title,
@@ -21,6 +21,9 @@ The same check covers the three repair SVG silhouettes at 12, 16 and 24 pixels.
 The clipping check compares a one-pixel protected frame under maximum-intensity tint and
 24-pixel optional shake, verifies bounds changes preserve retained title/stat geometry
 and animation expiry, and exercises empty, negative and extreme producer bounds.
+The retained title, marker and stats sit inside the inset, leaving every protected
+pixel exposed for exact premultiplied BGRA comparisons. This avoids measuring
+antialiasing differences where glyphs straddle a partial redraw boundary.
 
 It does not validate native alpha layering, ownership, input, focus, game capture, GPU
 overhead, real monitor DPI or Linux integration. Use the Windows rendering benchmark for

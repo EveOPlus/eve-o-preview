@@ -15,7 +15,9 @@ internal sealed class PointerDispatchQueue
     private PointerSample _latestMove;
     private int _head, _count;
     private bool _hasMove, _pending;
-    private readonly record struct PointerSample(Point Position, PointerButtons Button, PointerButtons Buttons, ShortcutKeys Modifiers, int Generation);
+    private long _sequence;
+    internal long LatestSequence { get { lock (_gate) return _sequence; } }
+    private readonly record struct PointerSample(Point Position, PointerButtons Button, PointerButtons Buttons, ShortcutKeys Modifiers, int Generation, long Sequence);
 
     public PointerDispatchQueue(Action<Action> post, Func<int> generation, Action<GlobalPointerEventArgs> move, Action<GlobalPointerEventArgs> up)
     {
@@ -24,11 +26,11 @@ internal sealed class PointerDispatchQueue
 
     public void Enqueue(Point position, PointerButtons button, PointerButtons buttons, ShortcutKeys modifiers, int generation)
     {
-        var sample = new PointerSample(position, button, buttons, modifiers, generation);
         bool post;
         // No callbacks, native calls or waits under the packet-copy gate.
         lock (_gate)
         {
+            var sample = new PointerSample(position, button, buttons, modifiers, generation, ++_sequence);
             if (button == PointerButtons.None) { _latestMove = sample; _hasMove = true; }
             else
             {
@@ -54,7 +56,7 @@ internal sealed class PointerDispatchQueue
                 else { _pending = false; return; }
             }
             if (sample.Generation != _generation()) continue;
-            var args = new GlobalPointerEventArgs(sample.Button, sample.Buttons, sample.Position, sample.Modifiers);
+            var args = new GlobalPointerEventArgs(sample.Button, sample.Buttons, sample.Position, sample.Modifiers) { Sequence = sample.Sequence };
             _move(args);
             if (sample.Button != PointerButtons.None && sample.Generation == _generation()) _up(args);
         }

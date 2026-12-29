@@ -14,16 +14,21 @@ ErrorMode.SetErrorMode(0x8003);
 if (args is ["--owner"]) { Console.ReadLine(); return; }
 if (args.Length == 3 && args[1] == "--focus-mock") { await MockFocus(args[0], args[2]); return; }
 if (args.Length is 3 or 4 && args[1] == "--client") { await LiveClient(args); return; }
-if (args.Length != 2) throw new ArgumentException("Usage: Robin.NativeSmoke <published Robin DLL> <probe.exe or Eve-O-Mock ExeFile.exe>");
+bool probe = args is [_, "--probe", _];
+if (!probe && args.Length != 2)
+    throw new ArgumentException("Usage: Robin.NativeSmoke <published Robin DLL> [--probe] <fixture ExeFile.exe>");
+string fixture = Path.GetFullPath(args[^1]);
+if (!Path.GetFileName(fixture).Equals("ExeFile.exe", StringComparison.OrdinalIgnoreCase))
+    throw new ArgumentException("Build the current ExeFile fixture and pass --probe for the native DXGI check.");
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 string expectedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[0])));
 File.Copy(args[0], Path.Combine(AppContext.BaseDirectory, "Eve-O-Preview.Robin.dll"), true);
-bool mock = Path.GetFileName(args[1]).Equals("ExeFile.exe", StringComparison.OrdinalIgnoreCase);
-using var target = Process.Start(new ProcessStartInfo(Path.GetFullPath(args[1]))
+bool mock = !probe;
+using var target = Process.Start(new ProcessStartInfo(fixture)
 {
     UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
     RedirectStandardInput = !mock, RedirectStandardOutput = !mock, RedirectStandardError = !mock,
-    WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(args[1]))
+    WorkingDirectory = Path.GetDirectoryName(fixture)
 });
 try
 {
@@ -41,7 +46,7 @@ try
     config.AudioMuteSettings.CustomMutedEventIds = new() { 42, 99 };
     using var logger = new LoggerConfiguration().WriteTo.File(Path.Combine(AppContext.BaseDirectory, "native-smoke.log")).CreateLogger();
     var hooks = new HookService(config, logger);
-    var process = new ProbeProcess(target.Id, handle);
+    var process = new ProbeProcess(target.Id, handle, target.ProcessName);
     await hooks.TryInstallHooksAsync(process).WaitAsync(deadline.Token);
     string identity = await hooks.GetVersionAsync(handle);
     Check(identity?.EndsWith("SHA256=" + expectedHash) == true, "Loaded Robin hash mismatch: " + identity);
@@ -164,7 +169,7 @@ static async Task MockFocus(string dll, string mockPath)
             children.Add(child);
             do { await Task.Delay(50, deadline.Token); child.Refresh(); } while (child.MainWindowHandle == IntPtr.Zero && !child.HasExited);
             Check(!child.HasExited, "Mock exited before creating a window");
-            var process = new ProbeProcess(child.Id, child.MainWindowHandle);
+            var process = new ProbeProcess(child.Id, child.MainWindowHandle, child.ProcessName);
             processes.Add(process);
             await hooks.TryInstallHooksAsync(process);
             Check((await hooks.GetVersionAsync(process.MainWindowHandle))?.EndsWith("SHA256=" + hash) == true, "Unexpected Mock Robin build");
@@ -200,7 +205,7 @@ static async Task LiveClient(string[] arguments)
     File.Copy(dll, Path.Combine(AppContext.BaseDirectory, "Eve-O-Preview.Robin.dll"), true);
     using var client = Process.GetProcessById(int.Parse(arguments[2]));
     Check(client.ProcessName.Equals("exefile", StringComparison.OrdinalIgnoreCase) && client.MainWindowHandle != IntPtr.Zero, "Expected a running EVE client with a main window");
-    var process = new ProbeProcess(client.Id, client.MainWindowHandle);
+    var process = new ProbeProcess(client.Id, client.MainWindowHandle, client.ProcessName);
     var config = (IThumbnailConfiguration)Activator.CreateInstance(typeof(ThumbnailView).Assembly.GetType("EveOPreview.Configuration.Implementation.ThumbnailConfiguration"));
     // A sentinel enables injection; it is immediately cleared before diagnostics.
     config.AudioMuteSettings.CustomMutedEventIds = new() { uint.MaxValue };
@@ -266,7 +271,7 @@ static async Task<uint[]> ReadIds(IntPtr handle)
     byte[] bytes = new byte[count * 4]; await pipe.ReadExactlyAsync(bytes, timeout.Token);
     return Enumerable.Range(0, count).Select(i => BitConverter.ToUInt32(bytes, i * 4)).ToArray();
 }
-sealed record ProbeProcess(int ProcessId, IntPtr MainWindowHandle) : IProcessInfo
+sealed record ProbeProcess(int ProcessId, IntPtr MainWindowHandle, string ProcessName) : IProcessInfo
 {
     public IntPtr ProcessHandle => IntPtr.Zero;
     public string Title => "Robin native smoke";

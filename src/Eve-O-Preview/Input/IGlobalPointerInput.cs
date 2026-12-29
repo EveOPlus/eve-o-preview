@@ -8,6 +8,7 @@ public enum PointerButtons { None = 0, Left = 1, Right = 2, Middle = 4, XButton1
 
 public sealed class GlobalPointerEventArgs(PointerButtons button, PointerButtons buttons, Point location, ShortcutKeys modifiers) : EventArgs
 {
+    internal long Sequence { get; init; }
     public PointerButtons Button { get; } = button;
     public PointerButtons Buttons { get; } = buttons;
     public Point Location { get; } = location;

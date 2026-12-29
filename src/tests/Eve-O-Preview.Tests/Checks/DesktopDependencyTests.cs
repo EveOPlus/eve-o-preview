@@ -15,7 +15,8 @@ public sealed class DesktopDependencyTests
     {
         Assert.True(typeof(Window).IsAssignableFrom(typeof(WorkspaceWindow)));
         Assert.True(typeof(Window).IsAssignableFrom(typeof(ThumbnailView)));
-        Assert.True(typeof(Window).IsAssignableFrom(typeof(ThumbnailOverlay)));
+        Assert.False(typeof(TopLevel).IsAssignableFrom(typeof(ThumbnailOverlay)));
+        Assert.True(typeof(IDisposable).IsAssignableFrom(typeof(ThumbnailOverlay)));
         var assembly = typeof(WorkspaceWindow).Assembly;
         Assert.DoesNotContain(assembly.GetReferencedAssemblies(), reference => IsRetired(reference.Name));
         Assert.DoesNotContain(assembly.GetTypes(), type => typeof(System.Windows.Forms.Control).IsAssignableFrom(type));

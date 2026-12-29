@@ -230,7 +230,8 @@ public sealed class WorkspaceHostTests(ITestOutputHelper output)
         var size = PixelSize.FromSize(dialog.ClientSize, dialog.RenderScaling);
         using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96 * dialog.RenderScaling, 96 * dialog.RenderScaling));
         bitmap.Render(dialog);
-        bitmap.Save(Path.Combine(AppContext.BaseDirectory, "workspace-dialog-" + name.ToLowerInvariant() + ".png"));
+        bitmap.Save(Path.Combine(AppContext.BaseDirectory, "workspace-dialog-" + name.ToLowerInvariant() + ".png"),
+            Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     }
 
     private static void CheckDpiChanges(WorkspaceWindow form, WorkspaceView workspace, ApplicationPreferences preferences)

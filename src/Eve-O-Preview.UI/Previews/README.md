@@ -24,20 +24,20 @@ geometry. Native-pixel clipping also applies after render-scale conversion.
 
 `AvaloniaPreviewOverlayWindow` is a transparent candidate host for platform validation.
 It does not implement capture, native ownership, click-through, z-order or client control.
-The Windows validation harness configures those native rules above an existing DWM
-preview. Production Windows uses its independently selected native renderer; this
-candidate does not force a shared rendering cost onto Windows.
+The renderer can be hosted directly in a single preview surface. The Windows
+comparison harness supplies native window rules above a DWM preview. Production
+Windows uses a separate Win32 popup with DirectComposition or layered software
+graphics. Neither the control nor its scene contract requires a second window.
 
 Coordinates passed through `IOverlayRenderer` are native preview pixels. The control
 applies inverse `TopLevel.RenderScaling` when drawing and laying out the window. Text
-uses the configured font em-size without point-to-DIP conversion. Avalonia 11.3.20's
-outlined text geometry did not preserve underline/strikeout in the verified smoke path,
-so those styles use explicit vector decoration rectangles with the same fill and outline.
+uses the configured font em-size without point-to-DIP conversion. Underline and strikeout
+use explicit vector decoration rectangles with matching fill and outline.
+The Avalonia 12.2.2 headless smoke checks both styles.
 
 Linux capture, Wine window activation and native X11/Wayland behavior remain unimplemented
-and unverified. The 2026-09-08 environment probe found WSL not installed and no Docker or
-Bash executable. No distribution was installed or system configuration changed. A portable
-UI build and headless renderer are not a working Linux EVE client backend.
+and unverified. The headless renderer validates drawing independently of a
+Linux EVE client backend.
 
 See the [portable smoke runner](../../tests/Eve-O-Preview.Preview.Smoke/README.md) and
 [technology review](../../docs/ai/preview-rendering-review.md) for validation boundaries.

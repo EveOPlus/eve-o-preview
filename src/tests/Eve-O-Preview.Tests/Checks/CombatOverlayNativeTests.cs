@@ -146,9 +146,8 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
                 view.SetOverlayRenderer(OverlayRendererKind.NativeComposition);
                 var known = (Dictionary<nint, IThumbnailView>)manager.GetType().GetField("_thumbnailViews", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(manager)!;
                 known.Add(view.Id, view); view.Show(); view.SetTopMost(true); TestAvalonia.Pump(); SetActiveWindow(client.Handle);
-                var overlay = (ThumbnailOverlay)typeof(ThumbnailView).GetField("_overlay", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(view)!;
-                OverlayScene Scene() => (OverlayScene)typeof(ThumbnailOverlay).GetProperty("Scene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(overlay)!;
-                var renderer = (NativeCompositionOverlayRenderer)typeof(ThumbnailOverlay).GetField("_renderer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(overlay)!;
+                OverlayScene Scene() => view.OverlayHost.Scene;
+                var renderer = Assert.IsType<NativeCompositionOverlayRenderer>(view.OverlayHost.Renderer);
                 int initialRegistrations = registrations, initialUpdates = updates;
                 foreach (var damage in Enum.GetValues<CombatDamageType>())
                 {
@@ -224,8 +223,7 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
                 second.Id = 102; second.Title = "EVE - Second Pilot"; second.ThumbnailSize = new(384, 216); second.IsOverlayEnabled = true;
                 second.SetOverlayRenderer(OverlayRendererKind.NativeComposition); known.Add(second.Id, second); second.Show(); second.SetTopMost(true);
                 TestAvalonia.Pump(); SetActiveWindow(client.Handle);
-                var secondOverlay = (ThumbnailOverlay)typeof(ThumbnailView).GetField("_overlay", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(second)!;
-                OverlayScene SecondScene() => (OverlayScene)typeof(ThumbnailOverlay).GetProperty("Scene", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(secondOverlay)!;
+                OverlayScene SecondScene() => second.OverlayHost.Scene;
                 logs.CurrentSystems.Observe("Simulation Pilot", "Jita", DateTimeOffset.UtcNow);
                 logs.CurrentSystems.Observe("Second Pilot", "Amarr", DateTimeOffset.UtcNow);
                 Assert.True(Simulate(new("", DamageDirection.Incoming, 1250, CombatDamageType.EM, WeaponPlatform.Rocket)
@@ -255,38 +253,38 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
                 preferences.SetTheme("Legacy"); TestAvalonia.Pump();
                 Assert.Equal("", Scene().Subtitle);
                 Assert.False(Simulate(new(view.Title, DamageDirection.Incoming, 1, CombatDamageType.EM, WeaponPlatform.Rocket)).Success);
-                using var compatibility = new ThumbnailOverlay(null, OverlayRendererKind.Legacy)
+                using var compatibility = new ThumbnailOverlay(view, OverlayRendererKind.Legacy)
                     { Location = new Point(25, 35), ClientSize = new Size(384, 216) };
                 compatibility.SetOverlayLabel("Compatibility title");
                 compatibility.Show(); TestAvalonia.Pump(); SetActiveWindow(client.Handle);
                 compatibility.SetDamageFlash(0xFFFF2233, null, .5);
-                compatibility.SetOverlayFont(new FontSettings { ForeColor = Color.White });
-                var compatibilityRenderer = Assert.IsType<CompatibilityOverlayRenderer>(compatibility.Content);
-                var titleImages = compatibilityRenderer.Children.OfType<Avalonia.Controls.Image>().ToArray();
+                compatibility.SetOverlayFont(new FontSettings { ForeColor = Color.White, Size = 24, Style = FontStyle.Bold });
+                var compatibilityRenderer = Assert.IsType<CompatibilityOverlayRenderer>(compatibility.Renderer);
+                var buffer = compatibilityRenderer.Buffer;
+                bool HasOpaqueGlyph(uint argb) => Enumerable.Range(0, 60).Any(y => Enumerable.Range(0, buffer.Width)
+                    .Any(x => buffer.GetPixel(x, y).ToArgb() == unchecked((int)argb)));
                 Assert.Equal(OverlayColors.Blend(0xFFFFFFFF, 0xFFFF2233, .5), compatibility.Scene.EffectiveTitleColor);
-                Assert.Equal(1, titleImages[0].Opacity);
-                Assert.NotNull(titleImages[0].Source);
+                Assert.True(HasOpaqueGlyph(compatibility.Scene.EffectiveTitleColor));
                 compatibility.SetDamageFlash(null, null);
                 Assert.Equal(unchecked((uint)Color.White.ToArgb()), compatibility.Scene.EffectiveTitleColor);
-                Assert.Equal(1, titleImages[0].Opacity);
+                Assert.True(HasOpaqueGlyph(0xFFFFFFFF));
                 compatibility.SetDamageFlash(0xFFFF2233, 0x50FF2233); TestAvalonia.Pump();
-                var wash = Assert.Single(compatibilityRenderer.Children.OfType<Avalonia.Controls.Border>());
                 nint overlayHandle = compatibility.Handle;
-                Assert.Equal(384 / compatibility.RenderScaling, wash.Width);
-                Assert.Equal(216 / compatibility.RenderScaling, wash.Height);
-                Assert.Equal((byte)0x50, ((Avalonia.Media.SolidColorBrush)wash.Background!).Color.A);
+                Assert.Equal(new Size(384, 216), buffer.Size);
+                Assert.Equal(0x50, buffer.GetPixel(0, 0).A);
+                Assert.Equal(0x50, buffer.GetPixel(383, 215).A);
                 Assert.Equal(client.Handle, GetActiveWindow()); Assert.Equal(foreground, GetForegroundWindow());
                 compatibility.SetDamageFlash(null, null); TestAvalonia.Pump();
-                Assert.Null(wash.Background);
+                Assert.Equal(0, buffer.GetPixel(383, 215).A);
                 compatibility.Location = new Point(45, 55);
                 compatibility.SetDamageFlash(null, 0x50FF2233); TestAvalonia.Pump();
                 Assert.Equal(overlayHandle, compatibility.Handle);
-                Assert.Same(wash, Assert.Single(compatibilityRenderer.Children.OfType<Avalonia.Controls.Border>()));
-                compatibility.Hide(); TestAvalonia.Pump(); Assert.False(compatibilityRenderer.IsVisible);
-                compatibility.Show(); TestAvalonia.Pump(); Assert.True(compatibilityRenderer.IsVisible);
-                Assert.Equal((byte)0x50, ((Avalonia.Media.SolidColorBrush)wash.Background!).Color.A);
+                Assert.Same(buffer, compatibilityRenderer.Buffer);
+                compatibility.Hide(); TestAvalonia.Pump(); Assert.False(Native.IsWindowVisible(overlayHandle));
+                compatibility.Show(); TestAvalonia.Pump(); Assert.True(Native.IsWindowVisible(overlayHandle));
+                Assert.Equal(0x50, compatibilityRenderer.Buffer.GetPixel(383, 215).A);
                 Assert.Equal(client.Handle, GetActiveWindow()); Assert.Equal(foreground, GetForegroundWindow());
-                compatibility.Dispose(); Assert.All(titleImages, image => Assert.Null(image.Source));
+                compatibility.Dispose(); Assert.Null(compatibilityRenderer.Buffer);
             }
             finally { ((IDisposable)manager).Dispose(); }
         }

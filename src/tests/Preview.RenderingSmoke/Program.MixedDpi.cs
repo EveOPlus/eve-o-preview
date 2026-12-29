@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using EveOPreview.Configuration;
+using EveOPreview.Configuration.Implementation;
 using EveOPreview.Input;
 using EveOPreview.Services;
 using EveOPreview.Services.Implementation;
@@ -33,8 +34,9 @@ internal static partial class Program
             throw new InvalidOperationException("Mixed-DPI proof requires at least two monitors with different actual scale settings.");
         nint foreground = Native.GetForegroundWindow();
         if (foreground == 0) throw new InvalidOperationException("Mixed-DPI proof requires the interactive Windows desktop.");
+        Native.GetWindowThreadProcessId(foreground, out var originalPid);
         using var logger = new LoggerConfiguration().MinimumLevel.Warning().CreateLogger();
-        var config = (IThumbnailConfiguration)Activator.CreateInstance(typeof(ThumbnailView).Assembly.GetType("EveOPreview.Configuration.Implementation.ThumbnailConfiguration")!)!;
+        IThumbnailConfiguration config = new ThumbnailConfiguration();
         config.EnableThumbnailSnap = false;
         config.ShowThumbnailsAlwaysOnTop = true;
         config.ShowThumbnailOverlays = true;
@@ -55,10 +57,17 @@ internal static partial class Program
             if (!condition) throw new InvalidOperationException("Mixed-DPI proof failed: " + check);
             checks.Add(check);
         }
+        void VerifyForeground(string stage)
+        {
+            nint current = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(current, out var pid);
+            Require(current == foreground && pid == originalPid,
+                $"{stage}: foreground {foreground:X} (PID {originalPid}) retained, observed {current:X} (PID {pid}), harness PID {Environment.ProcessId}");
+        }
         ThumbnailView Create(bool frames, Point position, Size client)
         {
-            var view = (ThumbnailView)Activator.CreateInstance(typeof(ThumbnailView).Assembly.GetType("EveOPreview.View.LiveThumbnailView")!,
-                windows, config, NoOp.Create<IThumbnailManager>(), NoOp.Create<IMediator>(), NoOp.Create<IGlobalPointerInput>(), logger)!;
+            var view = new LiveThumbnailView(windows, config, NoOp.Create<IThumbnailManager>(), NoOp.Create<IMediator>(),
+                NoOp.Create<IGlobalPointerInput>(), logger);
             view.SetOverlayRenderer(OverlayRendererKind.NativeComposition);
             view.Id = source.Handle;
             view.Title = "EVE - Mixed DPI proof";
@@ -74,7 +83,8 @@ internal static partial class Program
             Pump(TimeSpan.FromMilliseconds(200));
             return view;
         }
-        void Verify(ThumbnailView view, MixedDpiDisplay display, bool frames, string stage)
+        void Verify(ThumbnailView view, MixedDpiDisplay display, bool frames, string stage,
+            OverlayRendererKind expected = OverlayRendererKind.NativeComposition)
         {
             Pump(TimeSpan.FromMilliseconds(100));
             view.Refresh(true);
@@ -93,17 +103,18 @@ internal static partial class Program
                 stage + ": public outer geometry matches the native window rectangle");
             Require(frames ? outer.Size.Width > pixels.Width && outer.Size.Height > pixels.Height : outer.Size == pixels,
                 stage + ": client and outer frame dimensions remain distinct where needed");
-            Require(overlay.ClientSize == pixels && overlay.Location == origin,
+            Require(MixedDpiNative.GetWindowRect(overlay.Handle, out var popup) && popup.Size == pixels && popup.Location == origin &&
+                overlay.ClientSize == pixels && overlay.Location == origin && Native.GetWindow(overlay.Handle, 4) == view.Handle,
                 stage + ": overlay matches the physical client origin and extent");
             Require(MixedDpiNative.GetDpiForWindow(overlay.Handle) == dpi,
                 stage + ": image and owned overlay use the same monitor DPI");
             Require(view.PointToClient(view.PointToScreen(new Point(13, 17))) == new Point(13, 17),
                 stage + ": signed screen/client coordinates round trip exactly");
-            Require(view.OverlayRenderer == OverlayRendererKind.NativeComposition,
-                stage + ": overlay keeps the native composition renderer");
+            Require(view.OverlayRenderer == expected, stage + ": overlay keeps " + expected + " graphics");
+            VerifyForeground(stage);
             stages.Add(new { Stage = stage, Frames = frames, Display = display.Name, Dpi = dpi,
                 Scaling = view.RenderScaling, Client = client.Size, Outer = outer.Size, Location = outer.Location,
-                ClientOrigin = origin, OverlayLocation = overlay.Location, OverlaySize = overlay.ClientSize });
+                ClientOrigin = origin, OverlayLocation = popup.Location, OverlaySize = popup.Size, Renderer = expected.ToString() });
         }
         try
         {
@@ -141,8 +152,8 @@ internal static partial class Program
                 {
                     view.ThumbnailLocation = new Point(display.Work.Left + 100, display.Work.Top + 100);
                     Verify(view, display, frames, frameMode + "-save");
-                    string capturePath = Path.Combine(output, frameMode + "-dpi-" + display.Dpi + "-x-" + display.Bounds.Left + ".png");
-                    CaptureOwnedPreview(view, new Dictionary<ThumbnailView, EveOPreview.UI.Previews.AvaloniaPreviewOverlayWindow>(), capturePath);
+                    string capturePath = Path.Combine(output, $"{frameMode}-dpi-{display.Dpi}-{display.Bounds.Left}-{display.Bounds.Top}.png");
+                    CaptureOwnedPreview(view, new(), capturePath);
                     using (var image = new Bitmap(capturePath))
                     {
                         var center = image.GetPixel(pixels.Width / 2, pixels.Height / 2);
@@ -162,18 +173,55 @@ internal static partial class Program
                     }
                     view.Show(); view.RestoreAndBringToFront();
                 }
+                view.TitleFontSettings = new FontSettings { Name = "Arial", Size = 22, ForeColor = Color.White, OutlineColor = Color.Black, OutlineWidth = 2 };
+                view.Refresh(true);
+                Pump(TimeSpan.FromMilliseconds(150));
+                var glyphs = new List<Point>();
+                var nativePath = Path.Combine(output, frameMode + "-native-title.png");
+                CaptureOwnedPreview(view, new(), nativePath);
+                using (var image = new Bitmap(nativePath))
+                    for (int y = 6; y < 70; y++)
+                        for (int x = 6; x < image.Width - 6; x++)
+                            if (image.GetPixel(x, y).ToArgb() == Color.White.ToArgb()) glyphs.Add(new Point(x, y));
+                Require(glyphs.Count > 20, frameMode + ": opaque title pixels exist before failure");
+
+                int beforeFallback = windows.Registrations;
+                ForceDeviceRemoval([view], windows);
+                foreach (var display in displays.Reverse())
+                {
+                    var target = new Point(display.Work.Left + 100, display.Work.Top + 100);
+                    view.ThumbnailLocation = target;
+                    string stage = $"{frameMode}-recovered-{display.Bounds.Left}-{display.Bounds.Top}";
+                    Verify(view, display, frames, stage, OverlayRendererKind.Legacy);
+                    Require(view.Location == target, stage + ": layered popup move retains the signed outer origin");
+                    var fallbackPath = Path.Combine(output, stage + ".png");
+                    CaptureOwnedPreview(view, new(), fallbackPath);
+                    using var image = new Bitmap(fallbackPath);
+                    Require(glyphs.All(point => image.GetPixel(point.X, point.Y).ToArgb() == Color.White.ToArgb()),
+                        $"{stage}: preserves all {glyphs.Count} opaque title pixels on {display.Name}");
+                    var center = image.GetPixel(pixels.Width / 2, pixels.Height / 2);
+                    Require(Math.Abs(center.R - 15) <= 2 && Math.Abs(center.G - 90) <= 2 && Math.Abs(center.B - 180) <= 2,
+                        stage + ": transparent pixels reveal the original DWM source");
+                }
+                Require(view.Handle == handle && Overlay(view).Handle == overlayHandle && windows.Registrations == beforeFallback,
+                    frameMode + ": recovery and mixed-DPI moves preserve both HWNDs and the DWM relationship");
+                Require(resized == 0, frameMode + ": recovery never publishes a user resize");
                 Require(windows.FailedUpdates == 0, frameMode + ": every native DWM update succeeded");
             }
-            Require(Native.GetForegroundWindow() == foreground, "actual monitor crossings, hover and host recreation preserve foreground");
+            Require(windows.Registrations == windows.Unregistrations, "teardown balances all DWM relationships");
+            VerifyForeground("after teardown");
             var result = new { Passed = true, Displays = displays, Checks = checks, Stages = stages,
-                UserScaleSettingsChanged = false, GameplayInputSent = false, DwmRegistrations = windows.Registrations, FailedDwmUpdates = windows.FailedUpdates };
+                UserScaleSettingsChanged = false, GameplayInputSent = false, DwmRegistrations = windows.Registrations,
+                DwmUnregistrations = windows.Unregistrations, FailedDwmUpdates = windows.FailedUpdates };
             File.WriteAllText(Path.Combine(output, "mixed-dpi.json"), JsonSerializer.Serialize(result, JsonOptions));
             Console.WriteLine(JsonSerializer.Serialize(result, JsonOptions));
             return 0;
         }
         finally
         {
-            if (Native.GetForegroundWindow() != foreground) Native.SetForegroundWindow(foreground);
+            // Never take focus back from a different application selected during the proof.
+            Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out var pid);
+            if (pid == Environment.ProcessId) Native.SetForegroundWindow(foreground);
         }
     }
 

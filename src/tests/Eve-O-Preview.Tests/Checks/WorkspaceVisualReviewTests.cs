@@ -255,7 +255,7 @@ public sealed class WorkspaceVisualReviewTests(ITestOutputHelper output)
         var image = Find<Border>(workspace, "title-preview").GetVisualDescendants().OfType<Image>().Single();
         var bitmap = Assert.IsAssignableFrom<Avalonia.Media.Imaging.Bitmap>(image.Source);
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         stream.Position = 0;
         using var decoded = new Bitmap(stream);
         return new Bitmap(decoded);
@@ -282,7 +282,7 @@ public sealed class WorkspaceVisualReviewTests(ITestOutputHelper output)
     {
         using var bitmap = new RenderTargetBitmap(new PixelSize((int)workspace.Bounds.Width, (int)workspace.Bounds.Height), new Vector(96, 96));
         bitmap.Render(workspace);
-        bitmap.Save(path);
+        bitmap.Save(path, PngBitmapEncoderOptions.Default);
     }
     private static void Pump()
     {

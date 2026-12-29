@@ -209,6 +209,14 @@ internal static class Program
     {
         var renderer = window.Renderer;
         window.Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Colors.LimeGreen);
+        // Keep the entire protected frame exposed. During partial redraws Skia can
+        // rasterize an antialiased marker crossing the clip edge differently, even
+        // when no alert pixels reach it. Retain all scene content inside the inset.
+        scene = scene with
+        {
+            Font = scene.Font with { OffsetX = 20, OffsetY = 14 },
+            StatsStyle = scene.StatsStyle with { OffsetX = 20, OffsetY = 14 }
+        };
         renderer.SetScene(scene with { AlertBounds = new PreviewRect(1, 1, 382, 214) });
         Flush();
         var baseline = ReadPixels(window);
@@ -270,7 +278,7 @@ internal static class Program
         using var normalized = new Avalonia.Media.Imaging.WriteableBitmap(image.PixelSize, new Vector(96, 96),
             Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul);
         using var buffer = normalized.Lock();
-        image.CopyPixels(buffer, Avalonia.Platform.AlphaFormat.Premul);
+        image.CopyPixels(buffer);
         byte[] bytes = new byte[buffer.RowBytes * image.PixelSize.Height];
         Marshal.Copy(buffer.Address, bytes, 0, bytes.Length);
         return new Pixels(bytes, image.PixelSize.Width, image.PixelSize.Height, buffer.RowBytes);
@@ -299,7 +307,7 @@ internal static class Program
     {
         using var bitmap = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No overlay frame rendered.");
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         byte[] png = stream.ToArray();
         if (path is not null) File.WriteAllBytes(path, png);
         return Convert.ToHexString(SHA256.HashData(png));

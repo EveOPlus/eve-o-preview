@@ -13,6 +13,7 @@ using EveOPreview.Configuration;
 using EveOPreview.Services;
 using EveOPreview.Services.Interface;
 using EveOPreview.View;
+using EveOPreview.View.Rendering;
 using EveOPreview.Input;
 using ContextMenu = Avalonia.Controls.ContextMenu;
 using MenuItem = Avalonia.Controls.MenuItem;
@@ -31,6 +32,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
 {
     [Theory]
     [InlineData("ActivationOrder")]
+    [InlineData("OverlappingOwnedPairs")]
     [InlineData("CompetingTopmostWindow")]
     [InlineData("HiddenWindowRecovery")]
     [InlineData("MinimizedWindowRecovery")]
@@ -720,7 +722,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                         (int)Math.Ceiling(submenuHost.Bounds.Width), (int)Math.Ceiling(submenuHost.Bounds.Height))))
                     {
                         bitmap.Render(submenuHost);
-                        bitmap.Save(System.IO.Path.Combine(submenuDirectory, "resize-submenu.png"));
+                        bitmap.Save(System.IO.Path.Combine(submenuDirectory, "resize-submenu.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                     }
                     var lockPoint = submenuHost.PointToClient(lockItem.PointToScreen(new Avalonia.Point(50, 14)));
                     var lockCoordinates = new IntPtr(((int)lockPoint.Y << 16) | ((int)lockPoint.X & 0xffff));
@@ -807,6 +809,38 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     AssertStack(b, c, a);
                     Check(views.All(v => Topmost(v.Handle) && Topmost(v.Overlay.Handle)), "persistent topmost on previews and overlays");
                     break;
+
+                case "OverlappingOwnedPairs":
+                {
+                    var origin = new Point(70, 60);
+                    config.EnablePerClientThumbnailLayouts = false;
+                    foreach (var view in views)
+                    {
+                        config.SetThumbnailLocation(view.Title, "", origin);
+                        view.SetOverlayRenderer(view == b ? OverlayRendererKind.Legacy : OverlayRendererKind.NativeComposition);
+                    }
+                    Activate(b, "overlapping image and popup pairs preserve focus");
+                    AssertStack(b, c, a);
+                    var handles = views.Select(v => (v.Handle, v.Overlay.Handle)).ToArray();
+                    nint foregroundBefore = Native.GetForegroundWindow();
+                    foreach (var stack in new[] { new[] { c, b, a }, new[] { a, c, b }, new[] { b, a, c } })
+                    {
+                        stack[0].ThumbnailActivated(stack[0].Id);
+                        AssertStack(stack); // No maintenance tick or message pump.
+                        Assert.Equal(handles, views.Select(v => (v.Handle, v.Overlay.Handle)).ToArray());
+                        Assert.All(views, view =>
+                        {
+                            Assert.Equal(origin, view.Location);
+                            Assert.Equal(view.PointToScreen(Point.Empty), view.Overlay.Location);
+                            Assert.Equal(view.ClientSize, view.Overlay.ClientSize);
+                            Assert.Equal(view == b ? OverlayRendererKind.Legacy : OverlayRendererKind.NativeComposition,
+                                view.Overlay.RendererKind);
+                        });
+                        Assert.Equal(client.Handle, Native.GetActiveWindow());
+                        Assert.Equal(foregroundBefore, Native.GetForegroundWindow());
+                    }
+                    break;
+                }
 
                 case "CompetingTopmostWindow":
                     using (var other = new Form { Text = "Another topmost window", TopMost = true })
@@ -948,6 +982,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
     }
     private static void AssertStack(params Preview[] topToBottom)
     {
+        Assert.All(topToBottom, view => Assert.Equal(view.Handle, Native.GetWindow(view.Overlay.Handle, 4))); // GW_OWNER
         var expected = topToBottom.SelectMany(v => new[] { v.Overlay.Handle, v.Handle }).ToArray();
         Check(expected.All(Native.IsWindowVisible), "ordered previews and labels are visible");
         if (!expected.Zip(expected.Skip(1), IsAbove).All(result => result))
@@ -1010,7 +1045,7 @@ internal sealed class Preview : ThumbnailView
 {
     public Preview(IThumbnailConfiguration config, IWindowManager wm, IGlobalPointerInput keyboard, IMediator mediator = null, IThumbnailManager manager = null)
         : base(wm, config, manager, mediator, keyboard) { }
-    public ThumbnailOverlay Overlay => (ThumbnailOverlay)typeof(ThumbnailView).GetField("_overlay", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(this);
+    public ThumbnailOverlay Overlay => OverlayHost;
     public Action<bool> Refreshing;
     protected override void RefreshThumbnail(bool forceRefresh) => Refreshing?.Invoke(forceRefresh);
     protected override void ResizeThumbnail(int width, int height, int top, int right, int bottom, int left) { }

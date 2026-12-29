@@ -59,25 +59,51 @@ internal static partial class Program
         }
         ContextMenu Menu(ThumbnailView view) => (ContextMenu)typeof(ThumbnailView).GetField("thumbnailContextMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
         var previousGuard = Native.MouseDownGuard;
+        MenuItem? clickTarget = null;
         Native.MouseDownGuard = point =>
         {
             var root = Native.GetAncestor(Native.WindowFromPoint(point), 2);
+            if (clickTarget != null)
+                return clickTarget.IsPointerOver && clickTarget.IsEffectivelyEnabled &&
+                    root == TopLevel.GetTopLevel(clickTarget)?.TryGetPlatformHandle()?.Handle;
             return views.Any(view => root == view.Handle || root == Overlay(view).Handle ||
                 (Menu(view).IsOpen && root == TopLevel.GetTopLevel(Menu(view))?.TryGetPlatformHandle()?.Handle));
         };
         string MouseMode(ThumbnailView view) => typeof(ThumbnailView).GetField("_customMouseModeActive", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!.ToString()!;
-        void SelectMenu(ThumbnailView view, string name)
+        void HoverItem(MenuItem item)
+        {
+            var pixel = item.PointToScreen(new Avalonia.Point(item.Bounds.Width / 2, item.Bounds.Height / 2));
+            var point = new Point(pixel.X, pixel.Y);
+            Native.SetCursorPos(point.X, point.Y);
+            var timer = Stopwatch.StartNew();
+            do { Pump(TimeSpan.FromMilliseconds(20)); } while (!item.IsPointerOver && timer.ElapsedMilliseconds < 500);
+            if (!item.IsPointerOver || Native.GetAncestor(Native.WindowFromPoint(point), 2) != TopLevel.GetTopLevel(item)?.TryGetPlatformHandle()?.Handle)
+                throw new InvalidOperationException($"The thumbnail menu item {item.Name} is occluded or missed at {point} ({item.Bounds}). No click was sent.");
+        }
+        void SelectMenu(ThumbnailView view, string name, string? child = null)
         {
             Target(view); Native.MouseTransition(true, true); Native.MouseTransition(true, false); Pump(TimeSpan.FromMilliseconds(100));
             var menu = Menu(view);
             if (!menu.IsOpen) throw new InvalidOperationException("Thumbnail context menu did not open.");
             var item = menu.Items.OfType<MenuItem>().SingleOrDefault(item => item.Name == name) ?? throw new InvalidOperationException("Missing menu item " + name);
-            var pixel = item.PointToScreen(new Avalonia.Point(item.Bounds.Width / 2, item.Bounds.Height / 2));
-            var point = new System.Drawing.Point(pixel.X, pixel.Y);
-            Native.SetCursorPos(point.X, point.Y); Pump(TimeSpan.FromMilliseconds(30));
-            if (Native.GetAncestor(Native.WindowFromPoint(point), 2) != TopLevel.GetTopLevel(item)?.TryGetPlatformHandle()?.Handle)
-                throw new InvalidOperationException("The thumbnail menu is occluded; no click was sent.");
-            Native.ClickMouse(); Pump(TimeSpan.FromMilliseconds(50));
+            HoverItem(item);
+            if (child != null)
+            {
+                var timer = Stopwatch.StartNew();
+                while (!item.IsSubMenuOpen && timer.ElapsedMilliseconds < 1500) Pump(TimeSpan.FromMilliseconds(20));
+                if (!item.IsSubMenuOpen) throw new InvalidOperationException($"The {name} submenu did not open.");
+                Pump(TimeSpan.FromMilliseconds(60));
+                item = item.Items.OfType<MenuItem>().Single(i => i.Name == child);
+                HoverItem(item);
+            }
+            string? modeOnClick = null;
+            void Clicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args) => modeOnClick = MouseMode(view);
+            item.Click += Clicked;
+            clickTarget = item;
+            try { Native.ClickMouse(); Pump(TimeSpan.FromMilliseconds(80)); }
+            finally { clickTarget = null; item.Click -= Clicked; }
+            Require(modeOnClick != null && modeOnClick == MouseMode(view) && !menu.IsOpen,
+                $"{item.Name} invoked and retained its action (on click {modeOnClick ?? "no event"}, after release {MouseMode(view)}, open {menu.IsOpen})");
         }
         try
         {
@@ -112,7 +138,7 @@ internal static partial class Program
             Require(MouseMode(view) == "Move", "Move menu action starts dragging");
             Native.MouseTransition(false, true); Native.MouseTransition(false, false); Pump(TimeSpan.FromMilliseconds(50));
             Require(MouseMode(view) == "Disabled", "click ends menu-driven movement");
-            SelectMenu(view, "resizeThumbnailToolStripMenuItem");
+            SelectMenu(view, "resizeThumbnailToolStripMenuItem", "menuResizeIndividual");
             Size beforeResize = view.Size;
             Native.GetCursorPos(out var resize); Native.MoveMouseTo(resize.X + 30, resize.Y + 15); Pump(TimeSpan.FromMilliseconds(80));
             Native.GetCursorPos(out moved);
@@ -120,7 +146,7 @@ internal static partial class Program
             Native.MouseTransition(false, true); Native.MouseTransition(false, false); Pump(TimeSpan.FromMilliseconds(50));
             Require(MouseMode(view) == "Disabled", "mouse-up ends resizing");
 
-            SelectMenu(view, "resizeThumbnailToolStripMenuItem");
+            SelectMenu(view, "resizeThumbnailToolStripMenuItem", "menuResizeIndividual");
             beforeResize = view.Size;
             Native.KeyTransition(0xA0, true);
             Pump(TimeSpan.FromMilliseconds(40));

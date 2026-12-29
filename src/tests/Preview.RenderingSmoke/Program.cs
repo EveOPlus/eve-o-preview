@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using EveOPreview.Configuration;
+using EveOPreview.Configuration.Implementation;
 using EveOPreview.Services;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Services.Interface;
@@ -29,11 +30,23 @@ internal static partial class Program
     {
         try
         {
+            // LaunchTheSideCar re-executes the calling apphost. Mirror the
+            // production early exit, restricted to a copy of this test host.
+            if (args is ["--attach-debug-sidecar", var pid])
+            {
+                using var host = Process.GetProcessById(int.Parse(pid));
+                if (host.Id == Environment.ProcessId || string.IsNullOrEmpty(Environment.ProcessPath) ||
+                    !string.Equals(host.MainModule?.FileName, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Only the rendering test host can be debugged here.");
+                DebuggerSidecar.RunAsTheSideCar(args);
+                return 0;
+            }
             var options = Options.Parse(args);
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             AppBuilder.Configure<WorkspaceApp>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+            if (args.Contains("--soak")) return RunSoak(options);
             if (args.Contains("--host-proof")) return ValidateNativeHost(options.Output);
             if (args.Contains("--mixed-dpi")) return ValidateMixedDpi(options.Output);
             if (args.Contains("--diagnostic-input")) return ValidateDiagnosticInput(options.Output);
@@ -46,6 +59,15 @@ internal static partial class Program
                 return 0;
             }
 
+            bool passiveLive = options.Live && !options.ActiveHighlight && !options.RapidSwitch &&
+                !options.RestoreSources && !args.Contains("--combat-simulation");
+            bool distinct = args.Contains("--distinct-sources");
+            if (distinct && (!passiveLive || liveSources.Count != options.Count ||
+                liveSources.Any(s => s.Minimized || !s.Title.StartsWith("EVE - ", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(s.Title[6..])) ||
+                liveSources.Select(s => s.ProcessId).Distinct().Count() != options.Count ||
+                liveSources.Select(s => s.Handle).Distinct().Count() != options.Count ||
+                liveSources.Select(s => s.Title).Distinct().Count() != options.Count))
+                throw new InvalidOperationException("--distinct-sources requires one visible, named, unminimized live client per preview in passive mode.");
             Directory.CreateDirectory(options.Output);
             using var logger = new LoggerConfiguration().MinimumLevel.Warning().CreateLogger();
             using var pointerInput = args.Contains("--mouse-checks") ? new WindowsGlobalPointerInput(logger) : null;
@@ -84,7 +106,7 @@ internal static partial class Program
                     }
                 }
 
-                var config = (IThumbnailConfiguration)Activator.CreateInstance(typeof(ThumbnailView).Assembly.GetType("EveOPreview.Configuration.Implementation.ThumbnailConfiguration")!)!;
+                IThumbnailConfiguration config = new ThumbnailConfiguration();
                 config.EnableThumbnailSnap = false;
                 config.ShowThumbnailsAlwaysOnTop = true;
                 config.ShowThumbnailFrames = false;
@@ -105,9 +127,9 @@ internal static partial class Program
                 for (int i = 0; i < options.Count; i++)
                 {
                     var source = sources[i % sources.Count];
-                    var view = (ThumbnailView)Activator.CreateInstance(typeof(ThumbnailView).Assembly.GetType("EveOPreview.View.LiveThumbnailView")!,
-                        renderer, config, NoOp.Create<IThumbnailManager>(), NoOp.Create<IMediator>(), pointerInput ?? (IGlobalPointerInput)NoOp.Create<IGlobalPointerInput>(), logger)!;
-                    view.SetOverlayRenderer(options.Renderer == "native" ? OverlayRendererKind.NativeComposition : OverlayRendererKind.Legacy);
+                    var view = new LiveThumbnailView(renderer, config, NoOp.Create<IThumbnailManager>(), NoOp.Create<IMediator>(),
+                        pointerInput ?? (IGlobalPointerInput)NoOp.Create<IGlobalPointerInput>(), logger);
+                    view.SetOverlayRenderer(options.Renderer is "native" or "fallback" ? OverlayRendererKind.NativeComposition : OverlayRendererKind.Legacy);
                     view.Id = new IntPtr(source.Handle);
                     view.Title = source.Title;
                     view.TitleFontSettings = config.TitleFontSettings;
@@ -121,7 +143,7 @@ internal static partial class Program
                     view.Show();
                     view.SetTopMost(true);
                     view.RestoreAndBringToFront();
-                    if (options.Renderer == "native" && view.OverlayRenderer != OverlayRendererKind.NativeComposition)
+                    if (options.Renderer is "native" or "fallback" && view.OverlayRenderer != OverlayRendererKind.NativeComposition)
                         throw new InvalidOperationException("Native composition fell back to Legacy; this is not a valid native benchmark.");
                     var stats = options.Effects == "none" ? Array.Empty<OverlayStat>() : new[] { new OverlayStat("Test text", "Synthetic", 0xFF65BBFF), new OverlayStat("Test counter", "1", 0xFFFFCB70) };
                     if (options.Renderer == "avalonia")
@@ -147,12 +169,15 @@ internal static partial class Program
                     }
                     else view.SetOverlayStats(stats);
                 }
+                if (options.Renderer == "fallback") ForceDeviceRemoval(views, renderer);
                 Pump(TimeSpan.FromSeconds(1));
                 VerifyWindows(views);
                 if (args.Contains("--combat-simulation"))
                     return ValidateCombatSimulation(views, renderer, config, logger, options);
                 long foregroundAfterShow = Native.GetForegroundWindow().ToInt64();
                 bool creationCapturedFocus = OwnsForeground(views, portableOverlays);
+                if (creationCapturedFocus && passiveLive)
+                    throw new InvalidOperationException("A passive preview captured foreground on creation.");
                 if (creationCapturedFocus && initialForeground != 0)
                 {
                     Native.SetForegroundWindow(new IntPtr(initialForeground));
@@ -171,10 +196,20 @@ internal static partial class Program
                 var alertTimer = Stopwatch.StartNew();
                 var sampleTimer = Stopwatch.StartNew();
                 var resourceSamples = new List<object>();
+                var flashDurations = new List<double>();
+                bool flashing = false;
                 int alerts = 0;
                 while (timer.Elapsed.TotalSeconds < options.Seconds)
                 {
                     PumpEvents();
+                    if (options.Effects == "flash" && alertTimer.Elapsed.TotalSeconds >= 1)
+                    {
+                        long start = Stopwatch.GetTimestamp();
+                        flashing = !flashing;
+                        SetFlash(views, flashing);
+                        flashDurations.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                        alertTimer.Restart();
+                    }
                     if (options.Effects is "one" or "all" && alertTimer.Elapsed.TotalSeconds >= 2)
                     {
                         ShowAlerts(views, portableOverlays, options.Effects);
@@ -215,6 +250,9 @@ internal static partial class Program
                 double elapsed = timer.Elapsed.TotalSeconds;
                 var externalAfter = ReadExternal(sources);
                 var graphicsAfter = ReadGraphics(views, portableOverlays);
+                if (flashing) SetFlash(views, false);
+                if (options.Renderer == "native" && views.Any(view => view.OverlayRenderer != OverlayRendererKind.NativeComposition))
+                    throw new InvalidOperationException("An overlay fell back during the native workload.");
                 if (renderer.Registrations != initialRegistrations) throw new InvalidOperationException("Healthy DWM relationships were replaced during ordinary maintenance.");
                 if (renderer.FailedUpdates != 0) throw new InvalidOperationException($"DWM update failed {renderer.FailedUpdates} times.");
                 if (focusCaptures != 0) throw new InvalidOperationException("A preview captured foreground focus during maintenance.");
@@ -242,12 +280,14 @@ internal static partial class Program
                     if (options.Effects == "staggered") staggeredCheck = CaptureStaggered(views, portableOverlays, options.Output);
                     else if (options.Effects != "none")
                     {
-                        ShowAlerts(views, portableOverlays, options.Effects);
+                        if (options.Effects == "flash") SetFlash(views, true);
+                        else ShowAlerts(views, portableOverlays, options.Effects);
                         Pump(TimeSpan.FromMilliseconds(100));
                         foreach (var (view, index) in views.Select((view, index) => (view, index)))
                         {
                             CaptureOwnedPreview(view, portableOverlays, Path.Combine(options.Output, $"alert-{index + 1}.png"));
                         }
+                        if (options.Effects == "flash") SetFlash(views, false);
                         Pump(TimeSpan.FromMilliseconds(1200));
                         foreach (var (view, index) in views.Select((view, index) => (view, index)))
                         {
@@ -255,6 +295,8 @@ internal static partial class Program
                         }
                     }
                 }
+                if (distinct && !liveSources.SequenceEqual(Native.FindClients()))
+                    throw new InvalidOperationException("The live client set changed during validation.");
                 var result = new
                 {
                     TimestampUtc = DateTime.UtcNow, options.Live, options.RestoreSources, options.Count, options.Width, options.Height,
@@ -268,6 +310,8 @@ internal static partial class Program
                     ElapsedSeconds = elapsed, LogicalProcessors = Environment.ProcessorCount,
                     CpuCorePercent = (after.CpuMilliseconds - before.CpuMilliseconds) / elapsed / 10,
                     MaintenanceMilliseconds = new { Samples = updateDurations.Count, P50 = Percentile(updateDurations, .5), P95 = Percentile(updateDurations, .95), P99 = Percentile(updateDurations, .99) },
+                    FlashMilliseconds = new { Batches = flashDurations.Count, SceneChanges = flashDurations.Count * views.Count,
+                        P50 = Percentile(flashDurations, .5), P95 = Percentile(flashDurations, .95), P99 = Percentile(flashDurations, .99) },
                     SlowMaintenanceCalls = slowMaintenanceCalls, SlowDwmUpdates = renderer.SlowUpdates,
                     Before = before, After = after, ResourceSamples = resourceSamples, GraphicsBefore = graphicsBefore, GraphicsAfter = graphicsAfter,
                     ZoomCheck = zoomCheck,
@@ -283,7 +327,8 @@ internal static partial class Program
             }
             finally
             {
-                if (initialForeground != 0 && Native.GetForegroundWindow().ToInt64() != initialForeground) Native.SetForegroundWindow(new IntPtr(initialForeground));
+                if (!passiveLive && initialForeground != 0 && Native.GetForegroundWindow().ToInt64() != initialForeground)
+                    Native.SetForegroundWindow(new IntPtr(initialForeground));
                 foreach (var window in portableOverlays.Values) window.Close();
                 foreach (var view in views) { view.Close(); view.Dispose(); }
                 foreach (var mock in mockWindows) { mock.Close(); mock.Dispose(); }
@@ -454,12 +499,47 @@ internal static partial class Program
         return views.Any(view => hwnd == view.Handle || hwnd == Overlay(view).Handle)
             || portableOverlays.Values.Any(window => hwnd == window.TryGetPlatformHandle()?.Handle);
     }
-    private static ThumbnailOverlay Overlay(ThumbnailView view) => (ThumbnailOverlay)typeof(ThumbnailView).GetField("_overlay", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
+    private static ThumbnailOverlay Overlay(ThumbnailView view) => view.OverlayHost;
+
+    // Inject only the device-status result. The real health check, target release,
+    // image inset and scene replay all run without a view refresh or pair restore.
+    private static void ForceDeviceRemoval(IReadOnlyList<ThumbnailView> views, CountingWindowManager windows)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var device = typeof(NativeCompositionOverlayRenderer).GetField("_device", flags)!.GetValue(Overlay(views[0]).Renderer)!;
+        device.GetType().GetField("_lastHealthCheck", flags)!.SetValue(device, -1L);
+        device.GetType().GetField("_healthProbe", flags)!.SetValue(device, (Func<int>)(() => unchecked((int)0x887A0005))); // DXGI_ERROR_DEVICE_REMOVED
+        int registrations = windows.Registrations, unregistrations = windows.Unregistrations;
+        foreach (var view in views)
+        {
+            nint image = view.Handle, popup = Overlay(view).Handle;
+            Overlay(view).MaintainGraphics();
+            if (view.OverlayRenderer != OverlayRendererKind.Legacy || view.Handle != image || Overlay(view).Handle != popup ||
+                Native.GetWindow(popup, 4) != image || (Native.GetWindowLongPtr(popup, -20).ToInt64() & 0x00280000) != 0x00280000)
+                throw new InvalidOperationException("Device removal did not convert the same owned, unredirected popup to layered graphics.");
+        }
+        if (windows.Registrations != registrations || windows.Unregistrations != unregistrations || windows.FailedUpdates != 0)
+            throw new InvalidOperationException("Device removal disturbed the healthy DWM relationship.");
+    }
+
+    // Compatibility graphics has no synthetic compositor alert. Use the same
+    // production scene change on both paths so both actually update their pixels.
+    private static void SetFlash(IEnumerable<ThumbnailView> views, bool active)
+    {
+        foreach (var view in views) view.SetDamageFlash(active ? 0xFFFF6060 : null, active ? 0x50FF0000 : null);
+    }
+
     private static object[] ReadGraphics(IEnumerable<ThumbnailView> views, Dictionary<ThumbnailView, AvaloniaPreviewOverlayWindow> portableOverlays) => views.Select(view =>
     {
         if (portableOverlays.TryGetValue(view, out var window)) return (object)new { Backend = "avalonia", window.Renderer.SceneRenderCount, window.Renderer.SceneUpdateCount };
-        var renderer = typeof(ThumbnailOverlay).GetField("_renderer", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Overlay(view));
-        return renderer is NativeCompositionOverlayRenderer native ? (object)new { Backend = "native", native.SurfaceUploadCount, native.SurfaceAllocationCount, native.CommitCount, native.SceneSurfacePixels, native.AlertSurfacePixels } : new { Backend = "legacy" };
+        return Overlay(view).Renderer switch
+        {
+            NativeCompositionOverlayRenderer native => (object)new { Backend = "native", native.SurfaceUploadCount, native.SurfaceAllocationCount,
+                native.CommitCount, native.SceneSurfacePixels, native.AlertSurfacePixels },
+            CompatibilityOverlayRenderer software => new { Backend = "legacy", software.BufferAllocationCount, software.PresentCount,
+                BufferSize = software.Buffer?.Size, BufferBytes = (long)(software.Buffer?.Width ?? 0) * (software.Buffer?.Height ?? 0) * 4 },
+            _ => throw new InvalidOperationException("Benchmark preview has no initialized graphics backend.")
+        };
     }).ToArray();
     private static object ExerciseZoom(ThumbnailView view, Dictionary<ThumbnailView, AvaloniaPreviewOverlayWindow> portableOverlays, Process process, int factor)
     {
@@ -552,8 +632,7 @@ internal static partial class Program
         var clickedHandler = manager.GetType().GetMethod("ThumbnailActivated", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Action? enteringActivation = null;
         foreach (var view in views) view.ThumbnailActivated = hwnd => { enteringActivation?.Invoke(); clickedHandler.Invoke(manager, [hwnd]); };
-        NativeCompositionOverlayRenderer GraphicsFor(ThumbnailView view) => (NativeCompositionOverlayRenderer)typeof(ThumbnailOverlay)
-            .GetField("_renderer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Overlay(view))!;
+        NativeCompositionOverlayRenderer GraphicsFor(ThumbnailView view) => (NativeCompositionOverlayRenderer)Overlay(view).Renderer;
         bool Highlighted(ThumbnailView view) => (bool)typeof(ThumbnailView).GetField("_isHighlightEnabled", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
         int registrations = windowManager.Registrations;
         var stages = new List<object>();
@@ -803,9 +882,9 @@ internal static partial class Program
             else view.ShowAlert(alert);
         }
     }
-    private static void CaptureOwnedPreview(ThumbnailView view, Dictionary<ThumbnailView, AvaloniaPreviewOverlayWindow> portableOverlays, string path)
+    private static void CaptureOwnedPreview(ThumbnailView view, Dictionary<ThumbnailView, AvaloniaPreviewOverlayWindow> portableOverlays, string path, bool raise = true)
     {
-        view.RestoreAndBringToFront();
+        if (raise) view.RestoreAndBringToFront();
         if (portableOverlays.TryGetValue(view, out var window)) Native.SetWindowPos(window.TryGetPlatformHandle()!.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x53);
         Native.DwmFlush();
         var bounds = new Rectangle(view.PointToScreen(Point.Empty), view.ClientSize);
@@ -832,24 +911,59 @@ internal static partial class Program
     }
 }
 
-internal sealed record Options(bool List, bool Live, bool Capture, bool RestoreSources, int Count, int Width, int Height, int Seconds, string Output, string Renderer, string Effects, int ZoomFactor, bool ActiveHighlight, bool RapidSwitch, bool WakeExisting)
+internal sealed record Options(bool List, bool Live, bool Capture, bool RestoreSources, int Count, int Width, int Height, int Seconds, string Output, string Renderer, string Effects, int ZoomFactor, bool ActiveHighlight, bool RapidSwitch, bool WakeExisting,
+    string? SoakProfile, string? SoakPreferences, bool SoakAugments, DateTimeOffset? SoakUntil, bool SoakCycle, bool SoakMinimize)
 {
     public static Options Parse(string[] args)
     {
         string Value(string name, string fallback) { int index = Array.IndexOf(args, name); return index < 0 ? fallback : index + 1 < args.Length ? args[index + 1] : throw new ArgumentException($"Missing value for {name}."); }
-        string renderer = Value("--renderer", "legacy");
+        bool soak = args.Contains("--soak");
+        bool augments = args.Contains("--soak-augments");
+        bool cycle = args.Contains("--soak-cycle");
+        bool minimize = args.Contains("--soak-minimize");
+        if (minimize && !cycle) throw new ArgumentException("--soak-minimize requires --soak-cycle.");
+        if (cycle && (!soak || !augments || (args.Contains("--live") && !args.Contains("--soak-profile"))))
+            throw new ArgumentException("--soak-cycle requires --soak --soak-augments and a copied profile for live activation.");
+        DateTimeOffset? until = null;
+        if (!soak && (augments || args.Contains("--soak-until")))
+            throw new ArgumentException("--soak-augments and --soak-until require --soak.");
+        if (args.Contains("--soak-until"))
+        {
+            string target = Value("--soak-until", "");
+            if (args.Contains("--seconds") || !DateTimeOffset.TryParseExact(target,
+                ["yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss'Z'"], System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var finish))
+                throw new ArgumentException("Supply --soak-until as an ISO timestamp with seconds and a UTC offset or Z, without --seconds.");
+            until = finish.ToUniversalTime();
+        }
+        int seconds = int.Parse(Value("--seconds", soak ? "28800" : "15"));
+        if (soak && until == null && (seconds < (augments ? 40 : 1) || seconds > 86400))
+            throw new ArgumentException("A soak accepts 1–86400 seconds, with at least 40 seconds for --soak-augments.");
+        string? profile = args.Contains("--soak-profile") ? Value("--soak-profile", "") : null;
+        string? preferences = args.Contains("--soak-preferences") ? Value("--soak-preferences", "") : null;
+        if ((profile != null || preferences != null) && (!soak || profile == null || preferences == null ||
+            !Path.IsPathFullyQualified(profile) || !Path.IsPathFullyQualified(preferences) || !File.Exists(profile) || !File.Exists(preferences)))
+            throw new ArgumentException("Use --soak with absolute paths to both copied JSON files in --soak-profile and --soak-preferences.");
+        string renderer = Value("--renderer", soak ? "native" : "legacy");
         string effects = Value("--effects", "none");
-        if (renderer is not ("legacy" or "native" or "avalonia")) throw new ArgumentException("--renderer must be legacy, native or avalonia.");
-        if (effects is not ("none" or "one" or "all" or "staggered")) throw new ArgumentException("--effects must be none, one, all or staggered.");
-        if (renderer == "legacy" && effects != "none") throw new ArgumentException("Legacy does not support rich overlays; benchmark effects with native or avalonia.");
+        if (soak && (renderer != "native" || effects != "none" ||
+            args.Any(arg => arg.StartsWith("--", StringComparison.Ordinal) && arg is not
+                ("--soak" or "--soak-augments" or "--soak-until" or "--soak-cycle" or "--soak-minimize" or "--soak-profile" or "--soak-preferences" or "--live" or "--distinct-sources" or "--renderer" or "--effects" or "--count" or "--seconds" or "--width" or "--height" or "--output"))))
+            throw new ArgumentException("Unsupported soak option. Only --soak-cycle permits source activation.");
+        if (renderer is not ("legacy" or "native" or "fallback" or "avalonia")) throw new ArgumentException("--renderer must be legacy, native, fallback or avalonia.");
+        if (effects is not ("none" or "one" or "all" or "staggered" or "flash")) throw new ArgumentException("--effects must be none, one, all, staggered or flash.");
+        if (renderer is "legacy" or "fallback" && effects is not ("none" or "flash")) throw new ArgumentException("Software graphics support --effects none or flash.");
+        if (renderer == "avalonia" && effects == "flash") throw new ArgumentException("Use a Windows renderer with --effects flash.");
+        if (renderer == "fallback" && args.Contains("--live")) throw new ArgumentException("Forced device removal requires synthetic sources.");
         if ((args.Contains("--active-highlight") || args.Contains("--rapid-switch")) && renderer != "native") throw new ArgumentException("Highlight/switch validation requires --renderer native.");
         if (args.Contains("--mouse-checks") && !args.Contains("--input-latency") && !args.Contains("--active-highlight") && !args.Contains("--rapid-switch"))
             throw new ArgumentException("--mouse-checks requires --active-highlight, --rapid-switch or --input-latency.");
         if (args.Contains("--wake-existing") && (!args.Contains("--live") || !args.Contains("--rapid-switch"))) throw new ArgumentException("--wake-existing requires --live --rapid-switch and already-running Robin endpoints.");
-        return new(args.Contains("--list"), args.Contains("--live"), args.Contains("--capture"), args.Contains("--restore-sources"), Math.Clamp(int.Parse(Value("--count", "2")), 1, 24),
-            Math.Clamp(int.Parse(Value("--width", "384")), 160, 1024), Math.Clamp(int.Parse(Value("--height", "216")), 90, 768),
-            Math.Clamp(int.Parse(Value("--seconds", "15")), 1, 600), Path.GetFullPath(Value("--output", Path.Combine(AppContext.BaseDirectory, "rendering-smoke"))), renderer, effects,
-            Math.Clamp(int.Parse(Value("--zoom", "1")), 1, 25), args.Contains("--active-highlight"), args.Contains("--rapid-switch"), args.Contains("--wake-existing"));
+        return new(args.Contains("--list"), args.Contains("--live"), args.Contains("--capture"), args.Contains("--restore-sources"), Math.Clamp(int.Parse(Value("--count", soak ? "12" : "2")), 1, 24),
+            Math.Clamp(int.Parse(Value("--width", soak ? "200" : "384")), 160, 1024), Math.Clamp(int.Parse(Value("--height", soak ? "112" : "216")), 90, 768),
+            soak ? seconds : Math.Clamp(seconds, 1, 600), Path.GetFullPath(Value("--output", Path.Combine(AppContext.BaseDirectory, "rendering-smoke"))), renderer, effects,
+            Math.Clamp(int.Parse(Value("--zoom", "1")), 1, 25), args.Contains("--active-highlight"), args.Contains("--rapid-switch"), args.Contains("--wake-existing"),
+            profile, preferences, augments, until, cycle, minimize);
     }
 }
 internal sealed record Client(long Handle, int ProcessId, string Title, bool Minimized);
@@ -861,12 +975,14 @@ internal sealed record Metrics(double CpuMilliseconds, long WorkingSet, long Pri
 internal sealed class CountingWindowManager(IWindowManager inner) : IWindowManager
 {
     public int Registrations, Updates, FailedUpdates, Unregistrations;
+    public Rectangle LastDestination;
     public int MaintenanceBatch;
     public double MaintenanceDwmMilliseconds;
     public List<object> SlowUpdates { get; } = new();
     public bool AllowSourceActivation;
     public Action<IntPtr>? BeforeActivation;
     public Action<IntPtr>? AfterActivation;
+    public Action<nint, bool>? SoakMinimize;
     public bool IsCompositionEnabled => inner.IsCompositionEnabled;
     public bool IsCurrentlySwitching { get => inner.IsCurrentlySwitching; set => inner.IsCurrentlySwitching = value; }
     public IntPtr GetForegroundWindowHandle() => inner.GetForegroundWindowHandle();
@@ -875,7 +991,8 @@ internal sealed class CountingWindowManager(IWindowManager inner) : IWindowManag
     public (int Left, int Top, int Right, int Bottom) GetWindowPosition(IntPtr handle) => inner.GetWindowPosition(handle);
     public bool IsWindowMaximized(IntPtr handle) => inner.IsWindowMaximized(handle);
     public bool IsWindowMinimized(IntPtr handle) => inner.IsWindowMinimized(handle);
-    // Validation must never change a source client, send IPC or install hooks.
+    // Only explicit interactive checks may activate a source. The cycling soak
+    // supplies its own scoped minimize guard and tracks restoration separately.
     public void ActivateWindow(IntPtr handle)
     {
         if (!AllowSourceActivation) throw new InvalidOperationException("Source activation requires the explicit active-highlight check.");
@@ -883,7 +1000,8 @@ internal sealed class CountingWindowManager(IWindowManager inner) : IWindowManag
         inner.ActivateWindow(handle);
         AfterActivation?.Invoke(handle);
     }
-    public void MinimizeWindow(IntPtr handle, bool enableAnimation) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
+    public void MinimizeWindow(IntPtr handle, bool enableAnimation) =>
+        (SoakMinimize ?? throw new InvalidOperationException("Source minimization is disabled."))(handle, enableAnimation);
     public void MoveWindow(IntPtr handle, int left, int top, int width, int height) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
     public void MaximizeWindow(IntPtr handle) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
     public void ApplyClientLayout(IntPtr handle, EveOPreview.Configuration.ClientLayout layout) => throw new InvalidOperationException("Source mutation is not part of this renderer harness.");
@@ -895,7 +1013,11 @@ internal sealed class CountingWindowManager(IWindowManager inner) : IWindowManag
     private sealed class CountingThumbnail(IDwmThumbnail inner, CountingWindowManager owner) : IDwmThumbnail
     {
         public void Register(IntPtr destination, IntPtr source) => inner.Register(destination, source);
-        public void Move(int left, int top, int right, int bottom) => inner.Move(left, top, right, bottom);
+        public void Move(int left, int top, int right, int bottom)
+        {
+            owner.LastDestination = Rectangle.FromLTRB(left, top, right, bottom);
+            inner.Move(left, top, right, bottom);
+        }
         public bool Update()
         {
             owner.Updates++;
@@ -994,7 +1116,9 @@ internal static class Native
     private delegate bool EnumWindowProc(IntPtr hwnd, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowProc callback, IntPtr parameter);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder title, int maximum);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("user32.dll")] public static extern bool IsWindow(nint hwnd);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] public static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint MsgWaitForMultipleObjectsEx(uint count, nint handles, uint milliseconds, uint wakeMask, uint flags);
     public static void WaitForMessages(uint milliseconds) => MsgWaitForMultipleObjectsEx(0, 0, milliseconds, 0x04FF, 4);

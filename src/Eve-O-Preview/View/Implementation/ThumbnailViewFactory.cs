@@ -29,6 +29,7 @@ namespace EveOPreview.View
         private readonly IApplicationController _controller;
         private readonly IThumbnailConfiguration _configuration;
         private readonly ApplicationPreferences _preferences;
+        private OverlayRendererKind _requestedRenderer;
         private readonly HashSet<ThumbnailView> _views = new();
 
         public ThumbnailViewFactory(IApplicationController controller, IThumbnailConfiguration configuration)
@@ -39,6 +40,7 @@ namespace EveOPreview.View
             this._controller = controller;
             this._configuration = configuration;
             _preferences = preferences;
+            _requestedRenderer = RendererKind;
             if (_preferences != null) _preferences.Changed += ApplyOverlayPreference;
         }
 
@@ -47,10 +49,15 @@ namespace EveOPreview.View
 
         private void ApplyOverlayPreference()
         {
+            // A recovered popup runs Legacy while the saved choice remains native.
+            // A theme/menu change must not recreate that popup or retry the device.
+            var requested = RendererKind;
+            if (requested == _requestedRenderer) return;
+            _requestedRenderer = requested;
             foreach (var view in _views.ToArray())
             {
                 if (view.IsDisposed) { _views.Remove(view); continue; }
-                view.SetOverlayRenderer(RendererKind);
+                view.SetOverlayRenderer(requested);
             }
         }
 

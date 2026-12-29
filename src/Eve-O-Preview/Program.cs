@@ -93,7 +93,8 @@ namespace EveOPreview
                     .WithInterFont()
                     .SetupWithClassicDesktopLifetime(args);
                 handler.SetupDispatcherExceptionHandler();
-                var lifetime = (ClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current.ApplicationLifetime;
+                if (Avalonia.Application.Current?.ApplicationLifetime is not ClassicDesktopStyleApplicationLifetime lifetime)
+                    throw new InvalidOperationException("The Avalonia desktop lifetime was not initialized.");
                 lifetime.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
                 using var inputEvents = new WindowsGlobalPointerInput(Log.Logger);
                 using var container = CreateApplicationContainerBuilder(Log.Logger, inputEvents, lifetime).Build();

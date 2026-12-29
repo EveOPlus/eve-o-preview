@@ -22,7 +22,8 @@ public sealed class WindowsGlobalPointerInput : IGlobalPointerInput
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private WindowsMessageWindow _window;
     private IntPtr _hook;
-    private EventHandler<GlobalPointerEventArgs> _move, _up;
+    private readonly record struct Subscription(EventHandler<GlobalPointerEventArgs> Handler, long After);
+    private Subscription[] _move, _up;
     private bool _disposed;
     private int _generation;
 
@@ -31,8 +32,7 @@ public sealed class WindowsGlobalPointerInput : IGlobalPointerInput
         _logger = logger;
         _callback = Callback;
         _dispatch = new PointerDispatchQueue(action => Dispatcher.UIThread.Post(action, DispatcherPriority.Input),
-            () => Volatile.Read(ref _generation), args => { if (!_disposed) _move?.Invoke(this, args); },
-            args => { if (!_disposed) _up?.Invoke(this, args); });
+            () => Volatile.Read(ref _generation), args => Deliver(_move, args), args => Deliver(_up, args));
         var desktop = GetThreadDesktop(GetCurrentThreadId());
         _thread = new Thread(() => Run(desktop)) { IsBackground = true, Name = "EVE-O pointer input" };
         _thread.SetApartmentState(ApartmentState.STA);
@@ -42,21 +42,43 @@ public sealed class WindowsGlobalPointerInput : IGlobalPointerInput
 
     public event EventHandler<GlobalPointerEventArgs> MouseMove
     {
-        add
-        {
-            Dispatcher.UIThread.VerifyAccess(); _move += value;
-            try { UpdateSubscription(); } catch { _move -= value; throw; }
-        }
-        remove { Dispatcher.UIThread.VerifyAccess(); _move -= value; UpdateSubscription(removing: true); }
+        add => Subscribe(ref _move, value);
+        remove => Unsubscribe(ref _move, value);
     }
     public event EventHandler<GlobalPointerEventArgs> MouseUp
     {
-        add
-        {
-            Dispatcher.UIThread.VerifyAccess(); _up += value;
-            try { UpdateSubscription(); } catch { _up -= value; throw; }
-        }
-        remove { Dispatcher.UIThread.VerifyAccess(); _up -= value; UpdateSubscription(removing: true); }
+        add => Subscribe(ref _up, value);
+        remove => Unsubscribe(ref _up, value);
+    }
+
+    // A menu command can start a drag before the UI drains the release that
+    // selected it. Other subscribers still need that packet. Snapshot the
+    // listener list only on subscription changes, never in the native hook.
+    private void Subscribe(ref Subscription[] listeners, EventHandler<GlobalPointerEventArgs> handler)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (handler == null) return;
+        var previous = listeners;
+        listeners = [.. previous ?? [], new(handler, _dispatch.LatestSequence)];
+        try { UpdateSubscription(); }
+        catch { listeners = previous; throw; }
+    }
+
+    private void Unsubscribe(ref Subscription[] listeners, EventHandler<GlobalPointerEventArgs> handler)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (listeners == null) return;
+        int index = Array.FindLastIndex(listeners, entry => entry.Handler == handler);
+        if (index < 0) return;
+        listeners = listeners.Length == 1 ? null : [.. listeners.AsSpan(0, index), .. listeners.AsSpan(index + 1)];
+        UpdateSubscription(removing: true);
+    }
+
+    private void Deliver(Subscription[] listeners, GlobalPointerEventArgs args)
+    {
+        if (listeners == null || _disposed) return;
+        foreach (var listener in listeners)
+            if (args.Sequence > listener.After) listener.Handler(this, args);
     }
     public Point Position
     {

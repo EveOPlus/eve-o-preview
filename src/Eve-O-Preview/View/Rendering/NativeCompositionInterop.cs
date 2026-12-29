@@ -26,7 +26,12 @@ internal static unsafe class NativeCompositionInterop
     [DllImport("d2d1.dll", ExactSpelling = true)]
     internal static extern int D2D1CreateFactory(uint factoryType, in Guid iid, nint options, out nint factory);
 
-    internal static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
+    // Keep failed graphics HRESULTs on one recovery path. ThrowExceptionForHR
+    // maps some device/argument errors to unrelated managed exception types.
+    internal static void Check(int hr)
+    {
+        if (hr < 0) throw new COMException(Marshal.GetPInvokeErrorMessage(hr), hr);
+    }
     private static void** Table(nint value) => *(void***)value;
     internal static void Release(ref nint value)
     {

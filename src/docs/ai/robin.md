@@ -16,7 +16,7 @@ For injection, the host locates the published DLL beside the actual executable u
 
 The host hashes the resolved published DLL, copies it to `%TEMP%/Eve-O Preview/Robin/<SHA256>/Eve-O-Preview.Robin.dll`, and loads that immutable copy. It uses UTF-16 `LoadLibraryW`, waits for remote loader/initializer threads, maps the PE locally with `DONT_RESOLVE_DLL_REFERENCES` to calculate the export offset, and releases local mappings, process/thread handles and remote arguments. A timed-out loader retains its argument and handles until that thread finishes; freeing memory that it may still read would be unsafe. The installation DLL remains replaceable while clients run.
 
-The pipe starts before DXGI/audio initialization. Ping proves pipe responsiveness only. Query `A1 B6` for Present installation, `A1 B8` for audio monitor readiness, and `A1 B7` for informational version plus the SHA-256 of the actually loaded DLL. These statuses do not prove every game swapchain is intercepted. The current project version is `10.1.0.35`; the hash distinguishes local rebuilds. An old injected binary is reused until the client exits. Do not force-unload patched callbacks.
+The pipe starts before DXGI/audio initialization. Ping proves pipe responsiveness only. Query `A1 B6` for Present installation, `A1 B8` for audio monitor readiness, and `A1 B7` for informational version plus the SHA-256 of the actually loaded DLL. These statuses do not prove every game swapchain is intercepted. The current project version is `11.0.0.2`; the hash distinguishes local rebuilds. An old injected binary is reused until the client exits. Do not force-unload patched callbacks.
 
 `Global.ThisClientsHandle` is captured from `Process.MainWindowHandle`; initialize only after a real main window exists. `A2 B4` claims a positive owner PID and pins it with a SYNCHRONIZE handle. A separate one-second watchdog checks that handle, independent of rendering/FPS settings, and disables FPS, mute state and capture after owner exit. Normal host shutdown also sends zero FPS and clears audio/capture. The module remains loaded until the client exits.
 
@@ -73,10 +73,27 @@ Preset IDs remain in HookService: jump tunnel 3689163958/1537508544/1768044352; 
 
 ## Diagnostics and validation
 
-[DebuggerSidecar](../../Eve-O-Preview/Services/Implementation/DebuggerSidecar.cs) attaches to the desktop app, not EVE. Its x64 first-chance field is at offset 152. Robin writes startup/failure diagnostics through OutputDebugString. Neither diagnostics nor a responsive pipe establish end-to-end frame timing.
+[DebuggerSidecar](../../Eve-O-Preview/Services/Implementation/DebuggerSidecar.cs) automatically attaches to the calling EVE-O host. The opt-in [live cycling soak](../../tests/Preview.RenderingSmoke/README.md#combined-soak) uses the same launch and early dispatch paths and verifies attachment to the test host before cycling. No debugger attaches to an EVE client. The x64 first-chance field is at offset 152. Robin writes startup/failure diagnostics through OutputDebugString. Neither diagnostics nor a responsive pipe establish end-to-end frame timing.
 
 Use the optional [native smoke test](../../tests/Robin.NativeSmoke/README.md) after publishing to exercise production injection, version/hash, malformed/stalled pipes, DXGI Present/Present1 pacing, synthetic nested audio, foreign guard forwarding, owner exit and shutdown. Its separate warmed allocation checks compile the production source in managed form; they are not a native GC trace or full VEH allocation measurement.
 
-The current migration validation freshly publishes the unchanged Robin source and runs the controlled-child native smoke against the production host's `HookService`. The published `10.1.0.23` DLL has SHA-256 `9468C196846E3B9FC8FA1752F052F0584C773864B035E3328D16B17F838835FB`; the child reports the same loaded hash. DXGI/audio readiness, Present/Present1 pacing, disabled-limiter interruption, eight 1 FPS pipe wakes (0.53–15.81 ms), nested synthetic audio, foreign guard forwarding, malformed/stalled pipe recovery, owner exit, shutdown and replacement of the installation copy pass. Warmed managed-source frame waits and audio lookups allocate zero bytes. This publish retains the existing SharpDX trim warning; native execution, rather than warning suppression, validates this artifact.
+The native and WPF test fixtures use the application's ExeFile process contract.
+The driver passes the process's actual name to `IProcessInfo`. Use `--probe`
+to select the off-screen D3D11 child with standard input/output synchronization.
+Test-only metadata must not weaken the production process and HWND checks.
 
-These checks do not newly establish live EVE audio behavior, complete NativeAOT callback allocation/GC behavior, PAGE_GUARD concurrency coverage, multiple swapchains/GPUs or long-session browser/CPU latency. See [defect status](reported-bugs.md) and [Windows preview validation](windows-and-thumbnails.md) for current desktop/native results and remaining live boundaries. The smoke closes only the controlled child and does not inject into existing EVE clients.
+The [integrated validation](avalonia-migration.md#live-client-validation)
+used a fresh 10.1.0.35 NativeAOT build with SHA-256
+`C260A57C81AAA70D6E3C1D89CE3CE56D4B7391BB2A5136731B97F5052255A263`.
+The controlled child reported the same hash. Present and Present1 pacing,
+disabled-limiter interruption, eight 1 FPS wakes (15.20–15.65 ms), nested
+synthetic audio, foreign guard forwarding, malformed and stalled pipe recovery,
+owner exit, shutdown and replacement of the installation copy passed. Warmed
+managed-source frame waits and audio lookups allocated zero bytes. Publishing
+still emits the SharpDX IL2104 trim warning.
+
+One separately authorized fresh EVE client reported the same loaded hash and
+both readiness flags. The driver confirmed cleanup afterward. No events were
+observed in its 15-second audio sample. Real in-game mute behavior and low-FPS
+wake latency remain open, along with complete NativeAOT callback allocations,
+PAGE_GUARD concurrency, multiple swapchains or GPUs and sustained runtime behavior.

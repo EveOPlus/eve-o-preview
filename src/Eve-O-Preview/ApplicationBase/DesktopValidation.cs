@@ -46,7 +46,8 @@ internal static class DesktopValidation
         try
         {
             AppBuilder.Configure<WorkspaceApp>().UsePlatformDetect().WithInterFont().SetupWithClassicDesktopLifetime(args);
-            var lifetime = (ClassicDesktopStyleApplicationLifetime)Application.Current.ApplicationLifetime;
+            if (Application.Current?.ApplicationLifetime is not ClassicDesktopStyleApplicationLifetime lifetime)
+                throw new InvalidOperationException("The Avalonia desktop lifetime was not initialized.");
             lifetime.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             using var logger = new LoggerConfiguration().CreateLogger();
             using var input = new WindowsGlobalPointerInput(logger);
@@ -74,7 +75,7 @@ internal static class DesktopValidation
                         var size = workspace.Workspace.Bounds.Size;
                         using var rendered = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)));
                         rendered.Render(workspace.Workspace);
-                        rendered.Save(Path.Combine(output, "workspace-" + theme.ToLowerInvariant() + ".png"));
+                        rendered.Save(Path.Combine(output, "workspace-" + theme.ToLowerInvariant() + ".png"), new PngBitmapEncoderOptions());
                     }
                     using (var database = new SqliteConnection("Data Source=:memory:"))
                     {

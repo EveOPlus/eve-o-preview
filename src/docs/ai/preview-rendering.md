@@ -1,6 +1,6 @@
 # Preview presentation and overlay rendering
 
-Avalonia owns production preview and overlay top-level windows. Windows keeps DWM live images and an independent retained DirectComposition overlay, following the [technology review](preview-rendering-review.md). The portable Avalonia vector renderer remains a comparison/future-platform implementation; compatibility graphics uses the Windows glyph rasterizer in retained Avalonia image controls.
+Avalonia 12.2.2 owns each thumbnail image window. On Windows, that HWND owns a transparent Win32 popup on the same UI thread. The popup hosts either retained DirectComposition graphics or layered software graphics. DWM continues presenting live images independently. See the [technology review](preview-rendering-review.md) for the design comparison and the [migration report](avalonia-migration.md) for the integrated measurements.
 
 ## Ownership and portable boundaries
 
@@ -40,17 +40,16 @@ the separate stats asset explicitly excludes it. Renderer switches retain it.
 keeps one colour pixel behind text and the selection frame; on/off phases attach
 or detach that surface without uploading the image or rasterizing text. Resize
 only changes its scale. The portable renderer uses a separate retained rectangle.
-Compatibility graphics uses a retained Avalonia tint rectangle in the overlay
-window. Flash phases change its opacity; no extra tint HWND, game screenshot or
-bitmap upload is required. Title flashes rasterize their blended glyph colour,
-preserving the compatibility renderer's full glyph alpha.
+Compatibility graphics draws the tint into the premultiplied DIB before
+drawing glyphs. Tint clips to the inset image so all four edges remain visible.
+Title flashes blend the glyph colour while preserving its alpha.
 The main preview/DWM HWND and image relationship are unchanged in either path.
 
 `DamageFlashIntensity` supplies a shared finite Blink/Fade strength. Native
 composition cross-fades cached normal/highlight title assets and changes tint
 visual opacity; no glyph uploads occur on intensity-only frames. Portable
 graphics retain geometry and blend the title brush; compatibility graphics
-blend the title colour and retained tint rectangle. Only active damage requests fade ticks.
+blend the title colour and rasterize the wash at the current strength. Only active damage requests fade ticks.
 `CombatLogSettings.FlashOpacityPercent` sets the tint's maximum alpha before this
 intensity is applied, at 0–100% (default 20%). Zero suppresses the wash, and title
 blending remains independent. Fade is the default; explicit Blink choices survive.
@@ -91,32 +90,57 @@ damage metadata never recreates the source DWM relationship.
 
 Text/marker/stat assets come from [OverlaySceneRasterizer](../../Eve-O-Preview/View/Rendering/OverlaySceneRasterizer.cs). They are CPU-rasterized only when their scene changes, then retained for GPU composition. Title/marker and stat assets are cropped to visible ink and retained independently, so a stat update does not rerasterize the title. Tint and border visuals stretch two one-pixel surfaces; hover zoom does not allocate a bitmap covering the enlarged preview. This uses GDI+ for changed assets; it is not an all-DirectWrite text implementation. Font family, size, styles, colors, outlines and signed offsets retain their existing settings. Alpha antialiasing replaces the old color-key edge treatment.
 
-[ThumbnailOverlay](../../Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs) is an owned transparent Avalonia `Window`. Its top-level HWND receives the native composition target directly; whole-overlay opacity belongs to that tree. [WindowsPreviewWindowAdapter](../../Eve-O-Preview/View/Rendering/WindowsPreviewWindowAdapter.cs) enforces `WS_EX_NOACTIVATE`, tool-window styles and native pixel geometry. Overlay `WM_NCHITTEST` returns `HTTRANSPARENT`, and `WM_MOUSEACTIVATE` rejects activation; image/title/alert interaction routes to the paired preview on the same UI thread. Source activation remains explicit and precedes appearance work.
+[ThumbnailOverlay](../../Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs) coordinates
+[WindowsOverlayPopup](../../Eve-O-Preview/View/Rendering/WindowsOverlayPopup.cs).
+The native window uses `WS_POPUP`, `WS_EX_NOREDIRECTIONBITMAP`,
+`WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW` and `WS_EX_TRANSPARENT`. Its rooted procedure
+returns `HTTRANSPARENT` and `MA_NOACTIVATE`, so gestures over opaque glyphs reach
+the paired image. The window class lives for the process. Each UI thread tracks
+only its own live popups. Explicit disposal detaches graphics before destroying
+the window. Owner-driven `WM_DESTROY` removes the tracked entry, releases graphics
+while the HWND is valid and clears the handle. Repeated disposal is harmless.
 
-While native graphics owns the overlay, `ThumbnailOverlay` suspends Avalonia's
-unused rendering with the protected `StopRendering` lifecycle method after show
-and native window-state restoration. This reduces redundant framework graphics
-resources without replacing the HWND or modifying the DWM image host. In the
-pinned [Avalonia 11.3.24 TopLevel](https://github.com/AvaloniaUI/Avalonia/blob/11.3.24/src/Avalonia.Controls/TopLevel.cs),
-`StopRendering` removes the top-level from `MediaContext`; `StartRendering`
-reenables it. Suspension does not promise to dispose every resource already
-allocated by the framework. Do not dispose its renderer or reflect into internals
-in production: the same window must support recovery.
+[WindowsPreviewWindowAdapter](../../Eve-O-Preview/View/Rendering/WindowsPreviewWindowAdapter.cs)
+converts the Avalonia image's client bounds to physical screen pixels. The popup
+receives those bounds together. Initial show, hide, native pair restore, MRU raises
+and the open-menu guard remain coordinated by the [image host](../../Eve-O-Preview/View/Implementation/ThumbnailView.cs).
+Native raise restores the image before the popup without calling framework Show.
+DirectComposition owns overlay opacity independently of image opacity.
 
-Graphics creation or managed COM update failure releases the native target and
-switches that overlay HWND to [CompatibilityOverlayRenderer](../../Eve-O-Preview/View/Rendering/CompatibilityOverlayRenderer.cs).
-Fallback resumes Avalonia rendering and applies the latest scene, size and opacity.
-No window recreation, transparency key or label controls are needed. The source
-image HWND and healthy DWM registration remain unchanged. Closing releases the
-native target before its HWND is destroyed. Native restoration explicitly
-reasserts graphics visibility independently of the framework's cached visibility.
+### Recovery and software buffers
 
-Hidden overlays retain their latest scene and defer text rasterization, uploads,
-size and opacity application until shown. Their existing graphics remain cached
-for fast restoration; hiding is not a resource eviction timer. The `Hide` override
-also covers hiding through an owner/base-window reference. Compatibility graphics
-disposes the temporary GDI bitmap immediately after copying it into Avalonia;
-only the destination bitmap and placement rectangle remain owned.
+On native target creation, graphics update or device-status failure,
+`ThumbnailOverlay` releases the native renderer and immediately notifies its image
+owner. `HighlightThumbnail` applies the aspect-preserving inset to the existing
+DWM session or static sink, sets the host frame colour and updates tint bounds
+before the first software presentation. This also works when the failure occurs
+outside a refresh. The latest scene, size, opacity and visibility survive.
+Hiding cancels transient effects and defers changed scenes, bounds and opacity
+until show. Hidden changes do not repeatedly rasterize or upload.
+
+[CompatibilityOverlayRenderer](../../Eve-O-Preview/View/Rendering/CompatibilityOverlayRenderer.cs)
+adds `WS_EX_LAYERED` without removing `WS_EX_NOREDIRECTIONBITMAP`. Removing the latter
+caused Win32 error 87 in the [isolated comparison](preview-rendering-review.md#windows-overlay-ownership).
+[UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow)
+uses per-pixel premultiplied BGRA and a separate constant alpha. Never call
+`SetLayeredWindowAttributes` on this popup. A transient Win32 presentation failure
+releases the unusable buffer, keeps the scene and retries on visible maintenance.
+The saved renderer remains independent of the effective fallback. Changing the UI
+theme does not retry a failed device. Explicit graphics changes may replace the
+popup while retaining the image HWND and DWM registration.
+
+One top-down 32-bit DIB is selected into a memory DC. GDI+ draws directly into
+that storage. Same-size changes reuse it, opacity-only changes reuse its pixels,
+ordinary moves only reposition the popup and unchanged state skips submission.
+A resize releases the previous bitmap wrapper, selection, DC and DIB before a
+replacement is allocated. Normal surfaces up to 16,777,216 pixels (64 MiB)
+remain intact while dragging. Larger surfaces clip to the virtual desktop,
+translate drawing by the clipped origin and still lay out content against the
+full physical client. A fully offscreen oversized popup releases its DIB.
+The maximum retained pixel storage per popup is the larger of 64 MiB and four
+bytes per virtual-desktop bounding-box pixel. Windows may retain additional
+compositor storage. Software updates submit the entire visible surface.
+Synthetic compositor-only alerts stay unavailable in Compatibility graphics.
 
 Native text and colour surfaces reuse their allocation when pixel dimensions
 match. [BeginDraw/EndDraw](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositionsurface-begindraw)
@@ -135,18 +159,11 @@ backdrop. Source `FF0F5AB4` blends to `FF082D5A` at 50% whole-window opacity.
 Half-red tint produces `FF872D5A`. Full-red tint retains all four green edges
 and every sampled opaque white title pixel.
 
-On .NET 11 with Avalonia 11.3.24 the production host retained the overlay HWND
-and all 338 sampled title pixels through forced fallback. An earlier missing-title
-failure did not reproduce. Keep the pixel assertion because handle continuity
-alone cannot establish that painting resumed. Compatibility tint clips to the
-inset image's `AlertBounds`, preserving the frame until selection clears.
-Renderer switching retains the image HWND and DWM registration. The source
-lifetime fixture minimizes and restores its source, then exercises manager
-removal and recreation through controlled discovery snapshots. A same-title
-replacement produces new pixels and registrations balance at disposal.
-These checks preserve foreground. Live discovery, gameplay and physical device
-loss need separate validation. The [Win32 overlay experiment](preview-rendering-review.md#windows-overlay-ownership)
-describes the proposed Avalonia 12 migration and its separate test coverage.
+The integrated proof checks all 338 opaque title pixels through forced recovery,
+repaints changed glyphs after hidden updates and samples the active frame before
+any maintenance or pair restore. Its controlled source-lifetime phase minimizes
+and restores the source, then verifies removal and same-title replacement with a
+different HWND and pixels. Every relationship must balance on disposal.
 
 Native visual construction runs from back to front. `AddVisual` passes `insertAbove = false` with a null reference visual to append above existing siblings, matching [the Windows API semantics](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositionvisual-addvisual). The previous value inserted later children underneath earlier ones; a synthetic compositor capture demonstrated damage tint covering the title and active frame. The correction keeps both above the tint. Treat this as a corrected baseline defect when comparing captures.
 
@@ -168,7 +185,7 @@ Each thumbnail owns its scene and alert state. Calling `ShowAlert` on one view a
 
 [AvaloniaPreviewOverlay](../../Eve-O-Preview.UI/Previews/AvaloniaPreviewOverlay.cs) implements the same graphics contract with retained scene drawing and finite composition animations. Its [window wrapper](../../Eve-O-Preview.UI/Previews/AvaloniaPreviewOverlayWindow.cs) is a validation host. Platform ownership, hit testing and nonactivation still require an OS adapter. Native pixels are mapped through the actual Avalonia render scale.
 
-No Linux capture/backend or full Linux application host is shipped by this change. This validation machine has no installed WSL/Linux environment. X11/Wayland capture and activation remain separate work described in the technology review. Unsupported Linux features may remain unavailable without limiting the Windows implementation.
+No Linux capture/backend or full Linux application host is shipped by this change. X11/Wayland capture and activation remain separate work described in the technology review. Unsupported Linux features may remain unavailable without limiting the Windows implementation.
 
 ## Validation boundaries
 
@@ -181,77 +198,15 @@ Do not confuse maintenance-call duration with end-to-end switching latency, appl
 
 ## Current validation and open acceptance gates
 
-The current production host retains native DWM images and DirectComposition
-graphics. The resource-change rendering suite passed 35/35 checks. The full
-integrated run passed 492/493, with no skipped cases: the documented intermittent
-`settings-resources` process-handle check observed +13 against its unchanged
-[-10, 10] bound, then passed when rerun alone. That full run is not an all-green
-result. New tests cover surface reuse, grow/shrink/clear, hidden updates,
-native minimize/restore and framework-renderer suspension/recovery.
-An earlier `--host-proof` run passed 30 compositor checks and 13 source-lifetime
-checks. The current run stops at the fallback title check before reaching the source-lifetime phase.
-The current mixed-DPI run could not execute because the configured monitors
-did not expose two different scales. Earlier migration validation covered
-100%/125% transitions; it is not new validation of these resource changes.
-See the [migration report](avalonia-migration.md) for the wider application/package
-evidence and remaining live-input limits.
+The [migration report](avalonia-migration.md) is the source for current test counts,
+matched performance, evidence paths and outstanding acceptance work. The real
+compositor and physical 100%/150% proofs cover synthetic sources, native graphics,
+same-window recovery and restored geometry. Private desktop tests additionally
+cover owner-driven teardown, hidden updates, multiple device losses, stable DIB
+and GDI resources, 25x stress zoom and overlapping native/software MRU pairs.
 
-Five live clients passed the 15-second native image/alert workload and 2x hover
-restoration with five persistent DWM relationships, no failed updates and no
-preview focus capture. A guarded two-client run passed all fourteen real mouse,
-menu, move/resize and hover checks, all four requested source activations, and
-the one-/five-pixel border comparisons. Its overall result remained **failed**:
-the raw foreground HWND changed during one alert interval. The cause was not
-identified, and earlier live pointer runs were inconsistent. The test restored
-the original foreground and cursor. This is not an unconditional live-input pass.
-
-Current resource checks compare the preserved pre-optimization Avalonia host
-with the optimized host, using twelve 384x216 native previews of two animated
-synthetic sources, alerts on every preview, a one-second warmup and 30-second
-intervals. These are twelve previews, not twelve independent EVE clients.
-Debug builds use identical message pumps; CPU includes the source painting and
-is a percentage of one logical core on a 24-logical-processor machine. Evidence
-is under `src/bin/preview-memory-results/` (`baseline-matched`, `candidate-final`,
-and `host-proof-final`), with isolated binaries under `src/bin/preview-memory-*`.
-
-| Metric | Before | Optimized |
-| --- | ---: | ---: |
-| Application dedicated GPU allocation, MiB | 161.33 | 89.41 |
-| Final process private memory, MiB | 180.73 | 149.43 |
-| Final process handles | 1320 | 1295 |
-| CPU, percent of one logical core | 11.66 | 9.32 |
-| Maintenance p50 / p95 / p99, ms | 1.03 / 2.23 / 58.28 | 1.14 / 2.51 / 59.31 |
-
-The allocation reduction is about 45% dedicated GPU memory and 17% process
-private memory in this workload. An earlier candidate with the host suspension
-alone was similar (89.24 MiB GPU and 148.97 MiB private), supporting the redundant
-framework rendering path as the main saving. Each matched run retained twelve
-DWM registrations, made 720 successful image updates, submitted 168 alerts and
-recorded zero preview focus captures. The GPU figures are external PDH allocation
-counters, not GPU execution time; private memory is the whole harness process,
-not memory exclusively owned by previews. Shared GPU allocations are reported
-separately in the raw counters and must not be added to physical-memory savings.
-
-Native reuse tests exercise 100 same-sized colour changes and 100 changing
-fixed-width counters without a new surface allocation, then grow/shrink/clear
-the assets. Hidden-overlay tests exercise 100 scene/size updates without native
-uploads or compatibility bitmap replacement, and check current state on show.
-The actual compositor proof verifies changed pixels after reuse, hidden updates,
-and same-HWND fallback. The proof's foreground assertion initially failed in both
-baseline and candidate. Diagnostics identified its topmost black fixture backdrop
-as the new foreground window. `SolidSource` now uses `WS_EX_NOACTIVATE` as well as
-`ShowWithoutActivation`; that run completed with the foreground assertion intact.
-This fixture correction does not resolve the separate live-input report above.
-
-CPU and maintenance timing do not establish a speedup: the p99 tail remains
-about 59 ms, and desktop/scheduling variation is not isolated. No application
-3D-engine utilization instance was reported, which does not mean zero GPU work.
-DWM includes the whole desktop and cannot attribute its workload solely to
-these previews. Invalid counter samples are excluded by status in summaries.
-Long-session resource stability, matched compatibility-renderer performance,
-real-client FPS, and end-to-end input latency remain unverified.
-Screen readback and WM_NULL response timings must never be called monitor scan-out
-or game-frame latency. Physical GPU reset, HDR and multi-GPU behavior remain
-separate hardware validation. Existing Robin endpoints were inspected without
-changing their state; ordinary production startup against those clients needs
-state-preserving validation. Linux capture/input remains unimplemented.
+Injected device status does not exercise a physical driver reset. Desktop captures
+and maintenance timings do not measure game FPS or end-to-end input latency.
+Live foreground stability, ordinary startup against isolated clients, sustained
+load, HDR and multi-GPU behavior need separate validation. Linux capture and input
+remain independent work.

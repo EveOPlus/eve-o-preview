@@ -1,6 +1,6 @@
 # Portable workspace visual smoke test
 
-This executable renders the **production Avalonia controls** with the headless
+This executable renders the **production Avalonia 12.2.2 controls** with the headless
 windowing platform and real Skia renderer. It uses representative in-memory
 profiles, characters, cycle groups and settings. It never starts the Windows
 application, installs hooks, reads credentials, or modifies real profiles.
@@ -25,7 +25,9 @@ It also changes a profile accent and switches profiles through production
 controls, checking the visible header accent and independent global theme. The
 modern profile dropdown includes Manage profiles below a divider; opening it
 retains the selected profile and unapplied edits. Open dropdowns are captured in
-Light and Dark for text-contrast review.
+Light and Dark for text-contrast review. Popup captures use the containing
+Avalonia top-level and the explicit PNG encoder. See the [migration report](../../docs/ai/avalonia-migration.md)
+for the verified render count and native checks.
 It returns a nonzero exit code on failure. PNG files go to ignored `bin` output
 by default, or the explicitly supplied `--output` directory. Inspect the images
 for typography, contrast, spacing and content clipping; automated geometry checks
@@ -81,7 +83,7 @@ audio interception or CPU services. The Windows test suite separately covers the
 platform adapter. Real desktop keyboard/focus, screen-reader and high-DPI checks
 are still necessary before release.
 
-The rendering setup follows the [Avalonia headless platform guidance](https://v11.docs.avaloniaui.net/docs/concepts/headless/).
+The rendering setup follows the [Avalonia headless platform guidance](https://docs.avaloniaui.net/docs/testing/setting-up-the-headless-platform).
 
 `portraits-*.png` uses the existing public fixture image as a controlled response
 for synthetic identity records. Checks cover pending lookup, client controls,

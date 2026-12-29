@@ -78,7 +78,7 @@ public sealed partial class ThumbnailZOrderTests
         using (var image = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(400, 250)))
         {
             image.Render(Highlights(a)["left"]);
-            image.Save(System.IO.Path.Combine(AppContext.BaseDirectory, scenario + ".png"));
+            image.Save(System.IO.Path.Combine(AppContext.BaseDirectory, scenario + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
         Drop(a, new(42, 130));
         AssertDock(a, "left", new(50, 50), new(400, 250));

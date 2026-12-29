@@ -15,7 +15,7 @@ public sealed class AvaloniaPreviewOverlayWindow : Window
     public AvaloniaPreviewOverlayWindow()
     {
         Title = "EVE-O Preview overlay candidate";
-        SystemDecorations = SystemDecorations.None;
+        WindowDecorations = WindowDecorations.None;
         ShowInTaskbar = false;
         ShowActivated = false;
         CanResize = false;

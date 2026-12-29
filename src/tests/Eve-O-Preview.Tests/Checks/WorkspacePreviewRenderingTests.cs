@@ -17,6 +17,7 @@ using EveOPreview.Tests.Infrastructure;
 using EveOPreview.UI;
 using EveOPreview.View;
 using EveOPreview.View.CustomControl;
+using EveOPreview.View.Rendering;
 using EveOPreview.Input;
 using Xunit;
 
@@ -204,36 +205,30 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
             new FontSettings { Name = "Arial", Size = 24, Style = FontStyle.Italic, ForeColor = Color.Cyan, OutlineColor = Color.Magenta, OutlineWidth = 2.5f, PositionOffsetFromLeft = 120, PositionOffsetFromTop = 40 },
             new FontSettings { Name = "Consolas", Size = 19, Style = FontStyle.Bold, ForeColor = Color.Yellow, OutlineColor = Color.Blue, OutlineWidth = 1, PositionOffsetFromLeft = -8, PositionOffsetFromTop = -3 }
         };
-        using var owner = new ThumbnailOverlay(null);
-        owner.Show();
+        using var owner = new OverlayOwner();
         // Both blocks share an anchor. Hiding/re-sizing the title must move the
         // retained stats immediately, even when their own text has not changed.
-        using (var compatibility = new EveOPreview.View.Rendering.CompatibilityOverlayRenderer())
+        using (var overlay = new ThumbnailOverlay(owner) { ClientSize = new Size(384, 216) })
         {
-            compatibility.Resize(new(384, 216));
-            var scene = new EveOPreview.Preview.OverlayScene
-            {
-                Title = "Visible title", TitlePosition = EveOPreview.Preview.OverlayPosition.TopLeft,
-                Stats = [new("IN", "100", 0xFFFFFFFF)],
-                StatsStyle = new() { Position = EveOPreview.Preview.OverlayPosition.TopLeft }
-            };
-            compatibility.SetScene(scene);
-            var stats = compatibility.Children.OfType<Avalonia.Controls.Image>().Last();
-            double withTitle = Avalonia.Controls.Canvas.GetTop(stats);
-            compatibility.SetScene(scene with { ShowTitle = false });
-            Assert.True(Avalonia.Controls.Canvas.GetTop(stats) < withTitle, "Hiding a same-anchor title must immediately move retained statistics upward.");
-            compatibility.SetScene(scene with { Subtitle = "Jita", SubtitleFontSize = 12 });
-            double shortSubtitle = Avalonia.Controls.Canvas.GetTop(stats);
-            compatibility.SetScene(scene with { Subtitle = "Jita", SubtitleFontSize = 30 });
-            Assert.True(Avalonia.Controls.Canvas.GetTop(stats) > shortSubtitle, "Increasing subtitle height must immediately move retained statistics downward.");
+            overlay.SetOverlayLabel("Visible title");
+            overlay.SetTitlePosition(EveOPreview.Preview.OverlayPosition.TopLeft);
+            overlay.SetStats([new("IN", "100", 0xFF00FF00)], new() { Position = EveOPreview.Preview.OverlayPosition.TopLeft });
+            overlay.Show();
+            var software = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
+            int StatsTop() => Enumerable.Range(0, 216).First(y => Enumerable.Range(0, 384).Any(x =>
+                software.Buffer.GetPixel(x, y) is { A: > 180, G: > 180, R: < 50, B: < 50 }));
+            int withTitle = StatsTop();
+            overlay.EnableOverlayLabel(false);
+            Assert.True(StatsTop() < withTitle, "Hiding a same-anchor title must immediately move statistics upward.");
+            overlay.SetSubtitle("Jita", 0xFFFFFFFF, fontSize: 12);
+            int shortSubtitle = StatsTop();
+            overlay.SetSubtitle("Jita", 0xFFFFFFFF, fontSize: 30);
+            Assert.True(StatsTop() > shortSubtitle, "Increasing subtitle height must immediately move statistics downward.");
         }
         foreach (var settings in fonts)
         {
             string name = settings.Name.Replace(" ", "-") + "-" + settings.Size.ToString(CultureInfo.InvariantCulture);
-            using var overlay = new ThumbnailOverlay(owner)
-            {
-                ClientSize = new Size(384, 216), Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromUInt32(unchecked((uint)Background.ToArgb())))
-            };
+            using var overlay = new ThumbnailOverlay(owner) { ClientSize = new Size(384, 216) };
             overlay.SetOverlayLabel("Aura Asuna");
             overlay.SetOverlayFont(settings);
             overlay.Show();
@@ -254,10 +249,10 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
             using var actual = new Bitmap(encoded);
             expected.Save(Path.Combine(outputDirectory, "native-" + name + ".png"));
             actual.Save(Path.Combine(outputDirectory, "sample-" + name + ".png"));
-            AssertPixelsEqual(expected, actual, "Actual ThumbnailOverlay title " + name);
-            using var hosted = RenderControl(overlay, 384, 216);
-            hosted.Save(Path.Combine(outputDirectory, "avalonia-" + name + ".png"));
-            AssertRasterClose(actual, hosted, "Avalonia compatibility host " + name);
+            AssertPixelsEqual(expected, actual, "Historical title " + name);
+            using var hosted = CompositeOverlay(overlay);
+            hosted.Save(Path.Combine(outputDirectory, "layered-" + name + ".png"));
+            AssertRasterClose(actual, hosted, "Win32 compatibility host " + name);
             Assert.True(Pixels(actual).Where((_, index) => index % 4 == 0).Distinct().Count() > 1,
                 "The comparison must contain actual rendered title pixels.");
         }
@@ -265,8 +260,7 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
         foreach (var marker in new[] { ("Circle with slash", true), ("Pause", true), ("Cross", false) })
         {
             var font = fonts[1];
-            using var overlay = new ThumbnailOverlay(owner) { ClientSize = new Size(384, 216),
-                Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromUInt32(unchecked((uint)Background.ToArgb()))) };
+            using var overlay = new ThumbnailOverlay(owner) { ClientSize = new Size(384, 216) };
             overlay.SetOverlayLabel("Aura Asuna"); overlay.SetOverlayFont(font);
             overlay.EnableOverlayLabel(marker.Item2);
             overlay.SetCycleSkipIndicator(true, marker.Item1, Color.Red);
@@ -290,8 +284,8 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
             using var encoded = new MemoryStream(renderer.RenderPreview(new(settings, "EVE - Aura Asuna", CycleSkipped: true)).Png);
             using var actual = new Bitmap(encoded);
             AssertPixelsEqual(expected, actual, "Skipped marker " + marker.Item1);
-            using var hosted = RenderControl(overlay, 384, 216);
-            AssertRasterClose(actual, hosted, "Avalonia skip marker " + marker.Item1);
+            using var hosted = CompositeOverlay(overlay);
+            AssertRasterClose(actual, hosted, "Layered skip marker " + marker.Item1);
             Assert.True(Enumerable.Range(0, actual.Width).Any(x => Enumerable.Range(0, actual.Height).Any(y => actual.GetPixel(x, y).ToArgb() == Color.Red.ToArgb())), "The red marker must actually be rendered.");
             actual.Save(Path.Combine(outputDirectory, "skip-" + marker.Item1.Replace(" ", "-") + ".png"));
             overlay.SetCycleSkipIndicator(false, marker.Item1, Color.Red);
@@ -322,7 +316,7 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
             actual.Save(Path.Combine(outputDirectory, "highlight-" + thickness + ".png"));
             AssertPixelsEqual(expected, actual, "Actual ThumbnailView highlight width " + thickness);
         }
-        Console.WriteLine("PASS: exact bitmap equality with actual native ThumbnailOverlay across 4 fonts/styles/colors/outlines/offsets, and actual ThumbnailView highlight geometry at 1/3/6px.");
+        Console.WriteLine("PASS: historical reference and layered pixels across 4 fonts/styles/colors/outlines/offsets, and actual ThumbnailView highlight geometry at 1/3/6px.");
         Console.WriteLine("Native/sample image pairs: " + outputDirectory);
     }
 
@@ -338,21 +332,33 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
         return label;
     }
 
+    private static Bitmap CompositeOverlay(ThumbnailOverlay overlay)
+    {
+        var software = Assert.IsType<CompatibilityOverlayRenderer>(overlay.Renderer);
+        Assert.True(software.PresentCount > 0);
+        var image = new Bitmap(overlay.ClientSize.Width, overlay.ClientSize.Height, PixelFormat.Format32bppArgb);
+        using var graphics = Graphics.FromImage(image);
+        graphics.Clear(Background);
+        graphics.DrawImageUnscaled(software.Buffer, Point.Empty);
+        return image;
+    }
+
     private static Bitmap RenderControl(Avalonia.Controls.TopLevel control, int width, int height)
     {
         control.UpdateLayout(); TestAvalonia.Pump();
         using var rendered = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(width, height),
             new Avalonia.Vector(96 * control.RenderScaling, 96 * control.RenderScaling));
         rendered.Render(control);
-        using var stream = new MemoryStream(); rendered.Save(stream); stream.Position = 0;
+        using var stream = new MemoryStream();
+        rendered.Save(stream, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        stream.Position = 0;
         using var encoded = new Bitmap(stream);
         return new Bitmap(encoded);
     }
 
     private static void AssertRasterClose(Bitmap expected, Bitmap actual, string context)
     {
-        // GDI+ and Skia round source-over premultiplied alpha independently by at
-        // most one channel level. Geometry, colours and all opaque pixels stay exact.
+        // Compositing a premultiplied layer separately may round a channel by one level.
         Assert.Equal(expected.Size, actual.Size);
         var original = Pixels(expected); var displayed = Pixels(actual);
         for (int index = 0; index < original.Length; index++)

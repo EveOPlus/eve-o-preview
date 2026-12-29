@@ -1,168 +1,212 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
-using Avalonia.Media;
 using EveOPreview.Configuration.Implementation;
 using EveOPreview.Preview;
 using EveOPreview.View.Rendering;
-using Point = System.Drawing.Point;
-using Size = System.Drawing.Size;
-using Color = System.Drawing.Color;
 
 namespace EveOPreview.View;
 
-/// <summary>Avalonia owns this transparent, nonactivating overlay top-level. The Windows
-/// compositor retains native assets independently of the paired DWM image window.</summary>
-public class ThumbnailOverlay : Window, IDisposable
+/// <summary>Owns the Win32 overlay independently of the image window's persistent DWM session.</summary>
+public class ThumbnailOverlay : IDisposable
 {
-    private readonly Window _owner;
-    private readonly WindowsPreviewWindowAdapter _native;
-    private OverlayRendererKind _rendererKind;
+    private readonly WindowsOverlayPopup _native;
     private IOverlayRenderer _renderer;
     private OverlayScene _scene = new();
+    private Rectangle _bounds = new(0, 0, 1, 1);
     private double _overlayOpacity = 1;
-    private bool _disposed;
     private bool _rendererStateDirty = true;
+    private bool _softwareRetryPending;
 
     public ThumbnailOverlay(Window owner, OverlayRendererKind rendererKind = OverlayRendererKind.Legacy)
     {
-        _owner = owner; _rendererKind = rendererKind;
-        Title = "EVE-O Preview overlay";
-        SystemDecorations = SystemDecorations.None;
-        ShowInTaskbar = false; ShowActivated = false; CanResize = false;
-        Background = Avalonia.Media.Brushes.Transparent;
-        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
-        WindowStartupLocation = WindowStartupLocation.Manual;
-        _native = new WindowsPreviewWindowAdapter(this, clickThrough: true);
-        Closed += (_, _) => ReleaseResources();
-        SizeChanged += (_, _) => ResizeRenderer();
+        ArgumentNullException.ThrowIfNull(owner);
+        owner.VerifyAccess();
+        RendererKind = rendererKind;
+        _native = new WindowsOverlayPopup(owner.TryGetPlatformHandle()?.Handle ?? 0, ReleaseGraphics);
     }
+
+    internal event Action<ThumbnailOverlay> Recovered;
+    internal OverlayScene Scene => _scene;
+    internal IOverlayRenderer Renderer => _renderer;
     public IntPtr Handle => _native.Handle;
     public bool IsHandleCreated => Handle != IntPtr.Zero;
-    public bool IsDisposed => _disposed;
+    public bool IsDisposed { get; private set; }
+    public bool IsVisible { get; private set; }
     public bool Visible => IsVisible;
-    public bool TopMost { get => Topmost; set => Topmost = value; }
-    public Point Location { get => _native.Location; set => _native.Location = value; }
-    public Size Size { get => _native.Size; set => _native.Size = value; }
-    public new Size ClientSize { get => _native.ClientSize; set => _native.ClientSize = value; }
-    public Point PointToScreen(Point point) => _native.PointToScreen(point);
-    public Point PointToClient(Point point) => _native.PointToClient(point);
-    public OverlayRendererKind RendererKind => _rendererKind;
-    internal OverlayScene Scene => _scene;
+    public bool TopMost { get => _native.Topmost; set => _native.Topmost = value; }
+    public Point Location { get => _bounds.Location; set => SetBounds(new(value, Size)); }
+    public Size Size { get => _bounds.Size; set => SetBounds(new(Location, value)); }
+    public Size ClientSize { get => Size; set => Size = value; }
+    public Point PointToScreen(Point point) => Point.Add(point, new Size(Location));
+    public Point PointToClient(Point point) => Point.Subtract(point, new Size(Location));
+    public OverlayRendererKind RendererKind { get; private set; }
     public OverlayCapabilities GraphicsCapabilities => _renderer?.Capabilities ?? (OverlayCapabilities.Title | OverlayCapabilities.CycleMarker);
-    // Visual.Opacity does not affect the independent DirectComposition tree.
-    public new double Opacity
+
+    public double Opacity
     {
         get => _overlayOpacity;
         set
         {
-            _overlayOpacity = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 1;
+            double opacity = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 1;
+            if (_overlayOpacity == opacity) return;
+            _overlayOpacity = opacity;
             if (!IsVisible) _rendererStateDirty = true;
             else Render(r => r.SetOpacity(_overlayOpacity));
         }
     }
-    protected override void OnOpened(EventArgs e)
+
+    public void Show()
     {
-        // Native composition supplies every pixel; framework rendering is only
-        // needed if this same window switches to compatibility graphics.
-        if (_rendererKind == OverlayRendererKind.NativeComposition) StopRendering();
-        base.OnOpened(e);
-    }
-    protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-        if (change.Property == WindowStateProperty && _rendererKind == OverlayRendererKind.NativeComposition)
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        bool opening = !IsVisible;
+        IsVisible = true;
+        if (_renderer == null)
         {
-            // Avalonia restarts drawing after delivering a native restore state.
-            // Run after that callback, before the next framework render pass.
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            if (RendererKind == OverlayRendererKind.NativeComposition)
             {
-                if (!_disposed && _rendererKind == OverlayRendererKind.NativeComposition) StopRendering();
-            }, Avalonia.Threading.DispatcherPriority.Send);
+                try { _renderer = CreateNativeRenderer(Handle); }
+                catch (Exception ex) { UseCompatibilityRenderer(ex); }
+            }
+            else TryCreateCompatibilityRenderer();
         }
+        RestoreGraphicsVisibility();
+        if (opening) _native.Show();
     }
-    public override void Show()
+
+    public void Hide()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!IsVisible) { if (_owner != null && _owner.IsVisible) base.Show(_owner); else base.Show(); }
-        _native.EnsureStyles(); EnsureRenderer();
-        if (_rendererStateDirty) ApplyRendererState();
-        Render(r => r.SetVisible(true));
+        if (IsDisposed || !IsVisible) return;
+        IsVisible = false;
+        _native.Hide();
+        Render(r => r.SetVisible(false));
     }
-    public override void Hide() { if (_disposed) return; Render(r => r.SetVisible(false)); base.Hide(); }
-    public void Refresh() => ResizeRenderer();
+
     public void RestoreGraphicsVisibility()
     {
+        if (!IsVisible) return;
         if (_rendererStateDirty) ApplyRendererState();
-        Render(r => r.SetVisible(true));
+        else Render(r => r.SetVisible(true));
     }
+
     public void ClearAlerts() => Render(r => r.ClearAlerts());
-    public void ShowAlert(PreviewAlert alert) { if (IsVisible && !_disposed) Render(r => r.ShowAlert(alert.Normalize())); }
-    private void EnsureRenderer()
+    public void ShowAlert(PreviewAlert alert)
     {
-        if (_renderer != null || _disposed) return;
-        if (_rendererKind == OverlayRendererKind.NativeComposition)
-        {
-            try { _renderer = CreateNativeRenderer(Handle); }
-            catch (Exception ex) { UseCompatibilityRenderer(ex); return; }
-        }
-        else CreateCompatibilityRenderer();
-        ApplyRendererState();
+        if (IsVisible) Render(r => r.ShowAlert(alert.Normalize()));
     }
+
     protected virtual IOverlayRenderer CreateNativeRenderer(IntPtr handle) => new NativeCompositionOverlayRenderer(handle);
+    internal virtual IOverlayRenderer CreateCompatibilityRenderer() => new CompatibilityOverlayRenderer(_native);
+
+    private void TryCreateCompatibilityRenderer()
+    {
+        try { _renderer = CreateCompatibilityRenderer(); }
+        catch (Win32Exception ex) { DeferSoftwarePresentation(ex); }
+    }
+
+    private void DeferSoftwarePresentation(Win32Exception ex)
+    {
+        // Handle a second, transient GDI/window failure without retaining a
+        // disposed device or retrying on every scene change. Keep the HWND.
+        _renderer?.Dispose();
+        _renderer = null;
+        _rendererStateDirty = true;
+        if (!_softwareRetryPending)
+            Serilog.Log.Warning(ex, "Layered preview presentation failed, retrying on maintenance");
+        _softwareRetryPending = true;
+    }
+
     private void ApplyRendererState()
     {
         if (_renderer == null || !IsVisible) return;
         _rendererStateDirty = false;
         Render(r =>
         {
-            var size = ClientSize;
-            r.Resize(new PreviewSize(size.Width, size.Height)); r.SetScene(_scene);
-            r.SetOpacity(_overlayOpacity); r.SetVisible(true);
+            ApplyBounds(r);
+            r.SetScene(_scene);
+            r.SetOpacity(_overlayOpacity);
+            r.SetVisible(true);
         });
+        if (_renderer != null) _softwareRetryPending = false;
     }
-    private void CreateCompatibilityRenderer()
-    {
-        var renderer = new CompatibilityOverlayRenderer(); _renderer = renderer; Content = renderer;
-        if (IsVisible) StartRendering();
-    }
+
     private void UseCompatibilityRenderer(Exception ex)
     {
-        _renderer?.Dispose(); _renderer = null; _rendererKind = OverlayRendererKind.Legacy;
-        Serilog.Log.Warning(ex, "Native preview overlay unavailable; using compatibility graphics");
-        // Resume framework drawing only after releasing our native target. The
-        // same HWND and DWM image relationship survive compatibility recovery.
+        _renderer?.Dispose();
+        _renderer = null;
+        RendererKind = OverlayRendererKind.Legacy;
         _rendererStateDirty = true;
-        CreateCompatibilityRenderer(); ApplyRendererState();
+        Serilog.Log.Warning(ex, "Native preview overlay unavailable, using compatibility graphics");
+        // The owner must inset the image and restore its frame before presenting
+        // even one software frame. This can run outside the maintenance tick.
+        Recovered?.Invoke(this);
+        TryCreateCompatibilityRenderer();
+        ApplyRendererState();
     }
+
     internal void MaintainGraphics()
     {
+        if (_softwareRetryPending && IsVisible)
+        {
+            TryCreateCompatibilityRenderer();
+            ApplyRendererState();
+            return;
+        }
         if (_renderer is not NativeCompositionOverlayRenderer native) return;
         try { native.CheckDeviceHealth(); }
-        catch (System.Runtime.InteropServices.COMException ex) { UseCompatibilityRenderer(ex); }
+        catch (COMException ex) { UseCompatibilityRenderer(ex); }
     }
+
     private void Render(Action<IOverlayRenderer> action)
     {
-        if (_renderer == null || _disposed) return;
+        if (_renderer == null || IsDisposed) return;
         try { action(_renderer); }
-        catch (System.Runtime.InteropServices.COMException ex) when (_rendererKind == OverlayRendererKind.NativeComposition)
-        { UseCompatibilityRenderer(ex); }
+        catch (Exception ex) when (RendererKind == OverlayRendererKind.NativeComposition && ex is COMException or Win32Exception)
+        {
+            UseCompatibilityRenderer(ex);
+        }
+        catch (Win32Exception ex) when (RendererKind == OverlayRendererKind.Legacy)
+        {
+            DeferSoftwarePresentation(ex);
+        }
     }
-    private void ResizeRenderer()
+
+    internal void SetBounds(Rectangle bounds)
     {
-        if (_native == null) return;
-        if (!IsVisible) { _rendererStateDirty = true; return; }
-        var size = ClientSize; Render(r => r.Resize(new PreviewSize(size.Width, size.Height)));
+        _bounds = bounds;
+        Refresh();
     }
+
+    public void Refresh()
+    {
+        if (!IsVisible) _rendererStateDirty = true;
+        else Render(ApplyBounds);
+    }
+
+    private void ApplyBounds(IOverlayRenderer renderer)
+    {
+        var size = new PreviewSize(Size.Width, Size.Height);
+        if (renderer is CompatibilityOverlayRenderer software)
+            software.SetBounds(Location, size);
+        else
+        {
+            _native.SetBounds(_bounds);
+            renderer.Resize(size);
+        }
+    }
+
     private void SetScene(OverlayScene scene)
     {
         if (_scene == scene) return;
         _scene = scene;
         if (!IsVisible) _rendererStateDirty = true;
-        else Render(r => r.SetScene(scene));
+        else if (!_rendererStateDirty) Render(r => r.SetScene(scene));
     }
+
     public void SetOverlayLabel(string label) => SetScene(_scene with { Title = label });
     public void EnableOverlayLabel(bool enable) => SetScene(_scene with { ShowTitle = enable });
     public void SetOverlayFont(FontSettings settings) => SetScene(_scene with
@@ -191,10 +235,22 @@ public class ThumbnailOverlay : Window, IDisposable
     });
     internal void SetAlertBounds(PreviewRect? bounds) => SetScene(_scene with { AlertBounds = bounds });
     internal void SetActiveBorder(OverlayBorder border) => SetScene(_scene with { ActiveBorder = border, AlertBounds = border?.InnerBounds });
-    public void Dispose() { if (_disposed) return; ReleaseResources(); Close(); }
-    private void ReleaseResources()
+
+    private void ReleaseGraphics()
     {
-        if (_disposed) return;
-        _disposed = true; _renderer?.Dispose(); _renderer = null; _native.Dispose();
+        if (IsDisposed) return;
+        IsDisposed = true;
+        IsVisible = false;
+        Recovered = null;
+        var renderer = _renderer;
+        _renderer = null;
+        renderer?.Dispose();
+    }
+
+    public void Dispose()
+    {
+        if (IsDisposed) return;
+        try { ReleaseGraphics(); }
+        finally { _native.Dispose(); }
     }
 }

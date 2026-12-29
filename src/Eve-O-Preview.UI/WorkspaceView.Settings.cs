@@ -110,7 +110,7 @@ public sealed partial class WorkspaceView
             }
             else
             {
-                var box = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = "setting-" + definition.Key, Text = fieldValue, MinHeight = 34, FontSize = 12, Watermark = L(definition.Kind == SettingKind.Color ? "#RRGGBB" : ""), HorizontalContentAlignment = HorizontalAlignment.Left };
+                var box = new TextBox { FlowDirection = Avalonia.Media.FlowDirection.LeftToRight, Name = "setting-" + definition.Key, Text = fieldValue, MinHeight = 34, FontSize = 12, PlaceholderText = L(definition.Kind == SettingKind.Color ? "#RRGGBB" : ""), HorizontalContentAlignment = HorizontalAlignment.Left };
                 box.TextChanged += (_, _) => Changed(box.Text ?? "");
                 box.KeyDown += async (_, e) =>
                 {

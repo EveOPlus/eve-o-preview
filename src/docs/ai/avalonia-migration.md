@@ -1,351 +1,346 @@
-# Avalonia desktop migration
+# Avalonia 12 desktop migration
 
-## Acceptance status
-
-The production Windows host uses .NET 11 and Avalonia 11.3.24. Avalonia owns
-the image and overlay windows. The [Win32 overlay experiment](preview-rendering-review.md#windows-overlay-ownership)
-validated a candidate for 12.2.2 in isolated builds. The production migration
-and its acceptance checks remain open. The original Forms-to-Avalonia comparison
-uses commit `1b2b15a` on `AvaloniaUI`. Use the optimized 11.3.24 host as the
-baseline for the next upgrade. The separate WPF mock is outside scope.
+The Windows application targets `net11.0-windows` and Avalonia **12.2.2**.
+Avalonia owns the desktop lifetime, workspace, tray, dialogs, menus and image
+windows. Each thumbnail image HWND owns one Win32 popup on the same UI thread.
+The integrated Windows build passed the synthetic and isolated checks below.
+[Remaining acceptance work](#remaining-acceptance-work) limits release claims.
 
 ## Avalonia 12 implementation brief
 
-Start with the [migration prompt](../../README.md#prompt-starters),
-[design and measurements](preview-rendering-review.md#windows-overlay-ownership),
-[production rendering guide](preview-rendering.md), [Windows interaction rules](windows-and-thumbnails.md)
-and [build and test guide](build-and-test.md). If available, the ignored
-`.ai-work/win32-overlay/edge/` tree contains the prototype with immediate frame
-recovery and extended tests. Keep production and all permanent tests buildable
-from a clean checkout without that tree.
+The production ownership change was built on 11.3.24 first. Its compositor proof
+passed 52 host checks and 13 source-lifetime checks before upgrading the four
+projects together. The [prototype comparison](preview-rendering-review.md#windows-overlay-ownership)
+describes the design alternatives. Neither the build nor the tests depend on
+the ignored prototype tree.
 
-1. **Isolate the host change on 11.3.24.** Record a fresh baseline. Keep
-   Avalonia's desktop lifetime, settings, thumbnail image window, menus and
-   input handling. Give the DirectComposition overlay a same-thread Win32
-   popup owned by the image HWND. Reuse the renderer and shared scene. Preserve
-   click-through, nonactivation, MRU order, menu guards, physical client bounds,
-   zoom, opacity, native hide/restore and deferred hidden updates. Release the
-   composition target before destroying its HWND. Cover owner-driven teardown
-   and repeated disposal. Keep Win32 and GDI dependencies in the Windows host.
-2. **Prove recovery.** Handle creation, update and device-health failures on
-   the same popup. Replay the latest scene and immediately restore the image
-   inset, highlight and tint bounds. Keep the image HWND and healthy DWM
-   registration. Bound software buffer usage at maximum zoom and skip unchanged
-   updates. Preserve explicit Legacy graphics selection and the independent
-   Legacy UI theme. Keep the portable renderer usable without a second window
-   or Windows handles. Linux capture and input remain separate work.
-3. **Upgrade together.** Align Avalonia packages in `Eve-O-Preview`,
-   `Eve-O-Preview.UI`, `Eve-O-Preview.UI.Smoke` and `Eve-O-Preview.Preview.Smoke`
-   on 12.2.2. Use [public replacements](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes)
-   for window decorations, input placeholders and clipboard calls. Remove the
-   overlay's dependency on `StopRendering` and `StartRendering`. Avoid private
-   framework APIs. Recheck Win32 input hooks, menu resources, tray behavior
-   and [session query, cancellation and confirmed shutdown](application-and-configuration.md)
-   against the upgraded framework. Preserve profile keys and user settings.
-4. **Integrate the evidence.** Update tests coupled to Avalonia overlay
-   inheritance or private fields, retaining the dependency exclusions in
-   `DesktopDependencyTests`. Cover native ownership, actual hit targets, focus,
-   overlapping pairs, active-frame recovery before maintenance, changed glyphs
-   after hidden updates, resize, renderer switching and balanced disposal.
-   Move the relevant prototype assertions into the existing xUnit suite and
-   [rendering harness](../../tests/Preview.RenderingSmoke/README.md). Keep real
-   display checks opt-in. Run the full serial suite, both headless smoke projects,
-   NuGet vulnerability checks including transitive packages, and isolated
-   single-file `--validate-desktop` and `--validate-workspace` checks.
-5. **Compare the integrated build.** Run `--host-proof` and `--mixed-dpi`
-   on the interactive desktop, including 100% and 150% when available. Repeat
-   the matched twelve-preview workload from the rendering review serially.
-   Compare dedicated GPU allocation, private memory, handles, maintenance
-   timings, focus and DWM counts with the fresh baseline. Measure fallback
-   separately. Investigate material regressions. Report unavailable checks
-   explicitly and keep prototype results separate from integrated results.
-
-Update the applicable `AGENTS.md` files, source README and index, production
-rendering, Windows, application, migration and build guides, and affected test
-READMEs in place. Replace superseded ownership diagrams, API references and
-test assumptions. Keep measured scope and remaining hardware or live-client
-checks together. Keep Linux plans in developer documentation. Use isolated
-outputs and leave release packaging, live-client state and profiles untouched.
-
-## Ownership and dependency order
-
-| Area | Owner | Replacement and retained boundary |
-| --- | --- | --- |
-| Program, workspace, tray, dialogs, presenter lifecycle | Lifetime worker | Avalonia classic desktop lifetime and workspace window; existing backend/settings contracts |
-| Global keyboard and pointer input, parsed shortcut values | Lifetime worker | Native Windows hooks/message window behind input interfaces; invariant shortcut strings |
-| Thumbnail window, gestures, menus, geometry, snapping | Thumbnail worker | Avalonia top-level host with physical client-pixel geometry; native nonactivation adapter |
-| Overlay hosts, static sink, native graphics | Rendering worker | Avalonia-owned hosts, persistent DWM sessions and retained DirectComposition; GDI+ changed-asset rasterization |
-| Manager dispatch/timers, shared menu styling, project/dependency cutover | Lead | Avalonia dispatcher priorities, coalesced updates, production dependency audit |
-| Existing test migration, harnesses, packaging, integration review | Lead | Existing xUnit/private-desktop infrastructure and standalone publish |
-
-The table describes the original desktop cutover. For the Avalonia 12 change,
-keep the source HWND, image HWND, overlay HWND and process identity distinct.
-Run native timing and input checks serially without concurrent builds.
-
-## Production dependency inventory
-
-| Former dependency | Replacement | State |
-| --- | --- | --- |
-| `Application.Run`, `ApplicationContext`, `WorkspaceForm`, embedded `WorkspaceAvaloniaHost` | Avalonia classic desktop lifetime and `WorkspaceWindow` | Implemented |
-| `NotifyIcon`, Forms tray menus | Avalonia tray icon and native menu | Implemented |
-| Forms message/font/color/client dialogs | Avalonia dialogs and existing workspace editors | Implemented |
-| `ThumbnailView : Form`, designer/resources | Avalonia thumbnail window, native HWND enforcement | Implemented |
-| `ThumbnailOverlay`, compatibility tint Forms | Avalonia-owned overlay hosts, native compositor adapter | Implemented |
-| Static `PictureBox`, `OutlinedLabel` | Avalonia static sink; shared native scene rasterizer | Implemented |
-| Forms menus/renderers | Avalonia context menus using existing shared palettes/order | Implemented |
-| MouseKeyHook and Forms keyboard/mouse types | Native pointer adapter and toolkit-independent shortcut values | Implemented |
-| WPF dispatcher/timers | Avalonia UI dispatcher and timers | Implemented |
-| `UseWindowsForms`, `UseWPF`, desktop targets, Avalonia interoperability package | Removed from shipping project | Verified resolved graph/runtime |
-| Transitive runtime/publish dependencies | Retired packages absent from resolved graph and running standalone executable | Verified |
-| Original `MainForm` and reference controls | Isolated test-only parity fixtures under tests/Eve-O-Preview.Tests/LegacyReference; never shipped | Moved |
-| Excluded historical `AboutBox` files, separate WPF mock | Remain excluded from production | Unchanged |
-
-`System.Drawing.Common` remains justified for Windows static capture and
-changed-scene glyph rasterization. It does not provide the application UI or loop.
-Robin and its loading/pipe ABI are preserved.
-
-Remaining Forms references are confined to the test project and synthetic
-source/input harnesses. `tests/Eve-O-Preview.Tests/LegacyReference` retains the original MainForm,
-client-name dialog, OutlinedLabel and menu renderers for independent comparisons.
-The excluded AboutBox source/resources are historical. ResX reader/writer names
-in resource metadata are build-time descriptors, not runtime UI dependencies.
-
-## Feature and validation matrix
-
-These results describe the original Forms-to-Avalonia cutover, including its
-package and performance comparison. Use the [current production measurements](preview-rendering.md#current-validation-and-open-acceptance-gates)
-and the [isolated Win32 comparison](preview-rendering-review.md#windows-overlay-ownership)
-when evaluating the next migration. Neither establishes integrated 12.2.2 coverage.
-
-| Area | Required coverage | Current evidence |
-| --- | --- | --- |
-| Startup/lifetime | Mutex, profile resolution, tray start/restore/Exit, bounded teardown, cancelled/confirmed session end | Migrated focused regression checks passed |
-| Workspace | Light/Dark/Legacy, localization, drafts, profiles, dialogs, fonts/icons/assets | 380 workspace renders across Light/Dark/Legacy and all 18 languages passed; dialog captures inspected |
-| Input | Both hotkey modes, serialized shortcuts, held modifiers, capture/suppression, pointer subscription cleanup | Final 472-test suite passed, including native keyboard lifecycle, full legacy key grammar and bounded pointer dispatch |
-| Thumbnail geometry | Native client versus outer pixels, frame toggles, first show, limits, hover, signed coordinates, save/reload | Final suite passed; two real 100%/125% DPI runs each passed 397 checks |
-| Snapping | Realtime edge alignment, Shift bypass, breakaway hysteresis, visual guides | Portable 8-DIP acquire/16-DIP release hysteresis, Shift bypass and nonactivating guides; pure and native gesture tests passed |
-| Rendering | Persistent DWM, static last-valid frame, title/stats/markers/active frame/alerts, fallback/device recovery | Prototype and permanent actual-compositor proof passed; focused fallback/device-recovery tests passed |
-| Visibility/focus | Nonactivation, ownership, MRU/topmost, external hide/minimize/demotion recovery, open menu protection | Final native window regressions and isolated compositor/lifetime checks passed |
-| Performance | Comparable idle/alerts/many previews/switching/hover and sustained resource sampling | Matched 30-second native 2-idle and 12-alert runs completed; CPU close, memory/GPU allocation higher, one unexplained 68 ms batch; sustained and latency gates remain open |
-| Packaging | Fresh standalone Windows publish, bundled resources/SQLite, independent startup/settings/preview/exit | Framework-dependent single executable passed 17 desktop checks and workspace validation from an otherwise empty folder; fresh Robin companion passed controlled-child native smoke |
-| Environment-dependent gates | Real monitor crossings and authorized live-client checks | Real 100%/125% crossings passed twice; five-client rendering passed; two-client gestures/activation passed with one unresolved foreground-stability interval. Driver loss and session end are injected/message tests, not physical driver reset or OS shutdown. |
-
-## Reproducible baseline
-
-From `src`, the serial baseline suite passed **457/457**, with no skipped cases:
-
-```powershell
-dotnet test tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj -c Debug -p:UsedAvaloniaProducts= -p:OutputPath=C:\dev\eve-o-preview\src\bin\avalonia-migration\baseline\tests\ --logger 'trx;LogFileName=baseline.trx' --results-directory C:\dev\eve-o-preview\src\bin\avalonia-migration\baseline\results -- xUnit.ParallelizeTestCollections=false
-```
-
-Baseline binaries/results are retained under ignored `src/bin/avalonia-migration/baseline`.
-SDK 10.0.103, Windows 10.0.26200, x64. Existing Forms DPI-manifest, Costura
-PrivateAssets and xUnit cancellation warnings are baseline warnings. Passing tests
-does not resolve the live-validation gaps in [reported bugs](reported-bugs.md).
-
-
-## Current native and visual evidence
-
-- The final integrated suite passed **472/472**, with no skipped cases, in 1m44s.
-  VSTest independently discovered all 472 tests. The original baseline passed
-  457/457. Native assertions were retained; additional regressions cover new
-  host boundaries and defects found during integration.
-- The actual compositor prototype established an Avalonia destination HWND for
-  DWM and a separate owned, nonactivating Avalonia overlay HWND for DirectComposition.
-  No live-image bitmap upload is introduced. The permanent --host-proof passed
-  23 compositor checks plus 13 source-lifetime checks. It checks
-  source pixels, whole-window opacity, tint/frame/title order, retained HWNDs,
-  registration count and foreground preservation.
-  Its production manager fixture also covers source minimize/restore, closure
-  and same-title replacement with a different HWND and image. Discovery is an
-  explicit fixture seam; owned native windows and DWM are real.
-- At 50% opacity, source FF0F5AB4 over the owned black fixture produced FF082D5A.
-  Full red tint left all four configured lime edges and 338/338 opaque title
-  pixels intact. An existing DirectComposition child insertion-order error was
-  corrected; this is independently guarded by composed pixels.
-- Actual --mixed-dpi validation passed twice in fresh processes: 397 assertions
-  and 42 stages per run, using real 96/120-DPI monitors including negative X/Y.
-  Framed and borderless 337x191 client pixels survived crossings, hover zoom,
-  saved-geometry JSON reload and recreated hosts. Fourteen DWM relationships per
-  run (including recreated hosts) had zero failed updates. No gameplay input or
-  display-setting changes were made.
-- The workspace smoke passed 380 renders, all three themes and all 18 languages.
-  The portable graphics smoke passed fixed platform/repair SVGs, retained scenes,
-  title styles, animation expiry and clipping. Native dialog/font/color captures
-  were inspected. These headless renders are separate from interactive DWM evidence.
-- Both native hotkey modes, full legacy shortcut value/string grammar, bounded
-  pointer dispatch and zero-allocation motion ingestion passed focused tests.
-  The session-end regression uses the actual manager with deliberately blocked
-  keyboard cleanup and proves that saving/client reset start within its budget.
-- The framework-dependent Release executable, copied alone into a fresh folder,
-  passed all 17 --validate-desktop checks and --validate-workspace (both exit 0).
-  This exercises all three workspace themes, embedded assets, native SQLite,
-  actual DWM/static hosts, DirectComposition and teardown. Its runtime contract
-  is Microsoft.NETCore.App 10.0; no Windows Desktop runtime is required.
-- A fresh unchanged-source NativeAOT Robin build (10.1.0.23) passed controlled-child
-  DXGI/audio, pipe recovery, owner exit and shutdown checks. Eight 1 FPS wake
-  observations ranged from 0.53 to 15.81 ms. Warm frame/audio lookup allocation
-  was zero. This is synthetic audio evidence, not live EVE audio verification.
-- Five authorized live clients passed native rendering with alerts and 2x zoom:
-  five persistent registrations, 159 updates, zero failures and zero preview
-  focus captures. A two-client run passed all 14 mouse/menu/hover/move/resize
-  checks and four requested source activations. One alert interval changed the
-  foreground unexpectedly, so its overall active-highlight result remains failed.
-  The cause is unassigned; zero preview focus captures does not clear that failure.
-
-Ignored evidence lives under src/bin/avalonia-migration, including baseline,
-integrated, native-host-proof, mixed-dpi, mixed-dpi-repeat, ui-smoke and
-portable-preview. Isolated focused worker output also lives under
-src/bin/avalonia-thumbnail-validation and src/bin/avalonia-lifetime-validation.
-
-## Reproduction commands and artifacts
-
-Run from `src`, with native/input tests serialized and no competing builds:
-
-```powershell
-$evidence = 'C:\dev\eve-o-preview\src\bin\avalonia-migration'
-dotnet test tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj -c Debug -p:UsedAvaloniaProducts= -nodeReuse:false "-p:OutputPath=$evidence\integrated\tests\" --logger 'trx;LogFileName=final.trx' --results-directory "$evidence\integrated\results" -- xUnit.ParallelizeTestCollections=false
-dotnet test tests/Eve-O-Preview.Tests/Eve-O-Preview.Tests.csproj -c Debug --no-build --list-tests "-p:OutputPath=$evidence\integrated\tests\"
-dotnet run --project tests/Eve-O-Preview.UI.Smoke/Eve-O-Preview.UI.Smoke.csproj -c Debug -p:UsedAvaloniaProducts= -- --output bin/avalonia-migration/ui-smoke
-dotnet run --project tests/Eve-O-Preview.Preview.Smoke/Eve-O-Preview.Preview.Smoke.csproj -c Debug -p:UsedAvaloniaProducts= -- --output bin/avalonia-migration/portable-preview
-dotnet build tests/Preview.RenderingSmoke/Preview.RenderingSmoke.csproj -c Debug -p:UsedAvaloniaProducts= "-p:OutputPath=$evidence\migrated-renderer\"
-& "$evidence\migrated-renderer\Preview.RenderingSmoke.exe" --host-proof --output "$evidence\native-host-proof"
-& "$evidence\migrated-renderer\Preview.RenderingSmoke.exe" --mixed-dpi --output "$evidence\mixed-dpi"
-dotnet publish Eve-O-Preview/Eve-O-Preview.csproj -c Release -r win-x64 --self-contained false -p:SelfContained=false -p:PublishSelfContained=false -p:UsedAvaloniaProducts= -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -nodeReuse:false "-p:OutputPath=$evidence\release-final\" -o bin/avalonia-migration/publish-final
-```
-
-Copy only the executable into a fresh directory for the bundle check; then use
-`Start-Process -Wait -PassThru -WindowStyle Hidden` with `--validate-desktop
---validation-output <absolute-directory>` and, separately, `--validate-workspace`.
-PowerShell does not wait for a WinExe invoked with `&`; inspect each process's
-ExitCode. Set both self-contained properties explicitly and inspect the generated
-runtimeconfig: the framework entry must be `Microsoft.NETCore.App`, not
-`includedFrameworks` or `Microsoft.WindowsDesktop.App`.
-
-The native companion uses the x64 Visual Studio developer environment and existing
-[Robin smoke procedure](../../tests/Robin.NativeSmoke/README.md). The fresh command
-was `dotnet publish Eve-O-Preview.Robin/Eve-O-Preview.Robin.csproj -c Release -r
-win-x64 -p:IlcUseEnvironmentalTools=true
--p:OutputPath=C:/dev/eve-o-preview/src/bin/avalonia-migration/robin-build/
--p:IntermediateOutputPath=C:/dev/eve-o-preview/src/bin/avalonia-migration/robin-obj/
--o bin/avalonia-migration/robin-native`; the native driver used that DLL and the
-owned `tests/Robin.NativeSmoke/bin/native/probe.exe`.
-
-| Evidence | Location below `src/bin/avalonia-migration` |
+| Boundary | Current implementation |
 | --- | --- |
-| Final suite and discovery | `integrated/results/final.trx`, `final-suite.log`, `discovery.log` |
-| Workspace and portable graphics | `ui-smoke`, `portable-preview` |
-| Composed pixels and source lifetime | `native-host-proof/host-proof.json` and cropped PNGs |
-| Physical monitor transitions | `mixed-dpi/mixed-dpi.json`, `mixed-dpi-repeat/mixed-dpi.json` |
-| Standalone executable | `publish-final/EVE-O Preview.exe`, isolated copy in `standalone-final` |
-| Bundled-resource/native-host checks | `published-final-desktop/desktop-validation.json` and three theme PNGs |
-| Fresh native companion | `robin-native/Eve-O-Preview.Robin.dll`, `robin-native-publish.log`, `robin-native-smoke.log` |
-| Authorized live checks | `live-five-native/result.json`, `live-two-input/result.json` |
+| Windows image and input | [ThumbnailView](../../Eve-O-Preview/View/Implementation/ThumbnailView.cs) owns gestures, menus, hover, physical client geometry and MRU ordering. The image is the persistent DWM destination. Static capture retains its last valid image. |
+| Overlay | [WindowsOverlayPopup](../../Eve-O-Preview/View/Rendering/WindowsOverlayPopup.cs) creates an unredirected, pointer-transparent, nonactivating owned tool popup. The same-thread hit test passes clicks to the image. No Avalonia overlay surface or framework render suspension is needed. |
+| Lifetime | [ThumbnailOverlay](../../Eve-O-Preview/View/Implementation/ThumbnailOverlay.cs) retains the latest scene, position, size and opacity while hidden. Explicit disposal releases the renderer before destroying the popup. Owner destruction also releases graphics while the HWND is valid. |
+| Recovery | Native setup, update or device-health failure releases DirectComposition, adds layered presentation to the existing popup, restores the image inset and tint clip, and replays the current scene immediately. A secondary Win32 presentation failure retries on visible maintenance. Healthy DWM registrations survive recovery and deliberate renderer changes. |
+| Software budget | [CompatibilityOverlayRenderer](../../Eve-O-Preview/View/Rendering/CompatibilityOverlayRenderer.cs) retains one premultiplied top-down DIB and its memory DC. Moves and unchanged scenes reuse it. Above 16,777,216 pixels it intersects the full layout with the virtual desktop and releases a fully offscreen buffer. Per-popup DIB storage is bounded by the larger of 64 MiB and four bytes per virtual desktop pixel. This excludes OS surfaces and other process allocations. |
+| Portable contracts | [Preview](../../Eve-O-Preview.Preview/PreviewContract.cs) and [overlay](../../Eve-O-Preview.Preview/OverlayContract.cs) contracts stay on `net11.0`. The portable [Avalonia control](../../Eve-O-Preview.UI/Previews/AvaloniaPreviewOverlay.cs) can share a visual tree with an image. HWND, DWM, DirectComposition, GDI and native hook code stay in the Windows application. |
+
+The [Windows interaction guide](windows-and-thumbnails.md) covers z-order,
+nonactivation, menu protection, scaling and source activation. A guarded click
+test reproduced a queued-release defect on both framework versions. When a
+menu opened a drag before its selecting release drained, the release could
+immediately end that drag. Each global pointer subscription now accepts only
+packets queued after it joined. Existing listeners still receive the release,
+including its final movement. The native hook retains its bounded queue.
+
+The [lifetime guide](application-and-configuration.md) records the pinned Win32
+dispatcher, tray and shutdown routes. Query or cancellation leaves the app
+running. Confirmed end-session starts bounded, idempotent cleanup. See the
+[rendering guide](preview-rendering.md) for native effects, hidden updates and
+the compatibility renderer's supported capabilities. Software retains title,
+subtitle, marker, stats, damage tint and the image's selection frame. Synthetic
+composition animations remain specific to capable renderers.
+
+## Dependencies and compatibility
+
+- `Eve-O-Preview` references `Avalonia.Desktop`. `Eve-O-Preview.UI` references
+  `Avalonia`, `Avalonia.Controls.ColorPicker`, `Avalonia.Themes.Fluent` and
+  `Avalonia.Fonts.Inter`. Both headless smoke projects use `Avalonia.Headless`
+  and `Avalonia.Skia`. All these references are pinned to 12.2.2. The win-x64
+  publish graph resolves the Avalonia runtime packages to 12.2.2. The framework's
+  independently versioned build services and native ANGLE dependency resolve to
+  `12.0.0` and `2.1.27548.20260419` respectively.
+- The [public Avalonia 12 API changes](https://docs.avaloniaui.net/docs/avalonia12-breaking-changes)
+  include `WindowDecorations`, `PlaceholderText` and clipboard extensions.
+  Tests use public top-level lookup and explicit PNG encoding. Production
+  dependencies exclude Windows Forms, WPF, MouseKeyHook and embedded hosts.
+  Windows capture and changed glyphs use `System.Drawing.Common`. Forms and
+  WPF references remain in independent fixtures and test tooling.
+- The nuget.org vulnerability audit covered direct and transitive dependencies
+  of all seven solution projects and the UI, portable overlay, rendering, Robin
+  and static-data smoke projects. **No known vulnerable packages were reported**
+  at the time of the audit. This is advisory coverage for the resolved packages.
+- Profiles retain full window-title keys, signed physical geometry, shortcut
+  strings and the existing settings/database layout. The global
+  `PreviewOverlayRenderer` values `NativeComposition` and `Legacy` are independent
+  of the UI theme and profile DWM/static capture choice. Recovery leaves the
+  saved preference intact. Unrelated preference changes do not retry a failed
+  graphics device. Robin's native ABI and pipe protocol are unchanged.
+
+## Integrated verification
+
+| Check | Evidence and scope |
+| --- | --- |
+| Serial xUnit | 548 passed, 0 failed, 0 skipped. Includes private-desktop MRU pairs, menu and global input, session cancellation and confirmed shutdown, profile round trips, static capture, native and Win32 failures, recovery, retries and disposal. |
+| Headless workspace | 399 production UI renders across Light, Dark, Legacy and 18 languages, including RTL, settings, profiles, commands and draft retention. |
+| Portable overlay | Passed title styles, marker-only scenes, stats, idle rendering, pulse and shake expiration, clipping, hide/show and icon rendering for 32 platforms and three repair symbols at 12, 16 and 24 px. |
+| Desktop compositor | 52 host and 13 source-lifetime checks passed. Readback after forced device loss preserved 338/338 title pixels, a 9 px horizontal and 5 px vertical inset and all four edges before maintenance. Verified hit targets, opacity, hidden glyph changes, renderer switching, source exit and same-title reconnect. |
+| Mixed DPI | Three instrumented passes of 518 checks in 48 stages each. Three displays at 96, 96 and 144 DPI included negative coordinates. Framed and borderless cases covered 337 × 191 clients, 2× zoom and saved geometry reload. Each pass retained all 358 sampled title pixels, balanced 14 DWM registrations and had zero failed updates. |
+| Guarded pointer and highlight | 17 checks passed on two synthetic clients, including title and image clicks, hover, hold-drag, Move, Resize individual, Shift-resize and cleanup. Both 1 px and 5 px highlights kept their configured colors through full tint and expiry. Both original DWM registrations survived. |
+| Single-file executable | Isolated framework-dependent win-x64 Release executable, 37,302,179 bytes. Both validation modes exited 0. All 17 desktop checks passed, including three themes, SQLite, live DWM and static fixtures, restoration and loaded assembly exclusions. Runtime configuration requires only Microsoft.NETCore.App 11. |
+
+Native-only discovery and resource probes run without starting an unrelated
+Avalonia compositor. This keeps the synthetic main window unambiguous and
+preserves the process-handle assertion across 200 enumerations. The portable
+clip fixture places antialiased marker and stat ink inside the inset, leaving
+every protected frame pixel exposed for exact byte comparisons.
+
+### Live-client validation
+
+Four short passive runs used twelve distinct named, unminimized EVE clients
+and 240 × 135 test previews. Each kept 12 DWM registrations, with zero failed
+updates and zero sampled preview focus captures. The runs used isolated
+configuration and left client positions, input and Robin settings untouched.
+The foreground HWND changed during idle and alerts. The end-of-run foreground
+was outside the test previews in both cases. This establishes sampled preview
+nonactivation only, without establishing uninterrupted external focus.
+
+| Workload | Timed seconds | Successful DWM updates | Maintenance p95, ms |
+| --- | ---: | ---: | ---: |
+| Native idle | 15 | 372 | 0.740 |
+| Native alerts | 25 | 600 | 0.860 |
+| Software title and tint | 15 | 396 | 1.601 |
+| Native title and tint | 15 | 360 | 0.745 |
+
+The separate Robin check verified the fresh 10.1.0.35 DLL hash, DXGI readiness,
+audio readiness and final settings cleanup in one authorized fresh EVE process.
+No audio events arrived during the 15-second sample. The controlled D3D11 child
+passed eight 1 FPS wake checks in 15.20–15.65 ms, synthetic audio, pipe recovery,
+owner exit and shutdown. The NativeAOT publish reported a SharpDX trimming
+warning (IL2104). These checks do not establish live game-frame timing or
+successful muting of actual in-game events.
+
+The [single-process soak](../../tests/Preview.RenderingSmoke/README.md#passive-single-process-soak)
+matched twelve 540 × 289 previews in two columns on a negative-coordinate
+display using copied settings. Both HWNDs in each pair were topmost. Desktop
+hit testing found the image at all nine sampled points per preview. Synthetic
+completion and early-stop rehearsals balanced all 12 registrations. The
+[combined rehearsal](../../tests/Preview.RenderingSmoke/README.md#combined-soak)
+confirmed 48 mock activations on the private desktop, 24 minimizations and
+restores, full-fleet damage and repair scenes, expiry and clean final idle.
+
+Live cycling uses the desktop app's automatic debugger sidecar on the test
+host. Without this launch step, six background requests failed to obtain
+foreground. The live endurance attempt with the sidecar stopped after
+6,003 seconds during rapid reverse cycling. It confirmed 229 of 230 attempted
+switches and balanced all 12 registrations with 35,544 successful DWM updates.
+One source was still minimized despite balanced counters. The first reverse
+target matched the affected window. A delayed minimize is consistent with
+that evidence. The old diagnostic omitted the underlying guard failure.
+
+The [cycling harness](../../tests/Preview.RenderingSmoke/Program.SoakCycling.cs)
+now waits for actual minimization and checks stable restoration. A 300 ms
+delayed-minimize rehearsal recorded an extra 159 ms wait at reversal and
+passed all 48 switches and 24 restores. The live recovery worker completed
+all 14 phases in 6 h 26 min, ending at 08:00 Brisbane time. It did not need
+an extra minimize wait during this run. The original interruption leaves the
+continuous eight-hour requirement open.
+
+| Recovery check | Verified result |
+| --- | --- |
+| Cycling | 576/576 foreground confirmations across 24 rounds, equally split between forward and reverse. All 288 observed minimizations had matching restores. No client remained minimized in the final sample. |
+| Rapid switching | All 12 rapid rounds exceeded four switches/s. The six regular rapid rounds reached 4.86–4.91/s and the six with minimization reached 4.70–4.82/s. Maximum measured foreground confirmation time was 78 ms. Visible animation and frame presentation remain separate checks. |
+| Rendering | All 772 samples retained 12 native preview pairs with matching geometry and topmost state. All 136,836 DWM updates succeeded, with no observed preview focus captures and 12 registrations released. |
+| Augments and resources | Synthetic damage and repairs reached all 12 previews. All 159,582 overlay changes ended in a clean idle scene. Private memory stabilized at 180.41–180.55 MiB during the final 96 minutes, with no further surface uploads. Dedicated GPU allocation stayed between 97.99 and 98.54 MiB across 387 valid samples. |
+
+The local status watcher stopped at 07:06:59 after a sharing violation writing
+`watch-status.json`. Its error path cleared the recorded PID and triggered an
+awake-helper identity warning. The 15-minute monitor flagged the run for
+review. The worker summary and uninterrupted sample sequence agree, including
+106 samples after the watcher stopped. The independent exit-code verdict is
+unavailable. The power helper recorded release at 08:00:02.
+
+### Short live cycling and focus acceptance
+
+With the same application DLL, copied layout, debugger sidecar and 12 clients,
+the separate timing sweep and confirmation covered 864 forward/reverse switches.
+All reached the intended foreground at least once and all 432 minimizations
+were restored. The observer stopped at the first restored foreground match.
+The timing harness checked the frozen HWNDs, PIDs and titles directly, sampled
+foreground and restored state independently, and kept the 40 ms stability
+delay at round boundaries and cleanup. This avoids charging the overnight
+runner's per-restore dwell and process scans to Windows. The initial 432-switch
+calibration using those checks is excluded from the rate estimates.
+
+A late switch took longer than one requested interval to reach the intended
+foreground in a restored state. Normal cycling sustained 29.9/s at a target
+of 30/s with 0 of 96 late. At 32/s, 1 of 72 was late. With minimization,
+22/s requested yielded 21.2/s with 0 of 48 late. At 30/s the runner issued
+24.7/s because it waited for pending minimizations. At 35/s, 6 of 48 focus
+confirmations were late. One delayed minimize added 412 ms even at 10/s.
+The calibration had 1.54 s and 3.29 s gaps while the desktop activity guard
+deferred the next request. It did not record which guard condition fired.
+After minimize rounds, gaps of 1.47–1.64 s included cleanup that activated
+previously minimized clients. Those activations are outside the timed switches.
+The rates measure serialized requests and initial foreground confirmation.
+They do not establish a reliable keyboard-focus limit or rule out reversals.
+The local aggregate is `src/bin/av12-live/focus-sweep/summary.csv`.
+
+The separate acceptance check sampled the target GUI thread's active window
+and keyboard focus, waited for a bounded WM_NULL reply, rechecked focus and
+continued sampling until the next request or cleanup. At a nominal 10/s,
+24 normal and 14 minimize-mode requests met these checks. Keyboard focus
+followed foreground by more than 5 ms on 35 of 38 requests, up to 16.91 ms.
+One target lost focus 8.58 s after its request to a window outside the 12
+clients. No return to the previous client was observed. The activity guard
+deferred further requests and the 70 s run expired with the debugger attached.
+All 13 minimizations were restored. This incomplete sample cannot establish
+sustained throughput or exclude short reversals between samples. A message
+reply does not prove game input processing, animation or frame delivery.
+Local transitions are in `src/bin/av12-live/focus-sweep/accepted/acceptance.jsonl`.
+
+Local results are under `src/bin/av12-live/`. The short `pre-*` outputs contain
+client identities and should stay private. The recovery summary, samples and
+per-round counters are under `recovery-0800/overnight/`.
 
 ## Matched performance comparison
 
-The preserved WinForms binaries and migrated binaries used the same Avalonia
-initialization, dispatcher pumping, owned source windows, dimensions, monitor,
-renderer and workload. Each sample lasted 30 seconds with 58 maintenance batches;
-the idle pair was repeated in reverse order. CPU is a percentage of one core.
+Measurements use Debug x64, .NET 11 SDK 11.0.101, Windows build 26300, 24 logical
+processors, the same desktop and two animated synthetic sources repeated across
+twelve 384 × 216 previews. Each run had a one-second warmup, 30 seconds at
+1× zoom and 58 timed maintenance batches. Runs were serial without concurrent
+builds or tests. The native workload used two stat rows and 168 alert submissions
+per run. The baseline is the production 11.3.24 build before the ownership change.
 
-| Workload | Baseline CPU | Avalonia CPU | Baseline batch p50 / p95 / p99, ms | Avalonia batch p50 / p95 / p99, ms |
-| --- | ---: | ---: | --- | --- |
-| 2 idle previews | 10.83% | 12.18% | 0.54 / 1.50 / 1.85 | 0.64 / 1.39 / 10.33 |
-| 2 idle, reverse-order repeat | 10.15% | 9.89% | 0.55 / 1.21 / 1.57 | 0.57 / 2.17 / 8.26 |
-| 12 previews, alerts and 2x zoom | 10.99% | 11.55% | 1.61 / 3.49 / 4.18 | 1.74 / 3.60 / 68.36 |
+| Twelve previews, native alerts | 11.3.24 | 12.2.2 |
+| --- | ---: | ---: |
+| Mean dedicated GPU allocation, MiB | 89.04 | 88.85 |
+| Final private memory, MiB | 147.87 | 148.42 |
+| Process CPU, % of one logical core | 12.34 | 10.00 |
+| Process handles | 1,322 | 1,243 |
+| GDI / USER objects | 67 / 81 | 52 / 69 |
+| Maintenance p50, ms | 1.104 | 0.381 |
+| Maintenance p95, ms | 3.231 | 0.564 |
+| Maintenance p99, ms | 64.928 | 1.612 |
+| DWM registrations / updates / failures | 12 / 720 / 0 | 12 / 720 / 0 |
+| Preview focus captures on creation / during sampling | 0 / 0 | 0 / 0 |
 
-The first idle pair ended at 109.34 -> 136.46 MiB private memory and 949 -> 1221
-handles; the twelve-preview pair ended at 113.63 -> 175.77 MiB and 955 -> 1329
-handles. Twelve-preview Avalonia handles stayed between 1328 and 1330 after five
-seconds, but this short sample does not establish absence of leaks. Native DWM
-registrations stayed at 2/12 respectively, with 120/724 updates and no failures.
+Each value is the median of three run-level measurements. GPU values use
+24 valid one-second samples per run summed across the process's adapters.
+Allocation does not measure GPU utilization. CPU and memory include the harness
+and synthetic clients. Timings cover maintenance across all twelve previews.
+They exclude end-to-end presentation and gameplay latency.
 
-External PDH samples measured process dedicated GPU allocation of 23.88 -> 53.77
-MiB for idle and 24.01 -> 159.44 MiB for twelve alerts. The busiest DWM 3D engine
-averaged 1.249 -> 1.354% and 2.098 -> 2.124% respectively; DWM covers the whole
-desktop and five other live clients. Application 3D counter instances were absent,
-so this is not evidence of zero application GPU work. Invalid PDH samples were
-excluded by status. These are allocation/activity counters, not frame times.
+The 0.55 MiB private-memory increase falls inside the baseline range of
+145.45–163.43 MiB. Integrated runs ended at 148.03–149.47 MiB. The highest
+baseline run also showed a mid-run increase in GPU allocation and USER handles.
+The two other baseline GPU means were 89.02 and 89.04 MiB. Integrated means
+were 88.85–88.95 MiB. Whole-batch p99 ranged from 56.77–82.05 ms on the
+baseline and 1.25–1.84 ms after migration. Individual view and DWM diagnostics
+did not explain the old tail. No trace establishes a specific cause.
+Some foreground HWNDs changed during sampling without any sampled preview
+activation. The benchmark checks preview focus capture separately from strict
+foreground identity in the compositor and monitor proofs.
 
-Evidence is under `src/bin/avalonia-migration/performance`, with one directory per
-workload containing `result.json` and `gpu.json`. Commands use `--renderer native
---count 2 --seconds 30 --effects none --zoom 1 --capture`; the twelve-preview
-case uses `--count 12 --effects all --zoom 2`. The preserved comparison executable
-is in `baseline/host-aware-renderer`; the migrated executable is in
-`migrated-renderer`. See the [renderer guide](preview-rendering.md) for sampling
-limits. Higher allocation and unexplained batch tails remain acceptance gaps;
-these results do not support an unconditional no-regression claim.
+| Separate 30-second runs | GPU MiB | Private MiB | CPU % of one core | Handles | GDI / USER | Maintenance p50 / p95 / p99, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 11.3.24 Legacy idle | 147.72 | 164.16 | 12.91 | 1,002 | 64 / 67 | 0.949 / 3.670 / 25.713 |
+| 12.2.2 Legacy idle | 78.88 | 142.12 | 12.59 | 951 | 76 / 67 | 0.489 / 0.896 / 2.462 |
+| 12.2.2 native title/tint changes | 88.89 | 152.74 | 11.81 | 1,246 | 52 / 70 | 0.373 / 0.526 / 1.457 |
+| 12.2.2 forced software title/tint changes | 78.88 | 130.94 | 14.31 | 955 | 76 / 67 | 0.455 / 0.840 / 2.145 |
+
+A separate 25× hover request reached the desktop's 5,580 × 1,940 window limit.
+The DIB was 43,300,800 bytes. Handle and GDI counts stayed unchanged, the
+original bounds returned and the DWM registration survived. The private-desktop
+test separately forces 9,600 × 5,400 popup bounds, checks clipping and releases
+the buffer when wholly offscreen.
+
+The two flash runs submitted 29 batches of twelve changes. Median submission
+took 24.22 ms native and 14.91 ms software. Software used 2.50 more percentage
+points of one core in this single pair. Each recovered popup kept one 331,776-byte
+DIB across 30 presentations. GDI and USER counts stayed at 76 and 67 throughout
+the measured fallback interval. The twelve extra GDI objects versus old Legacy
+idle accompany the retained buffers. The resize and disposal tests check resource
+release separately. All four runs kept twelve registrations with zero failed
+updates and no observed preview focus capture. The software path recorded 744
+updates including the final inset/restore checks outside timing. A single pair
+cannot establish a sustained CPU or memory trend.
+
+A separate 120-second forced-fallback run applied 1,404 title/tint changes.
+All twelve popups used one allocation each for 118 presentations per popup.
+There were 2,856 successful DWM updates, zero failures and no preview focus
+captures. GDI objects stayed at 76, USER objects ranged from 67 to 68 and process
+handles from 944 to 954. Private memory grew from 126.69 MiB after warmup to
+144.33 MiB at exit, with a peak of 145.79 MiB and a 142.60–144.84 MiB range
+over the second minute. The retained DIB allocation stayed constant. This
+two-minute sample leaves longer process-memory behavior open.
+
+### Matched rapid switching
+
+Both builds completed all 200 production cycle calls at 20 per second with
+zero missed 50 ms deadlines, wrong selections, DWM image updates or surface
+uploads during the measured loop. Each also passed 20 external-focus transitions
+with readback of the selected and cleared edges. The two synthetic source HWNDs
+share a process. CPU placement and Robin wake calls were stubbed.
+
+| Timing in ms, median / p95 | 11.3.24 | 12.2.2 |
+| --- | ---: | ---: |
+| Cycle entry to focus request | 0.019 / 0.056 | 0.022 / 0.051 |
+| Cycle entry to outline submission | 4.449 / 5.702 | 4.427 / 5.571 |
+| Cycle entry to observed foreground | 4.456 / 5.709 | 4.434 / 5.580 |
+| External focus to observed edge pixels, including readback | 22.545 / 25.066 | 18.966 / 25.692 |
+
+The integrated external-pixel maximum was 36.12 ms versus 26.19 ms on the
+baseline. The slower sample includes the external focus notification and
+screen readback. This small, separate pass does not establish a latency trend.
+
+## Reproduction and local evidence
+
+Use the [build and test guide](build-and-test.md) from `src/` for the serial
+suite, both headless smokes and an isolated framework-dependent single-file
+publish. Copy only the executable to a fresh directory for `--validate-desktop`
+and `--validate-workspace`. The [rendering harness](../../tests/Preview.RenderingSmoke/README.md)
+documents fixture boundaries and external sampling. Use separate output
+directories on an interactive desktop. The mouse run moves the pointer and
+uses guarded test input.
+
+```powershell
+dotnet package list --project EVE-O-Preview.sln --vulnerable --include-transitive --source https://api.nuget.org/v3/index.json
+Get-ChildItem ./tests/*Smoke/*.csproj | ForEach-Object {
+    dotnet package list --project $_.FullName --vulnerable --include-transitive --source https://api.nuget.org/v3/index.json
+}
+$h = './bin/preview-validation/Preview.RenderingSmoke.exe'
+& $h --host-proof --output ./bin/preview-results/host
+& $h --mixed-dpi --output ./bin/preview-results/dpi
+& $h --renderer native --count 2 --seconds 2 --active-highlight --mouse-checks --output ./bin/preview-results/mouse
+& $h --renderer native --count 2 --seconds 2 --rapid-switch --output ./bin/preview-results/rapid
+& $h --renderer fallback --count 1 --seconds 3 --effects flash --zoom 25 --output ./bin/preview-results/zoom
+& $h --renderer fallback --count 12 --seconds 120 --effects flash --output ./bin/preview-results/fallback120
+& $h --renderer native --count 12 --seconds 30 --zoom 1 --effects all --output ./bin/preview-results/native
+```
+
+Repeat native alerts three times per build with distinct output paths. Use
+`--renderer legacy --effects none` for idle, then `--effects flash` with each
+of `--renderer native` and `--renderer fallback` for title/tint changes. For
+the allocation comparison, start PDH collection after four seconds and sum
+`GPU Process Memory` dedicated usage only for the harness PID with valid
+samples for every matching adapter.
+
+Ignored local evidence is under `src/bin/av12-integration/`. The serial result
+is `results/final.trx`. Audit files are `audit-*.log`. See `ui-smoke/`,
+`portable-final/`, `host11/`, `host-final/`, `dpi12b/`, `dpi12c/`, `dpi-final/`,
+`mouse-final/`, `zoom-final/` and `desktop-final/` for validation. The baseline
+directories are `base30`, `base30b` and `base30c`. Integrated runs are `native12a` through `native12c`.
+`legacy11`, `legacy12`, `native-flash` and `fallback-flash` contain the separate
+pairs. Each allocation benchmark records `result.json` and `gpu.json`.
+See `fallback120/` for the two-minute run and `rapid11/` and `rapid12/` for switching.
 
 ## Remaining acceptance work
 
-- Investigate the increased process GPU allocation and the 68.36 ms maintenance
-  batch in the twelve-preview run. No individual view/DWM call exceeded the
-  harness's 25 ms diagnostic threshold; there is no GC/ETW trace identifying
-  the whole-batch delay. These measurements do not establish performance parity.
-- Resolve the failed live foreground-stability interval with before/after native
-  window identity and a controlled repeat. Earlier live pointer/hover checks also
-  varied; the final guarded run passed those assertions. No gameplay input was sent.
-- Complete the sustained resource/lifetime run, matched Compatibility performance
-  pair and live keyboard latency distributions. Short maintenance timings measure
-  native/host work, not input-to-visible or game-frame latency.
-- Validate ordinary published Main startup against an isolated client, in addition
-  to the executable's isolated desktop/workspace modes. Ordinary startup can
-  claim existing Robin sessions and replace settings even when injection is
-  disabled. The protocol cannot read every field needed to restore that state.
-- The original desktop migration exercised physical 100% and 125% monitors.
-  Its 150% and 200% checks used synthetic messages. The separate Win32 prototype
-  exercised real 100% and 150% displays. Repeat physical transitions on the
-  integrated version. Physical driver reset and actual Windows shutdown remain
-  separate from tested device-failure and session-message paths.
-
-## Design and review decisions
-
-Avalonia 11.3.24 remains pinned. The application uses one classic desktop lifetime;
-native hook threads have small message-only HWNDs and never run a second UI
-framework. The physical-pixel adapter owns the conversion between persisted
-client/outer geometry and Avalonia DIPs. Native source activation precedes
-graphics updates, and healthy DWM registrations survive routine maintenance.
-
-The hidden Avalonia Windows dispatcher HWND is intercepted for the Windows
-query/end-session pair: a query accepts shutdown without saving/stopping;
-only confirmed session end uses bounded, idempotent cleanup. UI timers stop on
-their owner; native input and client reset can complete independently off-thread.
-
-Snapping uses the raw pointer rectangle, nearest eligible edges and separate
-axis retention. Shift releases both axes immediately, while a larger release
-threshold allows deliberate breakaway without jitter. Guides are transparent,
-nonactivating top-level windows. The thresholds are product choices, not OS
-constants. Microsoft's [FancyZones interaction guidance](https://learn.microsoft.com/en-us/windows/powertoys/fancyzones)
-informed modifier bypass and visible alignment feedback.
-
-The Windows native arrangement follows [DWM destination-window requirements](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmregisterthumbnail).
-Implementation-specific Avalonia references are pinned in the
-[window guide](windows-and-thumbnails.md) and [lifetime guide](application-and-configuration.md).
-
-Independent reviews cover lifetime/input, thumbnail/native geometry, shared
-rendering and the combined production diff. Concrete review findings receive
-regressions before release; the final integrated outcome remains recorded above.
-
-## Deployment and rollback
-
-Implementation commits are `fdeda5d` (portable snapping), `4a955f4` (production
-desktop/input cutover and regression coverage), and `2a2e279` (native validation).
-The navigation/report updates form a separate documentation commit.
-
-No personal installation or profile has been changed. No release has been signed
-or published. Keep the original installed build while reviewing the local package.
-Configuration JSON keys, full-title identities and profile/global-preference
-separation remain compatible. The local package is under
-`src/bin/avalonia-migration/package/EVE-O-Preview-10.1.0.23-Avalonia-win-x64`.
-The matching ZIP is `src/bin/avalonia-migration/EVE-O-Preview-10.1.0.23-Avalonia-win-x64.zip`
-(18,230,796 bytes), SHA-256
-`490E0D20CD8DE3D5D9CFA1121D746997FB02D67AFFB499A6887B1BF9F6D9F809`.
-Archive integrity and all six payload hashes passed; `CHECKSUMS.sha256` is included.
-The executable hash is `7873F40B4293BE2CF31D18D0E5BF3C1A4D1B618B946673C2EA4040CF88D176E2`;
-the Robin hash is `9468C196846E3B9FC8FA1752F052F0584C773864B035E3328D16B17F838835FB`.
-The validation limits above prevent declaring full end-to-end release acceptance.
-The candidate is unsigned and has not been installed.
-To roll back, Exit the candidate and return to the prior executable/Robin pair;
-retain the same complete Profiles and global settings/database directories. No
-configuration key rename, profile identity change or schema migration is introduced.
+- A first integrated DPI run failed its final foreground comparison without
+  identifying the replacement window. Instrumented repeats record expected
+  and observed HWNDs and PIDs per stage. The original mismatch remains
+  unattributed. Earlier live foreground variability needs a controlled
+  real-client repeat independently of these synthetic checks.
+- [Visible minimize/restore transitions](reported-bugs.md#remaining-investigations-and-validation), Robin
+  wake/low-FPS behavior, audio muting, ordinary startup against isolated
+  clients and input-to-visible latency
+  require dedicated validation. Normal startup can claim Robin sessions or
+  write settings. The passive renderer avoids those paths.
+- A continuous eight-hour run with reliable monitoring, physical driver
+  reset, HDR, multi-GPU behavior, additional physical DPI layouts and actual
+  Windows shutdown remain unverified. Injected failures and session-message
+  tests cover the code paths only.
+- Linux needs capture, discovery, activation, shortcuts and window policy
+  adapters. Headless Skia coverage does not prove Linux desktop integration.
+- The local executable is unsigned validation output. No release was installed,
+  signed or packaged. Rollback requires the prior executable and matching
+  Robin companion. Keep the same profiles and global settings.

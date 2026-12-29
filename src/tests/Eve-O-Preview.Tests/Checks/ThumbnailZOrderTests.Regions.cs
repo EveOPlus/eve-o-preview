@@ -31,7 +31,7 @@ public sealed partial class ThumbnailZOrderTests
         {
             Assert.Equal(new Point(-400, 80), view.Location);
             Assert.Equal(new Size(400, 250), view.ThumbnailSize);
-            Assert.Equal(SystemDecorations.None, view.SystemDecorations);
+            Assert.Equal(WindowDecorations.None, view.WindowDecorations);
             view.ZoomIn(ViewZoomAnchor.NW, 2);
             Assert.Equal(new Size(400, 250), view.ThumbnailSize);
             manager.ToggleThumbnailSelection(view.Id);
@@ -115,7 +115,7 @@ public sealed partial class ThumbnailZOrderTests
         using (var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(400, 250)))
         {
             bitmap.Render(editor);
-            bitmap.Save(System.IO.Path.Combine(AppContext.BaseDirectory, "region-editor.png"));
+            bitmap.Save(System.IO.Path.Combine(AppContext.BaseDirectory, "region-editor.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
         Assert.Equal(active, Native.GetActiveWindow());
         IntPtr hwnd = editor.TryGetPlatformHandle().Handle;

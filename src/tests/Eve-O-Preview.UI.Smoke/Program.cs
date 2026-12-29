@@ -77,11 +77,11 @@ internal static partial class Program
                     Require(menuItems[^1].Name == "manage-profiles" && menuItems[^1].IsEffectivelyVisible,
                         "Manage profiles must appear at the bottom of the open dropdown.");
                     Require(!menuItems[^2].IsEnabled, "A nonselectable divider must separate management from profile choices.");
-                    var menuRoot = (TopLevel)menuItems[^1].GetVisualRoot()!;
+                    var menuRoot = TopLevel.GetTopLevel(menuItems[^1])!;
                     using (var menuImage = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize((int)Math.Ceiling(menuRoot.Bounds.Width), (int)Math.Ceiling(menuRoot.Bounds.Height))))
                     {
                         menuImage.Render(menuRoot);
-                        menuImage.Save(Path.Combine(output, theme.ToLowerInvariant() + "-profile-dropdown.png"));
+                        menuImage.Save(Path.Combine(output, theme.ToLowerInvariant() + "-profile-dropdown.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
                     }
                     renders++;
                     profilePicker.IsDropDownOpen = false; Flush();
@@ -574,7 +574,7 @@ internal static partial class Program
         using var bitmap = window.CaptureRenderedFrame()
             ?? throw new InvalidOperationException("The production UI did not render a frame.");
         Require(bitmap.PixelSize.Width > 0 && bitmap.PixelSize.Height > 0, "Empty screenshot.");
-        bitmap.Save(path);
+        bitmap.Save(path, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
     private static void CheckThumbnailMenu(Window window, WorkspaceView view, SmokeBackend backend, string path)
