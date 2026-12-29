@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.InteropServices;
 using EveOPreview.Services.Implementation;
+using Microsoft.Win32.SafeHandles;
 
 namespace EveOPreview.Services.Interop;
 
@@ -18,6 +19,9 @@ internal interface ICpuSetApi
 {
     CpuSet[] ReadTopology();
     bool IsProcess(IntPtr handle, int processId);
+    SafeProcessHandle RetainProcess(IntPtr handle);
+    bool IsSameProcess(IntPtr first, IntPtr second);
+    bool HasExited(IntPtr handle);
     bool TryReadConstraints(IntPtr handle, out CpuSetConstraints constraints);
     bool TrySet(IntPtr handle, uint[] ids);
 }
@@ -71,6 +75,20 @@ internal sealed unsafe partial class WindowsCpuSetApi : ICpuSetApi
 
     public bool IsProcess(IntPtr handle, int processId) => KernelNativeMethods.GetProcessId(handle) == processId;
 
+    public SafeProcessHandle RetainProcess(IntPtr handle)
+    {
+        // A duplicated process handle survives the discovery window. SYNCHRONIZE
+        // lets us distinguish an exited process from a temporarily windowless one.
+        const uint access = 0x00100000 | 0x0200 | 0x1000; // SYNCHRONIZE, SET_INFORMATION, QUERY_LIMITED_INFORMATION
+        nint current = -1; // GetCurrentProcess pseudo-handle
+        if (DuplicateHandle(current, handle, current, out var retained, access, false, 0)) return retained;
+        retained.Dispose();
+        return null;
+    }
+
+    public bool IsSameProcess(IntPtr first, IntPtr second) => CompareObjectHandles(first, second);
+    public bool HasExited(IntPtr handle) => KernelNativeMethods.WaitForSingleObject(handle, 0) == 0;
+
     public bool TryReadConstraints(IntPtr handle, out CpuSetConstraints constraints)
     {
         constraints = null;
@@ -112,6 +130,13 @@ internal sealed unsafe partial class WindowsCpuSetApi : ICpuSetApi
             return SetProcessDefaultCpuSets(handle, pointer, (uint)ids.Length);
     }
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DuplicateHandle(nint sourceProcess, nint source, nint destinationProcess,
+        out SafeProcessHandle destination, uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
+    [LibraryImport("kernelbase.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CompareObjectHandles(nint first, nint second);
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetSystemCpuSetInformation(byte* information, uint bufferLength, out uint returnedLength, IntPtr process, uint flags);

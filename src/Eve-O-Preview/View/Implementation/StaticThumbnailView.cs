@@ -35,7 +35,7 @@ namespace EveOPreview.View
         {
             // The adapter resolves the current source when it captures, including the
             // initial factory assignment that occurs after this constructor.
-            var backend = new WindowsStaticPreviewBackend(windowManager, ImageSurface, _ => Id);
+            var backend = new WindowsStaticPreviewBackend(windowManager, ImageSurface, _ => Id, logger);
             _thumbnail = backend.CreateSession(default);
             _thumbnail.SetBounds(new PreviewRect(0, 0, ClientSize.Width, ClientSize.Height));
         }

@@ -16,6 +16,7 @@ public sealed class WindowsDwmPreviewBackend(
     private sealed class Session(Func<IDwmThumbnail> register) : IPreviewSession
     {
         private IDwmThumbnail _thumbnail;
+        private bool _attemptedRegistration;
         private PreviewRect _bounds;
         private bool _disposed;
         public PreviewCapabilities Capabilities => PreviewCapabilities.NativeLiveImage;
@@ -33,14 +34,23 @@ public sealed class WindowsDwmPreviewBackend(
         public void Refresh(bool maintenance)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_thumbnail != null && (!maintenance || _thumbnail.Update())) return;
-            // Populate the replacement before releasing the old compositor relationship.
+            if (!maintenance && _attemptedRegistration) return;
+            if (_thumbnail?.Update() == true) return;
+            // Even a failed initial registration should only be retried on maintenance.
+            _attemptedRegistration = true;
             var replacement = register();
-            try { Move(replacement); replacement.Update(); }
-            catch { replacement.Unregister(); throw; }
-            var obsolete = _thumbnail;
-            _thumbnail = replacement;
-            obsolete?.Unregister();
+            try
+            {
+                Move(replacement);
+                if (!replacement.Update()) return;
+                var obsolete = _thumbnail;
+                _thumbnail = replacement;
+                obsolete?.Unregister();
+            }
+            finally
+            {
+                if (_thumbnail != replacement) replacement.Unregister();
+            }
         }
 
         private void Move(IDwmThumbnail thumbnail) => thumbnail.Move(

@@ -109,12 +109,8 @@ namespace EveOPreview.Presenters
 
             if (view is IAsyncSettingsView asyncView)
             {
-                asyncView.CommitSettingsAsync = SaveApplicationSettingsAsync;
-                asyncView.CommitSizeAsync = async () =>
-                {
-                    await SaveApplicationSettingsAsync();
-                    await _mediator.Publish(new ThumbnailConfiguredSizeUpdated());
-                };
+                asyncView.CommitSettingsAsync = () => SaveApplicationSettingsAsync();
+                asyncView.CommitSizeAsync = () => SaveApplicationSettingsAsync(updateThumbnailSizes: true);
             }
 
             var currentProfile = _mediator.Send(new GetCurrentProfileLocation()).Result;
@@ -230,7 +226,8 @@ namespace EveOPreview.Presenters
             this.View.Minimize();
         }
 
-        private Task SaveOnExitAsync() => _saveOnExitTask ??= Task.Run(() => _configurationStorage.Save());
+        private Task SaveOnExitAsync() => _saveOnExitTask ??= _configurationStorage.CurrentProfile?.LoadFailed == true
+            ? Task.CompletedTask : Task.Run(() => _configurationStorage.Save());
 
         private void EndWindowsSession()
         {
@@ -252,11 +249,10 @@ namespace EveOPreview.Presenters
 
         private async void UpdateThumbnailsSize()
         {
-            if (!this._suppressSizeNotifications)
+            if (!this._suppressSizeNotifications && _configurationStorage.CurrentProfile?.LoadFailed != true)
             {
                 _logger.Verbose("MainFormPresenter.UpdateThumbnailsSize: Thumbnail size changed, saving settings");
-                this.SaveApplicationSettings();
-                await this._mediator.Publish(new ThumbnailConfiguredSizeUpdated());
+                await SaveApplicationSettingsAsync(updateThumbnailSizes: true);
             }
         }
 
@@ -313,10 +309,11 @@ namespace EveOPreview.Presenters
 
         private async void SaveApplicationSettings()
         {
+            if (_configurationStorage.CurrentProfile?.LoadFailed == true) return;
             await SaveApplicationSettingsAsync();
         }
 
-        private async Task SaveApplicationSettingsAsync()
+        private async Task SaveApplicationSettingsAsync(bool updateThumbnailSizes = false)
         {
             _logger.Verbose("MainFormPresenter.SaveApplicationSettings: Saving all application settings");
             this._configuration.CycleGroups = this.View.CycleGroups;
@@ -359,6 +356,7 @@ namespace EveOPreview.Presenters
             await this._mediator.Publish(new ThumbnailFontTitleSettingsUpdated());
             
             await this._mediator.Send(new RefreshHotkeys());
+            if (updateThumbnailSizes) await _mediator.Publish(new ThumbnailConfiguredSizeUpdated());
             await this._mediator.Send(new SaveConfiguration());
 
             if (!this._configuration.EnableAutomaticCpuAffinity)
@@ -423,6 +421,7 @@ namespace EveOPreview.Presenters
 
         private async void UpdateThumbnailState(String title)
         {
+            if (_configurationStorage.CurrentProfile?.LoadFailed == true) return;
             _logger.Verbose("MainFormPresenter.UpdateThumbnailState: Updating state for {Title}", title);
             bool exists;
             IThumbnailDescription description;

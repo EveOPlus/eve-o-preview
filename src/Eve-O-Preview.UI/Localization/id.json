@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "Profil ini gagal dimuat. Buat duplikatnya atau pilih profil lain untuk menyimpan perubahan.",
   "Preserve client last position on logout": "Pertahankan posisi terakhir klien saat keluar",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Saat penyimpanan posisi jendela game diaktifkan, simpan dan pulihkan posisi login awal. Keluar berikutnya dalam proses yang sama mempertahankan posisi saat ini tanpa mengubah tata letak tersimpan.",
   "Preserve thumbnail last position on logout": "Pertahankan posisi terakhir thumbnail saat keluar",

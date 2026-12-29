@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "यह प्रोफ़ाइल लोड नहीं हो सकी। बदलाव सहेजने के लिए इसकी प्रतिलिपि बनाएँ या दूसरी प्रोफ़ाइल चुनें।",
   "Preserve client last position on logout": "लॉगआउट पर क्लाइंट की पिछली स्थिति बनाए रखें",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "गेम विंडो की स्थितियाँ याद रखने का विकल्प चालू होने पर, शुरुआती लॉगिन स्थिति सहेजें और बहाल करें। उसी प्रक्रिया में बाद के लॉगआउट वर्तमान स्थिति बनाए रखते हैं और सहेजा लेआउट नहीं बदलते।",
   "Preserve thumbnail last position on logout": "लॉगआउट पर थंबनेल की पिछली स्थिति बनाए रखें",

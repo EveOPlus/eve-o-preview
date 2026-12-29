@@ -5,6 +5,7 @@ using EveOPreview.Configuration.Implementation;
 using EveOPreview.Services;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Services.Interop;
+using Microsoft.Win32.SafeHandles;
 using Serilog;
 using Xunit;
 
@@ -197,6 +198,78 @@ public sealed class CpuPlacementTests
         Assert.Empty(api.Writes.Last().Ids);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ReplacementWindowKeepsOriginalPlacementAndRestoresDuringDiscoveryGap(bool explicitSets, bool stop)
+    {
+        var api = new FakeApi { Original = explicitSets ? [100, 102, 104, 106, 112] : [] };
+        var first = new Client(7, 501, 701);
+        var replacement = new Client(7, 502, 702);
+        api.Processes[501] = api.Processes[502] = (7, 801);
+        var expected = CpuPlacementPolicy.Create(api.Topology.Where(c => api.Original.Length == 0 || api.Original.Contains(c.Id)).ToArray(), []);
+        using var service = Service(api);
+        service.UpdateAffinity(null, null, null, [first]);
+        Assert.Equal(expected.Background, api.Assigned[801]);
+        service.UpdateAffinity(null, null, null, []);
+        api.Processes.Remove(501); // Discovery has closed the old kernel handle.
+        service.UpdateAffinity(replacement, null, null, [replacement]);
+        Assert.Equal(expected.Active, api.Assigned[801]);
+        Assert.Equal(1, api.ConstraintReads);
+        var lease = Assert.Single(api.Retained);
+        Assert.False(lease.IsClosed);
+        api.Processes.Remove(502);
+        if (stop) service.Stop([]); else service.ResetAll([]);
+        Assert.Equal(api.Original, api.Assigned[801]);
+        Assert.True(lease.IsClosed);
+    }
+
+    [Fact]
+    public void ReusedPidAndDiscoveryHandleAreTreatedAsANewProcess()
+    {
+        var api = new FakeApi();
+        using var service = Service(api);
+        api.Processes[501] = (7, 801);
+        var first = new Client(7, 501, 701);
+        service.UpdateAffinity(null, null, null, [first]);
+        var lease = Assert.Single(api.Retained);
+        // Even the numeric kernel handle can be reused between discovery snapshots.
+        api.Exited.Add(801);
+        api.Processes[501] = (7, 802);
+        uint[] replacementOriginal = [112, 114];
+        api.Assigned[802] = replacementOriginal;
+        var replacement = new Client(7, 501, 702);
+        service.UpdateAffinity(replacement, null, null, [replacement]);
+        Assert.True(lease.IsClosed);
+        Assert.Equal(2, api.ConstraintReads);
+        service.ResetAll([]);
+        Assert.Equal(replacementOriginal, api.Assigned[802]);
+        Assert.All(api.Retained, handle => Assert.True(handle.IsClosed));
+    }
+
+    [Fact]
+    public void ExitedClientIsReleasedAndFailedWindowlessRestoreCanRetry()
+    {
+        var api = new FakeApi();
+        using var service = Service(api);
+        var first = new Client(1);
+        var second = new Client(2);
+        service.UpdateAffinity(first, null, null, [first, second]);
+        api.Exited.Add(1);
+        service.UpdateAffinity(null, null, null, []);
+        Assert.True(api.Retained[0].IsClosed);
+        Assert.False(api.Retained[1].IsClosed);
+        api.FailWrites = true;
+        service.ResetAll([]);
+        Assert.False(api.Retained[1].IsClosed);
+        api.FailWrites = false;
+        service.ResetAll([]);
+        Assert.True(api.Retained[1].IsClosed);
+        Assert.Empty(api.Assigned[2]);
+    }
+
     [Fact]
     public void DisabledUnsupportedOrStaleHandleMakesNoAssignments()
     {
@@ -254,10 +327,10 @@ public sealed class CpuPlacementTests
     private static CpuAffinityService Service(FakeApi api) =>
         new(new LoggerConfiguration().CreateLogger(), new ThumbnailConfiguration { EnableAutomaticCpuAffinity = true }, api);
 
-    private sealed record Client(int ProcessId) : IProcessInfo
+    private sealed record Client(int ProcessId, int? Kernel = null, int? Window = null) : IProcessInfo
     {
-        public IntPtr MainWindowHandle => (IntPtr)(ProcessId + 1000);
-        public IntPtr ProcessHandle => (IntPtr)ProcessId;
+        public IntPtr MainWindowHandle => Window ?? ProcessId + 1000;
+        public IntPtr ProcessHandle => Kernel ?? ProcessId;
         public string Title => "EVE test";
     }
 
@@ -268,14 +341,34 @@ public sealed class CpuPlacementTests
         internal int TopologyReads, ConstraintReads;
         internal bool FailWrites, ValidHandle = true;
         internal readonly List<(int Pid, uint[] Ids)> Writes = [];
+        internal readonly Dictionary<nint, (int Pid, nint Object)> Processes = [];
+        internal readonly Dictionary<nint, uint[]> Assigned = [];
+        internal readonly List<SafeProcessHandle> Retained = [];
+        internal readonly HashSet<nint> Exited = [];
+        private nint ObjectId(nint handle) => Processes.TryGetValue(handle, out var process) ? process.Object : handle;
         public CpuSet[] ReadTopology() { TopologyReads++; return Topology; }
-        public bool IsProcess(IntPtr handle, int processId) => ValidHandle && handle == (IntPtr)processId;
+        public bool IsProcess(IntPtr handle, int processId) => ValidHandle &&
+            (Processes.TryGetValue(handle, out var process) ? process.Pid == processId : handle == (IntPtr)processId);
+        public bool IsSameProcess(nint first, nint second) => ObjectId(first) == ObjectId(second);
+        public bool HasExited(nint handle) => Exited.Contains(ObjectId(handle));
+        public SafeProcessHandle RetainProcess(nint handle)
+        {
+            var retained = new SafeProcessHandle(ObjectId(handle), ownsHandle: false);
+            Retained.Add(retained);
+            return retained;
+        }
         public bool TryReadConstraints(IntPtr handle, out CpuSetConstraints constraints)
         {
             ConstraintReads++;
-            constraints = new(Original, [0], ulong.MaxValue);
+            constraints = new(Assigned.GetValueOrDefault(ObjectId(handle), Original).ToArray(), [0], ulong.MaxValue);
             return true;
         }
-        public bool TrySet(IntPtr handle, uint[] ids) { Writes.Add(((int)handle, ids.ToArray())); return !FailWrites; }
+        public bool TrySet(IntPtr handle, uint[] ids)
+        {
+            Writes.Add(((int)handle, ids.ToArray()));
+            if (FailWrites) return false;
+            Assigned[ObjectId(handle)] = ids.ToArray();
+            return true;
+        }
     }
 }

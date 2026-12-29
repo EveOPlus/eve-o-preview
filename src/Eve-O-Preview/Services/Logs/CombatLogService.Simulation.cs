@@ -146,6 +146,7 @@ public sealed partial class CombatLogService
         {
             Volatile.Write(ref _snapshot, new(_status, _directory, _now(), _settings.WindowSeconds, [], []));
             _lastRealSnapshot = _snapshot;
+            _snapshotNeedsTimer = false;
             _clock.Change(Timeout.Infinite, Timeout.Infinite); Notify();
         }
     }

@@ -120,7 +120,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
 
     public bool HasUnappliedEdits => _drafts.Count > 0 || _formDrafts.Count > 0 || _modules.Any(x => x.Drafts?.HasUnappliedEdits == true);
 
-    public void RequestDiscardDrafts(Action confirmed) => Confirm("Discard unapplied edits?", "Applied settings are already saved. Your unapplied field edits will be discarded when this window closes.", "Discard edits & close", () =>
+    public void RequestDiscardDrafts(Action confirmed) => Confirm("Discard unapplied edits?", _snapshot.ProfileSaveWarning is null
+        ? "Applied settings are already saved. Your unapplied field edits will be discarded when this window closes." : "Your unapplied edits will be discarded.", "Discard edits & close", () =>
     {
         _drafts.Clear(); _formDrafts.Clear(); DiscardModuleDrafts(); confirmed(); return Task.CompletedTask;
     });
@@ -355,7 +356,9 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             if (HasUnappliedEdits)
             {
                 UpdateHeader();
-                Confirm("Switch profile?", F($"Your unapplied edits will be discarded. Applied settings are already saved in {_snapshot.ProfileName}."), "Discard edits & switch", async () => { _drafts.Clear(); _formDrafts.Clear(); DiscardModuleDrafts(); await Run(new("profile-switch", selected.Id)); });
+                Confirm("Switch profile?", _snapshot.ProfileSaveWarning is null
+                    ? F($"Your unapplied edits will be discarded. Applied settings are already saved in {_snapshot.ProfileName}.") : "Your unapplied edits will be discarded.",
+                    "Discard edits & switch", async () => { _drafts.Clear(); _formDrafts.Clear(); DiscardModuleDrafts(); await Run(new("profile-switch", selected.Id)); });
             }
             else await Run(new("profile-switch", selected.Id));
         };
@@ -429,8 +432,14 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         if (_theme.Legacy) { UpdateLegacyFooter(); return; }
         _status.Text = _lastResult?.Message == _message ? _lastResult.Localize(L) : L(_message);
         _status.Foreground = B(_messageError ? _theme.Danger : _theme.Muted);
+        if (!_busy && !_messageError && _snapshot.ProfileSaveWarning is { } warning)
+        {
+            _status.Text = L(warning);
+            _status.Foreground = B(_theme.Danger);
+        }
         var edits = _drafts.Count + _formDrafts.Count;
         _draftStatus.Text = edits == 0 ? L(_retryCommand is null ? "Applied settings save automatically" : "Update incomplete") : F($"Unapplied edits: {edits}");
+        if (_snapshot.ProfileSaveWarning is not null && edits == 0) _draftStatus.Text = "";
         _retryButton.IsVisible = _retryCommand is not null;
         _retryButton.Content = _retryCommands.Count > 1 ? F($"Retry update ({_retryCommands.Count})") : L("Retry update");
     }

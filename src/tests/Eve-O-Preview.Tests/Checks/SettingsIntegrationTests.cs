@@ -541,10 +541,29 @@ public sealed class SettingsIntegrationTests(ITestOutputHelper output)
         for (int i = 0; i < 20; i++) using (var capture = windows.GetStaticThumbnail(window.Handle)) Assert.NotNull(capture);
         window.ClientSize = new Size(100, 100);
         Assert.Null(windows.GetStaticThumbnail(window.Handle));
-        enumerate = false;
-        monitor.GetUpdatedProcesses(out _, out _, out var removed);
-        Assert.Single(removed);
-        Assert.Empty(monitor.GetAllProcesses());
-        Assert.Equal(IntPtr.Zero, process.ProcessHandle);
+        using var gapCpu = new CpuAffinityService(logger, config);
+        try
+        {
+            gapCpu.UpdateAffinity(null, null, null, monitor.GetAllProcesses());
+            enumerate = false;
+            monitor.GetUpdatedProcesses(out _, out _, out var removed);
+            Assert.Single(removed);
+            Assert.Empty(monitor.GetAllProcesses());
+            Assert.Equal(IntPtr.Zero, process.ProcessHandle);
+            gapCpu.UpdateAffinity(null, null, null, []);
+            enumerate = true;
+            monitor.GetUpdatedProcesses(out var returning, out _, out _);
+            var rediscovered = Assert.Single(returning);
+            gapCpu.UpdateAffinity(rediscovered, null, null, monitor.GetAllProcesses());
+            enumerate = false;
+            monitor.GetUpdatedProcesses(out _, out _, out _);
+            Assert.Equal(IntPtr.Zero, rediscovered.ProcessHandle);
+            Assert.True(WindowsCpuSetApi.TryReadDefaultSets(host.Handle, out var managedSets));
+            Assert.NotEmpty(managedSets);
+            gapCpu.Stop(monitor.GetAllProcesses());
+            Assert.True(WindowsCpuSetApi.TryReadDefaultSets(host.Handle, out var restoredSets));
+            Assert.Equal(originalSets, restoredSets);
+        }
+        finally { Assert.True(cpuSets.TrySet(host.Handle, originalSets)); }
     }
 }

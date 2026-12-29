@@ -57,6 +57,18 @@ internal static partial class Program
                 window.Width = theme == "Legacy" ? 460 : 1180;
                 window.Height = theme == "Legacy" ? 417 : 820;
                 Flush();
+                const string warning = "This profile could not be loaded. Duplicate it or select another profile to save changes.";
+                string expectedStatus = theme == "Legacy" ? "Profile could not be loaded" : warning;
+                bool ShowsWarning() => view.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(label => label.IsEffectivelyVisible && label.Text == expectedStatus);
+                backend.SetProfileSaveWarning(warning);
+                Flush();
+                Require(ShowsWarning(), "The unreadable-profile warning must be visible in " + theme);
+                Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-profile-recovery.png"));
+                renders++;
+                backend.SetProfileSaveWarning(null);
+                Flush();
+                Require(!ShowsWarning(), "Loading a writable profile must clear the recovery warning in " + theme);
                 if (theme != "Legacy")
                 {
                     var profilePicker = FindControl<ComboBox>(view, "profile-picker");

@@ -72,7 +72,8 @@ public sealed record WorkspaceSnapshot(
     IReadOnlyList<string>? SavedClientTitles = null,
     IReadOnlyList<ClientPreferenceItem>? ClientPreferences = null,
     string UiLanguage = "auto",
-    IReadOnlyList<string>? PreviewApplications = null);
+    IReadOnlyList<string>? PreviewApplications = null,
+    string? ProfileSaveWarning = null);
 
 public sealed record ClientPreferenceItem(string Title, bool Priority, string BorderColor = "");
 

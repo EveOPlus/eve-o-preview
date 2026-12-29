@@ -112,6 +112,12 @@ internal sealed class SmokeBackend : IWorkspaceBackend, IWorkspaceApplications, 
     public WorkspaceSnapshot Read() => _snapshot with { CycleGroups = _snapshot.CycleGroups.Select(g => g with
         { SkippedClients = g.Clients.Where(title => _skips.GetValueOrDefault(_snapshot.ProfileName)?.Contains(title) == true).ToArray() }).ToArray() };
 
+    public void SetProfileSaveWarning(string? warning)
+    {
+        _snapshot = _snapshot with { ProfileSaveWarning = warning };
+        Changed?.Invoke();
+    }
+
     public void PrepareCycleOrder()
     {
         _skips.Clear();

@@ -20,5 +20,6 @@ namespace EveOPreview.Mediator.Messages
 {
     sealed class SaveConfiguration : IRequest
     {
+        public string NewCopyPath { get; init; }
     }
 }

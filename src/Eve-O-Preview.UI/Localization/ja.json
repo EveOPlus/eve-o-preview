@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "このプロファイルを読み込めませんでした。変更を保存するには、このプロファイルを複製するか、別のプロファイルを選択してください。",
   "Preserve client last position on logout": "ログアウト時にクライアントの直前の位置を保持",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "ゲームウィンドウの位置記憶が有効な場合、最初のログイン画面の位置を保存・復元します。同じプロセスでの以降のログアウトでは、保存済みレイアウトを変更せず現在の位置を保持します。",
   "Preserve thumbnail last position on logout": "ログアウト時にサムネイルの直前の位置を保持",

@@ -519,7 +519,8 @@ public sealed class CombatLogTests
             Assert.Equal(300, store.ReadFile("file").Cursor.Offset);
             Assert.Equal(200, Total(store.Snapshot(Now, 10, "", "", new Dictionary<string, long?>())));
             Assert.Equal(0, store.Snapshot(Now.AddSeconds(10), 10, "", "", new Dictionary<string, long?>()).Characters.Single().Categories.Sum(x => x.Dps.Incoming));
-            store.Prune(Now.AddDays(8), 7);
+            Assert.True(store.Prune(Now.AddDays(8), 7));
+            Assert.False(store.Prune(Now.AddDays(8), 7));
             Assert.Empty(store.Snapshot(Now.AddDays(8), 10, "", "", new Dictionary<string, long?>()).RecentEntries);
             Assert.Equal(200, Total(store.Snapshot(Now.AddDays(8), 10, "", "", new Dictionary<string, long?>())));
             store.Commit(file with { Header = new("Pilot One", Ambiguous: true) }, []);
@@ -729,8 +730,13 @@ public sealed class CombatLogTests
             await Task.Delay(700, TestContext.Current.CancellationToken);
             Assert.Equal("Jita", service.CurrentSystems.GetSystem("Pilot One"));
             long partialReads = service.Diagnostics.Reads;
+            var idleSnapshot = service.ReadLogs();
+            int notifications = 0;
+            service.LogsChanged += () => Interlocked.Increment(ref notifications);
             await Task.Delay(700, TestContext.Current.CancellationToken);
             Assert.Equal(partialReads, service.Diagnostics.Reads); // Unchanged partial bytes are not reread.
+            Assert.Same(idleSnapshot, service.ReadLogs());
+            Assert.Equal(0, Volatile.Read(ref notifications));
             writer.Write(Encoding.Unicode.GetBytes("\r\n")); writer.Flush();
             await WaitFor(service, x => x.Characters.Any(c => c.SolarSystem == "Amarr"));
             Assert.Equal("Amarr", service.CurrentSystems.GetSystem("Pilot One"));

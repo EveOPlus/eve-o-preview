@@ -17,6 +17,7 @@
 using EveOPreview.Configuration;
 using EveOPreview.Services.Interface;
 using EveOPreview.Services.Interop;
+using Microsoft.Win32.SafeHandles;
 using Serilog;
 using System;
 using System.Collections.Generic;
@@ -32,13 +33,15 @@ public sealed class CpuAffinityService : ICpuAffinityService, IDisposable
     private readonly ICpuSetApi _api;
     private readonly Lock _lock = new();
     private readonly Timer _topologyTimer;
-    private readonly Dictionary<(int Pid, IntPtr Handle), PlacementState> _states = [];
+    private readonly Dictionary<int, PlacementState> _states = [];
     private CpuSet[] _topology = [];
     private bool _stopped;
 
-    private sealed class PlacementState(CpuSetConstraints constraints)
+    private sealed class PlacementState(SafeProcessHandle handle, CpuSetConstraints constraints, IProcessInfo client)
     {
+        internal readonly SafeProcessHandle Handle = handle;
         internal readonly CpuSetConstraints Constraints = constraints;
+        internal IProcessInfo LastWindow = client;
         internal CpuSet[] Topology;
         internal CpuPlacement Placement;
         internal uint[] Applied;
@@ -56,7 +59,11 @@ public sealed class CpuAffinityService : ICpuAffinityService, IDisposable
         RefreshTopology();
         // Discovery never runs in a focus callback. Publish immutable snapshots.
         if (refreshTopology)
-            _topologyTimer = new Timer(_ => { if (_config.EnableAutomaticCpuAffinity) RefreshTopology(); }, null, 10000, 10000);
+            _topologyTimer = new Timer(_ =>
+            {
+                if (_config.EnableAutomaticCpuAffinity) RefreshTopology();
+                else lock (_lock) { if (!_stopped && !_config.EnableAutomaticCpuAffinity) RestoreOriginalSets(); }
+            }, null, 10000, 10000);
     }
 
     internal void RefreshTopology()
@@ -86,8 +93,10 @@ public sealed class CpuAffinityService : ICpuAffinityService, IDisposable
         {
             if (_stopped || !_config.EnableAutomaticCpuAffinity) return;
             var clients = allClients.Where(p => p != null).GroupBy(p => p.ProcessId).Select(g => g.First()).ToArray();
-            var live = clients.Select(p => (p.ProcessId, p.ProcessHandle)).ToHashSet();
-            foreach (var key in _states.Keys.Where(k => !live.Contains(k)).ToArray()) _states.Remove(key);
+            var visible = clients.Select(p => p.ProcessId).ToHashSet();
+            foreach (var (pid, state) in _states.ToArray())
+                if (!visible.Contains(pid) && _api.HasExited(state.Handle.DangerousGetHandle()))
+                    ReleaseState(pid, state);
             active ??= next ?? prev;
             if (next?.ProcessId == active?.ProcessId) next = null;
             if (prev?.ProcessId == active?.ProcessId || prev?.ProcessId == next?.ProcessId) prev = null;
@@ -98,18 +107,13 @@ public sealed class CpuAffinityService : ICpuAffinityService, IDisposable
             {
                 WithHandle(client, handle =>
                 {
-                    var key = (client.ProcessId, client.ProcessHandle);
-                    if (!_states.TryGetValue(key, out var state))
-                    {
-                        if (!_api.TryReadConstraints(handle, out var constraints)) return false;
-                        state = new(constraints);
-                        _states.Add(key, state);
-                    }
+                    var state = GetOrCreateState(client, handle);
+                    if (state == null) return false;
                     if (state.Topology != topology)
                     {
                         var eligible = topology.Where(state.Constraints.Allows).ToArray();
                         state.Placement = CpuPlacementPolicy.Create(eligible,
-                            _states.Where(s => s.Key != key && s.Value.Placement != null).Select(s => s.Value.Placement.Home), state.Placement?.Home);
+                            _states.Values.Where(s => s != state && s.Placement != null).Select(s => s.Placement.Home), state.Placement?.Home);
                         state.Topology = topology;
                         if (state.Placement != null)
                             _logger.Debug("CPU placement PID {Pid}: group {Group}, NUMA {Node}, cache {Cache}; active {Active}, warm {Warm}, background {Background} logical processors",
@@ -136,22 +140,50 @@ public sealed class CpuAffinityService : ICpuAffinityService, IDisposable
         }
     }
 
+    private PlacementState GetOrCreateState(IProcessInfo client, nint processHandle)
+    {
+        if (_states.TryGetValue(client.ProcessId, out var state))
+        {
+            if (ReferenceEquals(client, state.LastWindow)) return state;
+            if (_api.IsSameProcess(processHandle, state.Handle.DangerousGetHandle()))
+            {
+                state.LastWindow = client;
+                return state;
+            }
+            // A different kernel process with the same PID cannot inherit its predecessor's settings.
+            ReleaseState(client.ProcessId, state);
+        }
+        if (!_api.TryReadConstraints(processHandle, out var constraints)) return null;
+        var retained = _api.RetainProcess(processHandle);
+        if (retained == null) return null;
+        state = new(retained, constraints, client);
+        _states.Add(client.ProcessId, state);
+        return state;
+    }
+
+    private void ReleaseState(int pid, PlacementState state)
+    {
+        _states.Remove(pid);
+        state.Handle.Dispose();
+    }
+
     public void ResetAll(IEnumerable<IProcessInfo> allClients)
     {
-        lock (_lock)
+        lock (_lock) RestoreOriginalSets();
+    }
+
+    private void RestoreOriginalSets()
+    {
+        // Discovery may currently have no HWND or kernel handle for a live client.
+        foreach (var (pid, state) in _states.ToArray())
         {
-            foreach (var client in allClients.Where(p => p != null))
+            nint handle = state.Handle.DangerousGetHandle();
+            if (_api.HasExited(handle) || _api.TrySet(handle, state.Constraints.OriginalSets)) ReleaseState(pid, state);
+            else
             {
-                var key = (client.ProcessId, client.ProcessHandle);
-                if (_states.TryGetValue(key, out var state))
-                {
-                    if (WithHandle(client, handle => _api.TrySet(handle, state.Constraints.OriginalSets))) _states.Remove(key);
-                    else
-                    {
-                        state.Applied = null;
-                        _logger.Warning("Restoring original CPU sets failed for PID {Pid}; restore remains pending", client.ProcessId);
-                    }
-                }
+                state.Applied = null;
+                if (!state.FailureLogged) _logger.Warning("Restoring original CPU sets failed for PID {Pid}; restore remains pending", pid);
+                state.FailureLogged = true;
             }
         }
     }
@@ -162,11 +194,21 @@ public sealed class CpuAffinityService : ICpuAffinityService, IDisposable
         {
             _stopped = true;
             _topologyTimer?.Dispose();
-            ResetAll(allClients);
+            RestoreOriginalSets();
         }
     }
 
-    public void Dispose() => _topologyTimer?.Dispose();
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            _stopped = true;
+            _topologyTimer?.Dispose();
+            RestoreOriginalSets();
+            foreach (var state in _states.Values) state.Handle.Dispose();
+            _states.Clear();
+        }
+    }
 
     private bool WithHandle(IProcessInfo process, Func<IntPtr, bool> operation)
     {

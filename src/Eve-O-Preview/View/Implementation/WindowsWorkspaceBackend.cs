@@ -138,7 +138,8 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
                 .Distinct(StringComparer.Ordinal).OrderBy(title => title, StringComparer.OrdinalIgnoreCase)
                 .Select(title => new ClientPreferenceItem(title, _configuration.IsPriorityClient(title),
                     _configuration.PerClientActiveClientHighlightColor.TryGetValue(title, out var color) ? Format(color) : "")).ToArray(), _preferences.UiLanguage,
-            (_configuration.PreviewApplications ?? new()).ToArray());
+            (_configuration.PreviewApplications ?? new()).ToArray(),
+            _storage.CurrentProfile?.LoadFailed == true ? ProfileLocation.LoadFailedMessage : null);
     }
 
     public async Task<CommandResult> ExecuteAsync(WorkspaceCommand command)
@@ -288,7 +289,9 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
         catch (Exception ex)
         {
             _logger.Error(ex, "Workspace command {Action} failed", command.Action);
-            return CommandResult.ErrorFormat($"The change could not be completed: {ex.GetBaseException().Message}");
+            string message = ex.GetBaseException().Message;
+            return message == ProfileLocation.LoadFailedMessage ? CommandResult.Error(message)
+                : CommandResult.ErrorFormat($"The change could not be completed: {message}");
         }
         finally { IsBusy = false; NotifyChanged(); }
     }

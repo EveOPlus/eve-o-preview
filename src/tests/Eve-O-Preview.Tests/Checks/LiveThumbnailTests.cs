@@ -19,6 +19,7 @@ public sealed class LiveThumbnailTests(ITestOutputHelper output)
     [InlineData("HealthyRefresh")]
     [InlineData("BorderAndZOrder")]
     [InlineData("FailedRefreshRecovers")]
+    [InlineData("FailedInitialRegistration")]
     public Task PreservesLiveImageUntilRecoveryIsNeeded(string scenario) =>
         PrivateDesktopRunner.RunAsync("live-" + scenario, output);
 
@@ -41,7 +42,9 @@ public sealed class LiveThumbnailTests(ITestOutputHelper output)
         var config = (IThumbnailConfiguration)Activator.CreateInstance(
             assembly.GetType("EveOPreview.Configuration.Implementation.ThumbnailConfiguration"));
         using var logger = new LoggerConfiguration().CreateLogger();
-        int registrations = 0, unregistrations = 0, updates = 0, failedThumbnail = 0;
+        int registrations = 0, unregistrations = 0, updates = 0;
+        var failures = new HashSet<int>();
+        if (scenario == "FailedInitialRegistration") failures.Add(1);
         var calls = new List<string>();
         var windowManager = Stub.Create<IWindowManager>((method, args) =>
         {
@@ -52,7 +55,7 @@ public sealed class LiveThumbnailTests(ITestOutputHelper output)
             {
                 calls.Add(operation.Name + ":" + id);
                 if (operation.Name == "Unregister") unregistrations++;
-                if (operation.Name == "Update") { updates++; return id != failedThumbnail; }
+                if (operation.Name == "Update") { updates++; return !failures.Contains(id); }
                 return Stub.Default(operation.ReturnType);
             });
         });
@@ -91,15 +94,29 @@ public sealed class LiveThumbnailTests(ITestOutputHelper output)
                 break;
 
             case "FailedRefreshRecovers":
-                failedThumbnail = 1;
+                failures.UnionWith([1, 2]);
                 calls.Clear();
                 view.Refresh(true);
-                Assert.Equal(2, registrations);
-                Assert.Equal(1, unregistrations);
-                Assert.True(calls.IndexOf("Update:2") < calls.IndexOf("Unregister:1"),
-                    "The replacement must be populated before releasing the old image.");
+                Assert.Equal(new[] { "Update:1", "Register:2", "Move:2", "Update:2", "Unregister:2" }, calls);
+                failures.Clear();
+                calls.Clear();
                 view.Refresh(true);
-                Assert.Equal(2, registrations); // The healthy replacement stays registered.
+                Assert.Equal(new[] { "Update:1" }, calls);
+                failures.Add(1);
+                calls.Clear();
+                view.Refresh(true);
+                Assert.Equal(new[] { "Update:1", "Register:3", "Move:3", "Update:3", "Unregister:1" }, calls);
+                view.Refresh(true);
+                Assert.Equal(3, registrations);
+                Assert.Equal(2, unregistrations);
+                break;
+
+            case "FailedInitialRegistration":
+                Assert.Equal(1, unregistrations);
+                view.Refresh(false);
+                Assert.Equal(1, registrations);
+                view.Refresh(true);
+                Assert.Equal(2, registrations);
                 Assert.Equal(1, unregistrations);
                 break;
 

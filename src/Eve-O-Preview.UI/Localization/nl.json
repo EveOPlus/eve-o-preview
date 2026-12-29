@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "Dit profiel kon niet worden geladen. Dupliceer het of kies een ander profiel om wijzigingen op te slaan.",
   "Preserve client last position on logout": "Laatste clientpositie behouden bij uitloggen",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Als het onthouden van spelvensterposities is ingeschakeld, wordt de eerste inlogpositie opgeslagen en hersteld. Later uitloggen in hetzelfde proces behoudt de huidige positie zonder de opgeslagen indeling te wijzigen.",
   "Preserve thumbnail last position on logout": "Laatste miniatuurpositie behouden bij uitloggen",

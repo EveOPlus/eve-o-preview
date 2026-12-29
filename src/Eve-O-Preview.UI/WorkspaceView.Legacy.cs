@@ -104,7 +104,13 @@ public sealed partial class WorkspaceView
         _status.Text = _messageError ? _message : HasUnappliedEdits
             ? _pageId is "AdvancedPreview" or "ClientSettings" ? "Apply or save your edits" : "Enter or leave field to save" : LegacyThemeNotice;
         _status.Foreground = _messageError ? B("#B00020") : B("#555555");
-        ToolTip.SetTip(_status, _status.Text == LegacyThemeNotice ? LegacyThemeDescription : _message);
+        if (_snapshot.ProfileSaveWarning is { } warning)
+        {
+            if (!_messageError) _status.Text = "Profile could not be loaded";
+            _status.Foreground = B("#B00020");
+            ToolTip.SetTip(_status, warning);
+        }
+        else ToolTip.SetTip(_status, _status.Text == LegacyThemeNotice ? LegacyThemeDescription : _message);
         _retryButton.IsVisible = _retryCommand is not null;
         _status.IsVisible = _retryCommand is null;
     }

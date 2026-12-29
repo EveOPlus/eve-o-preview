@@ -230,7 +230,9 @@ public sealed partial class WorkspaceView
             line.Children.Add(RawText(profile.Name + (profile.IsDefault ? L(" · protected") : ""), 13, _theme.Text, true));
             var select = ActionButton(profile.Name == _snapshot.ProfileName ? "Loaded" : "Load", async () =>
             {
-                if (HasUnappliedEdits) Confirm("Switch profile?", "Your unapplied edits will be discarded. Applied settings are already saved.", "Discard edits & switch", async () => { _drafts.Clear(); _formDrafts.Clear(); await Run(new("profile-switch", profile.Id)); });
+                if (HasUnappliedEdits) Confirm("Switch profile?", _snapshot.ProfileSaveWarning is null
+                    ? "Your unapplied edits will be discarded. Applied settings are already saved." : "Your unapplied edits will be discarded.",
+                    "Discard edits & switch", async () => { _drafts.Clear(); _formDrafts.Clear(); await Run(new("profile-switch", profile.Id)); });
                 else await Run(new("profile-switch", profile.Id));
             }, "load-profile-" + profile.Name);
             select.IsEnabled = profile.Name != _snapshot.ProfileName;

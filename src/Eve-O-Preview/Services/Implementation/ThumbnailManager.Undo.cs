@@ -55,7 +55,11 @@ sealed partial class ThumbnailManager
             changed |= before.DefaultSize != after.DefaultSize || before.AllSizes.Count != after.AllSizes.Count
                 || before.AllSizes.Any(entry => !after.AllSizes.TryGetValue(entry.Key, out var size) || entry.Value != size);
         // A click without movement must not consume the last useful undo.
-        if (changed) _thumbnailUndo = (before, after);
+        if (!changed) return;
+        _thumbnailUndo = (before, after);
+        if (before.Kind == ThumbnailEditKind.ResizeAll || before.Views.Any(entry =>
+                entry.Value.SizeOverride != after.Views[entry.Key].SizeOverride))
+            _ = SaveLayoutChanges();
     }
 
     private void InvalidateThumbnailUndo()
@@ -123,6 +127,6 @@ sealed partial class ThumbnailManager
         if (before.Kind == ThumbnailEditKind.ResizeAll)
             await _mediator.Publish(new ThumbnailActiveSizeUpdated(_configuration.ThumbnailSize));
         if (before.Kind != ThumbnailEditKind.CycleSkip)
-            await _mediator.Send(new SaveConfiguration());
+            await SaveLayoutChanges();
     }
 }

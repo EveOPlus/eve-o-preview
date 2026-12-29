@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "Impossible de charger ce profil. Dupliquez-le ou sélectionnez un autre profil pour enregistrer les modifications.",
   "Preserve client last position on logout": "Conserver la dernière position du client à la déconnexion",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Avec la mémorisation des fenêtres de jeu activée, enregistre et restaure la position de connexion initiale. Les déconnexions suivantes du même processus conservent la position actuelle sans modifier la disposition enregistrée.",
   "Preserve thumbnail last position on logout": "Conserver la dernière position de la miniature à la déconnexion",

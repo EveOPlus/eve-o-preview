@@ -286,9 +286,11 @@ is no recurring directory scan. A 250 ms worker wake checks the length through a
 shared read handle for the newest known Local session per listener. Windows can
 delay Size/LastWrite notifications for cached writes until the writer closes,
 even when a complete system-change entry is already readable. Changed lengths
-queue the normal complete-line reader (including truncation); unchanged files do
-not read content, parse or commit. The probe compares against the last checked
-byte length, so an unchanged partial line does not cause repeated reads.
+queue the normal complete-line reader, including truncation. An unchanged length
+keeps the current snapshot and leaves the overview and thumbnails idle. The probe
+remembers the last checked byte length, including partial lines. The same timer
+continues to publish while damage, repairs, flashes or a simulation are active.
+Retention cleanup publishes when it removes history.
 Older Local files and game logs remain notification-driven. The fallback stops
 when reading is disabled/stopped and preserves the bounded access-failure retries.
 

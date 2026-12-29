@@ -43,7 +43,8 @@ namespace EveOPreview.Mediator.Handlers.Configuration
             try
             {
                 _logger.WithCallerInfo().Verbose("Saving configuration to storage");
-                this._storage.Save();
+                if (message.NewCopyPath is { } path) _storage.SaveCopy(path);
+                else _storage.Save();
                 return Task.CompletedTask;
             }
             catch (Exception exception)

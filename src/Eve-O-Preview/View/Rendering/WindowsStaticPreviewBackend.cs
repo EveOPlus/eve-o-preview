@@ -1,20 +1,32 @@
 using System;
+using System.Collections.Concurrent;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using EveOPreview.Preview;
 using EveOPreview.Services;
+using Serilog;
 
 namespace EveOPreview.View.Rendering;
 
 /// <summary>Compatibility capture retains one bitmap in an input-transparent Avalonia image.</summary>
 public sealed class WindowsStaticPreviewBackend(
-    IWindowManager windows, Canvas destination, Func<PreviewClientId, IntPtr> source) : IPreviewBackend
+    IWindowManager windows, Canvas destination, Func<PreviewClientId, IntPtr> source, ILogger logger) : IPreviewBackend
 {
+    public WindowsStaticPreviewBackend(IWindowManager windows, Canvas destination, Func<PreviewClientId, IntPtr> source)
+        : this(windows, destination, source, Log.Logger) { }
+
     public PreviewCapabilities Capabilities => PreviewCapabilities.CapturedImage;
-    public IPreviewSession CreateSession(PreviewClientId client) => new Session(windows, destination, () => source(client));
+    public IPreviewSession CreateSession(PreviewClientId client) => new Session(windows, destination, () => source(client), logger);
     private sealed class Session : IPreviewSession
     {
+        // PrintWindow can remain blocked inside the source process. A recreated preview
+        // must not start a second worker for that HWND or keep the closed view alive.
+        private static readonly ConcurrentDictionary<IntPtr, byte> CapturesInProgress = new();
+        private readonly WeakReference<Session> _target;
+        private readonly ILogger _logger;
         private readonly IWindowManager _windows;
         private readonly Canvas _destination;
         private readonly Func<IntPtr> _source;
@@ -23,8 +35,10 @@ public sealed class WindowsStaticPreviewBackend(
         private TopLevel _topLevel;
         private bool _disposed;
         public PreviewCapabilities Capabilities => PreviewCapabilities.CapturedImage;
-        public Session(IWindowManager windows, Canvas destination, Func<IntPtr> source)
+        public Session(IWindowManager windows, Canvas destination, Func<IntPtr> source, ILogger logger)
         {
+            _target = new(this);
+            _logger = logger;
             _windows = windows; _destination = destination; _source = source;
             destination.Children.Add(_image);
             _image.AttachedToVisualTree += Attached;
@@ -62,9 +76,29 @@ public sealed class WindowsStaticPreviewBackend(
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!maintenance) return;
-            using var captured = _windows.GetStaticThumbnail(_source());
-            if (captured == null) return;
-            // This is the explicitly selected compatibility backend, never the DWM path.
+            var source = _source();
+            if (source != IntPtr.Zero && CapturesInProgress.TryAdd(source, 0))
+                _ = CaptureAsync(_windows, source, _target, _logger);
+        }
+
+        private static async Task CaptureAsync(IWindowManager windows, IntPtr source, WeakReference<Session> target, ILogger logger)
+        {
+            try
+            {
+                using var captured = await Task.Run(() => windows.GetStaticThumbnail(source)).ConfigureAwait(false);
+                if (captured == null) return;
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (target.TryGetTarget(out var session) && !session._disposed && session._source() == source)
+                        session.ReplaceImage(captured);
+                });
+            }
+            catch (Exception ex) { logger.Debug(ex, "Compatibility capture failed for {Source}", source); }
+            finally { CapturesInProgress.TryRemove(source, out _); }
+        }
+
+        private void ReplaceImage(System.Drawing.Image captured)
+        {
             using var converted = captured is System.Drawing.Bitmap ? null : new System.Drawing.Bitmap(captured);
             var replacement = WindowsBitmap.Copy(captured as System.Drawing.Bitmap ?? converted);
             var previous = _image.Source as Bitmap;

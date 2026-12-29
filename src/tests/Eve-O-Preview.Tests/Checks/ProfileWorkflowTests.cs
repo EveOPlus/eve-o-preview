@@ -108,6 +108,54 @@ public sealed class ProfileWorkflowTests
     }
 
     [Fact]
+    public async Task ColdStartWithInvalidDefaultProtectsOriginalAndCanSaveARecoveryCopy()
+    {
+        using var fixture = new Fixture();
+        var original = fixture.Profiles.GetDefaultProfileLocation();
+        byte[] damaged = System.Text.Encoding.UTF8.GetBytes("""{"ThumbnailSize":"invalid","RecoverableUserData":true}""");
+        File.WriteAllBytes(original.FullPath, damaged);
+        await fixture.Switch(original);
+        Assert.False(fixture.Storage.Load());
+        Assert.True(fixture.Storage.CurrentProfile.LoadFailed);
+        fixture.Config.ShowThumbnailFrames = true;
+        Assert.Throws<InvalidOperationException>(() => fixture.Storage.Save());
+        fixture.Profiles.CloneCurrentProfile();
+        Assert.Equal(damaged, File.ReadAllBytes(original.FullPath));
+        var copy = fixture.Profiles.ProfileLocations.Single(p => p.FriendlyName == "Default (2)");
+        await fixture.Switch(copy);
+        Assert.False(fixture.Storage.CurrentProfile.LoadFailed);
+        Assert.True(fixture.Config.ShowThumbnailFrames);
+        fixture.Storage.Save();
+        Assert.Equal(damaged, File.ReadAllBytes(original.FullPath));
+
+        File.WriteAllText(original.FullPath, "{}");
+        await fixture.Switch(original);
+        Assert.False(fixture.Storage.CurrentProfile.LoadFailed);
+        Assert.False(fixture.Config.ShowThumbnailFrames);
+        fixture.Storage.Save();
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"ToggleHideActiveClientsHotkey\":null,\"MinimizeAllClientsHotkey\":null}")]
+    public async Task MissingGlobalShortcutsReleaseBothPriorBindings(string json)
+    {
+        using var fixture = new Fixture();
+        var bound = fixture.WriteProfile("Bound", """{"ToggleHideActiveClientsHotkey":"F8","MinimizeAllClientsHotkey":"F9"}""");
+        var unbound = fixture.WriteProfile("Unbound", json);
+        await fixture.Switch(bound);
+        Assert.Equal(Input.ShortcutKeys.F8, fixture.Config.ToggleHideActiveClientsHotkeyParsed);
+        Assert.Equal(Input.ShortcutKeys.F9, fixture.Config.MinimizeAllClientsHotkeyParsed);
+        await fixture.Switch(unbound);
+        Assert.Equal(Input.ShortcutKeys.None, fixture.Config.ToggleHideActiveClientsHotkeyParsed);
+        Assert.Equal(Input.ShortcutKeys.None, fixture.Config.MinimizeAllClientsHotkeyParsed);
+        fixture.Storage.Save();
+        var saved = JObject.Parse(File.ReadAllText(unbound.FullPath));
+        Assert.Equal("", (string)saved["ToggleHideActiveClientsHotkey"]);
+        Assert.Equal("", (string)saved["MinimizeAllClientsHotkey"]);
+    }
+
+    [Fact]
     public async Task ProfileAccentRoundTripsInTheExistingProfileFileAndResetsBetweenProfiles()
     {
         using var fixture = new Fixture();
@@ -225,17 +273,21 @@ public sealed class ProfileWorkflowTests
         Assert.True(fixture.Config.MinimizeToTray);
     }
 
-    private sealed class Fixture : IDisposable
+    internal sealed class Fixture : IDisposable
     {
         public readonly string Root = Path.Combine(Path.GetTempPath(), "eveo-profile-" + Guid.NewGuid());
-        public readonly IThumbnailConfiguration Config = (IThumbnailConfiguration)Activator.CreateInstance(App.GetType("EveOPreview.Configuration.Implementation.ThumbnailConfiguration"));
+        public readonly IThumbnailConfiguration Config;
         public readonly ProfileManager Profiles;
         public readonly IConfigurationStorage Storage;
         private readonly Serilog.Core.Logger _logger = new LoggerConfiguration().CreateLogger();
         private readonly ChangeSelectedProfileHandler _switch;
 
-        public Fixture(string legacyPreferences = "{}")
+        public Fixture(string legacyPreferences = "{}") : this(
+            (IThumbnailConfiguration)Activator.CreateInstance(App.GetType("EveOPreview.Configuration.Implementation.ThumbnailConfiguration")), legacyPreferences) { }
+
+        public Fixture(IThumbnailConfiguration config, string legacyPreferences = "{}")
         {
+            Config = config;
             WriteProfile("Existing", "{}");
             string preferencesPath = Path.Combine(Root, "global-settings.json");
             File.WriteAllText(preferencesPath, legacyPreferences);
@@ -245,7 +297,8 @@ public sealed class ProfileWorkflowTests
             {
                 if (args.Length > 0 && args[0] is GetCurrentProfileLocation) return Task.FromResult(Storage?.CurrentProfile ?? Profiles.GetDefaultProfileLocation());
                 if (args.Length > 0 && args[0] is RefreshHotkeys request) return refresh.Handle(request, CancellationToken.None);
-                if (args.Length > 0 && args[0]?.GetType().Name == "SaveConfiguration") { Storage.Save(); return Task.CompletedTask; }
+                if (args.Length > 0 && args[0] is SaveConfiguration save)
+                    return new EveOPreview.Mediator.Handlers.Configuration.SaveConfigurationHandler(Storage, Config, _logger).Handle(save, CancellationToken.None);
                 return Stub.Default(method.ReturnType);
             });
             Profiles = (ProfileManager)Activator.CreateInstance(typeof(ProfileManager), BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { _logger, mediator, Root }, null);

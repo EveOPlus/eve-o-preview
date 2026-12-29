@@ -10,7 +10,7 @@ namespace EveOPreview.Tests.Infrastructure;
 
 internal static class PrivateDesktopRunner
 {
-    public static async Task RunAsync(string scenario, ITestOutputHelper output)
+    public static async Task RunAsync(string scenario, ITestOutputHelper output, uint timeoutSeconds = 30)
     {
         string resultPath = Path.GetTempFileName();
         IntPtr desktop = IntPtr.Zero;
@@ -31,7 +31,7 @@ internal static class PrivateDesktopRunner
             {
                 var (wait, error) = await Task.Run(() =>
                 {
-                    uint result = Native.WaitForSingleObject(process.Process, 30000);
+                    uint result = Native.WaitForSingleObject(process.Process, checked(timeoutSeconds * 1000));
                     return (result, Marshal.GetLastWin32Error());
                 });
                 if (wait != 0)
@@ -39,7 +39,7 @@ internal static class PrivateDesktopRunner
                     Native.TerminateProcess(process.Process, 1);
                     Native.WaitForSingleObject(process.Process, 5000);
                     output.WriteLine(File.ReadAllText(resultPath));
-                    if (wait == 0x102) throw new TimeoutException($"Private-desktop test '{scenario}' timed out after 30 seconds.");
+                    if (wait == 0x102) throw new TimeoutException($"Private-desktop test '{scenario}' timed out after {timeoutSeconds} seconds.");
                     throw new Win32Exception(error);
                 }
                 if (!Native.GetExitCodeProcess(process.Process, out uint code)) throw new Win32Exception();

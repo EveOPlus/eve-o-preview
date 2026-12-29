@@ -56,7 +56,9 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
     [InlineData("HoveredThumbnailRemoval")]
     [InlineData("ThumbnailMenuDismissal")]
     [InlineData("ThumbnailMenuOutsideClick")]
-    public Task OverlayWindowBehavior(string scenario) => PrivateDesktopRunner.RunAsync(scenario, output);
+    public Task OverlayWindowBehavior(string scenario) => scenario is "ThumbnailUndoLight" or "ThumbnailUndoDark"
+        ? PrivateDesktopRunner.RunAsync(scenario, output, timeoutSeconds: 90)
+        : PrivateDesktopRunner.RunAsync(scenario, output);
 
     internal static void RunScenario(string scenario)
     {
@@ -101,12 +103,23 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
             return Stub.Default(method.ReturnType);
         });
         var sentMessages = new List<object>();
+        using var resizeProfiles = scenario is "ThumbnailResize" or "ThumbnailSelectionDark" or "ThumbnailSelectionLight"
+            ? new ProfileWorkflowTests.Fixture(config) : null;
+        void SwitchAwayAndBack()
+        {
+            var original = resizeProfiles.Storage.CurrentProfile;
+            var other = resizeProfiles.Profiles.ProfileLocations.Single(profile => profile.FriendlyName == "Existing");
+            resizeProfiles.Switch(other).GetAwaiter().GetResult();
+            Assert.Empty(config.PerClientThumbnailSizes);
+            resizeProfiles.Switch(original).GetAwaiter().GetResult();
+        }
         bool failSave = false;
         var mediator = Stub.Create<IMediator>((method, args) =>
         {
             if (method.Name == "Send") sentMessages.Add(args[0]);
             if (failSave && args.FirstOrDefault() is EveOPreview.Mediator.Messages.SaveConfiguration)
                 return Task.FromException(new System.IO.IOException("Region save test failure"));
+            if (args.FirstOrDefault() is EveOPreview.Mediator.Messages.SaveConfiguration) resizeProfiles?.Storage.Save();
             return args.FirstOrDefault() is EveOPreview.Mediator.Messages.SetClientCycleSkipped skip
                 ? new EveOPreview.Mediator.Handlers.Thumbnails.SetClientCycleSkippedHandler(config).Handle(skip, default) : Stub.Default(method.ReturnType);
         });
@@ -519,6 +532,18 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     Assert.Equal(new Size(384, 216), config.ThumbnailSize);
                     Assert.Equal(new Size(500, 250), config.PerClientThumbnailSizes["EVE - Offline"]);
                     Assert.Equal(untouched, c.Bounds);
+                    var groupSaves = sentMessages.OfType<EveOPreview.Mediator.Messages.SaveConfiguration>().Count();
+                    StartGroup(a, "menuResizeSelected");
+                    DragBy(16, 9);
+                    Assert.Equal(groupSaves, sentMessages.OfType<EveOPreview.Mediator.Messages.SaveConfiguration>().Count());
+                    FinishGroup();
+                    Assert.Equal(groupSaves + 1, sentMessages.OfType<EveOPreview.Mediator.Messages.SaveConfiguration>().Count());
+                    SwitchAwayAndBack();
+                    Assert.Equal(a.ThumbnailSize, config.PerClientThumbnailSizes[a.Title]);
+                    Assert.Equal(b.ThumbnailSize, config.PerClientThumbnailSizes[b.Title]);
+                    StartGroup(a, "menuResizeSelected");
+                    DragBy(-16, -9);
+                    FinishGroup();
                     StartGroup(a, "menuResetSelectedAspectRatio");
                     Assert.Equal(new Size(320, 213), a.ThumbnailSize);
                     Assert.Equal(new Size(400, 200), b.ThumbnailSize);
@@ -576,8 +601,14 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     Menu(b).Close();
                     break;
                 case "ThumbnailResize":
+                    int resizeSaves = sentMessages.OfType<EveOPreview.Mediator.Messages.SaveConfiguration>().Count();
+                    manager.BeginThumbnailEdit(a.Id, ThumbnailEditKind.Geometry);
                     a.ThumbnailSize = new Size(320, 180);
                     a.ThumbnailResized(a.Id);
+                    manager.CompleteThumbnailEdit(a.Id);
+                    Assert.Equal(++resizeSaves, sentMessages.OfType<EveOPreview.Mediator.Messages.SaveConfiguration>().Count());
+                    SwitchAwayAndBack();
+                    Assert.Equal(a.ThumbnailSize, config.PerClientThumbnailSizes[a.Title]);
                     b.ThumbnailSize = new Size(400, 300);
                     b.ThumbnailResized(b.Id);
                     Assert.Equal(new Size(384, 216), c.ThumbnailSize);
@@ -585,6 +616,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     Assert.Equal(new Size(320, 180), config.PerClientThumbnailSizes[a.Title]);
                     config.PerClientThumbnailSizes["EVE - Offline"] = new Size(500, 250);
                     manager.BeginResizeAll(a.Id);
+                    manager.BeginThumbnailEdit(a.Id, ThumbnailEditKind.ResizeAll);
                     typeof(ThumbnailView).GetProperty("IsResizingAll").SetValue(a, true);
                     a.ThumbnailSize = new Size(480, 270);
                     a.ThumbnailResized(a.Id);
@@ -592,6 +624,12 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     Assert.Equal(new Size(576, 324), c.ThumbnailSize);
                     Assert.Equal(new Size(750, 375), config.PerClientThumbnailSizes["EVE - Offline"]);
                     Assert.Equal(new Size(576, 324), config.ThumbnailSize);
+                    Assert.Equal(resizeSaves, sentMessages.OfType<EveOPreview.Mediator.Messages.SaveConfiguration>().Count());
+                    manager.CompleteThumbnailEdit(a.Id);
+                    Assert.Equal(++resizeSaves, sentMessages.OfType<EveOPreview.Mediator.Messages.SaveConfiguration>().Count());
+                    SwitchAwayAndBack();
+                    Assert.Equal(new Size(576, 324), config.ThumbnailSize);
+                    Assert.Equal(new Size(750, 375), config.PerClientThumbnailSizes["EVE - Offline"]);
                     a.ThumbnailSize = new Size(640, 360);
                     a.ThumbnailResized(a.Id);
                     Assert.Equal(new Size(576, 324), a.ThumbnailSize);

@@ -238,10 +238,10 @@ Messages live under [Mediator/Messages](../../Eve-O-Preview/Mediator/Messages); 
 | `SetFpsLimiterEnabled` | Handler installs hooks if enabled, sends zero FPS targets if disabled |
 | `SetAudioSettings` | Handler installs/updates hooks, then sends mute settings to known clients |
 | `UpdateCpuAffinity` | Handler resolves active/next/previous HWNDs from the cache, calls CPU service |
-| `ResetAllCpuAffinity` | Handler resets the cache's known processes |
+| `ResetAllCpuAffinity` | Restores the original CPU sets of each process EVE-O placed, including clients temporarily absent from discovery. |
 | `ThumbnailListUpdated` | Handler adds/removes presenter descriptions and main-form list entries |
-| `ThumbnailConfiguredSizeUpdated` | Handler -> manager `UpdateThumbnailsSize` |
-| `ThumbnailActiveSizeUpdated` | Handler -> presenter `UpdateThumbnailSize`: synchronize view and configuration size under feedback suppression; normal saves persist it without committing unrelated workspace edits |
+| `ThumbnailConfiguredSizeUpdated` | The settings commit applies the manager's size limits, aspect rules and override scaling before saving the profile. |
+| `ThumbnailActiveSizeUpdated` | The presenter synchronizes the workspace size during a native resize. Completing an individual, selected-group or Resize all gesture saves the changed overrides and default together. |
 | `ThumbnailFrameSettingsUpdated` | Handler -> manager `UpdateThumbnailFrames` |
 | `ThumbnailFontTitleSettingsUpdated` | `ThumbnailTitleFontSettingsUpdatedHandler` -> manager `UpdateThumbnailTitleFont` |
 | `ThumbnailLocationUpdated` | Handler saves title/active-client-relative location, then sends `SaveConfiguration` |
@@ -282,7 +282,7 @@ Messages live under [Mediator/Messages](../../Eve-O-Preview/Mediator/Messages); 
 
 [ProfileManager](../../Eve-O-Preview/Configuration/Implementation/ProfileManager.cs) prefers an existing Profiles directory beside the executable, then LocalAppData, creating a root when needed. The modern Profiles page opens that resolved root in the system file manager through `profile-open-folder`, using `IProfileManager.ProfileRootDirectory`; the button and its search terms are localized. It ensures Default exists, protects Default from rename/delete, refreshes the cached locations, and keeps the shared selected location current after a rename. Clone saves current state first, including a fresh Default with no JSON yet. Profile names reject blank/trimmed, traversal, trailing-dot, invalid and reserved Windows names.
 
-[ConfigurationStorage](../../Eve-O-Preview/Configuration/Implementation/ConfigurationStorage.cs) loads into a fresh default candidate, ignores explicit nulls, applies restrictions and migrations, then populates the existing singleton. Invalid input returns false; ChangeSelectedProfile restores the previous location and does not publish a selected-profile notification. Missing files load defaults. A committed load whose hotkey subscriber fails is logged as a subscriber failure, not rolled back inconsistently. Load/save are serialized; saves write a temporary file and replace the destination only after writing succeeds.
+[ConfigurationStorage](../../Eve-O-Preview/Configuration/Implementation/ConfigurationStorage.cs) loads into a fresh default candidate, ignores explicit nulls, applies restrictions and migrations, then populates the existing singleton. Missing files load defaults. Omitted or null hide/minimize shortcuts clear the previous profile's bindings. An invalid switch keeps the previous profile active. If Default fails during startup, the workspace shows a save warning and the original file remains protected through ordinary saves and shutdown. Duplicate writes the current in-memory settings to a separate profile. Selecting a valid profile or repairing and reloading the original enables ordinary saves. A hotkey subscriber failure after a successful load is logged. Load and save are serialized, and files are replaced only after a temporary file has been written successfully.
 
 Version 1 migrates both old cycle groups while preserving clients with duplicate order values. Version 2 groups legacy client hotkeys with distinct incremented keys and stores ConfigVersion=3. Repeat load/save is covered by isolated workflow tests. Full `EVE - ...` titles and historical JSON names remain persisted identities.
 

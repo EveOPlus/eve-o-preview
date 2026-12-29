@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "تعذّر تحميل ملف التعريف هذا. احفظ التغييرات بإنشاء نسخة منه أو باختيار ملف تعريف آخر.",
   "Preserve client last position on logout": "الاحتفاظ بآخر موضع للعميل عند تسجيل الخروج",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "عند تفعيل تذكّر مواضع نوافذ اللعبة، يُحفظ موضع تسجيل الدخول الأول ويُستعاد. تحتفظ عمليات تسجيل الخروج اللاحقة ضمن العملية نفسها بالموضع الحالي دون تغيير التخطيط المحفوظ.",
   "Preserve thumbnail last position on logout": "الاحتفاظ بآخر موضع للصورة المصغرة عند تسجيل الخروج",

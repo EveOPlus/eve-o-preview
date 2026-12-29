@@ -24,5 +24,6 @@ namespace EveOPreview.Configuration
 
         bool Load();
         void Save();
+        void SaveCopy(string path);
     }
 }

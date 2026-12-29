@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "Не удалось загрузить этот профиль. Чтобы сохранить изменения, создайте его копию или выберите другой профиль.",
   "Preserve client last position on logout": "Сохранять положение клиента при выходе из персонажа",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "Если включено запоминание положения окон игры, сохраняет и восстанавливает начальное положение окна входа. Последующие выходы в том же процессе сохраняют текущее положение, не меняя сохранённую раскладку.",
   "Preserve thumbnail last position on logout": "Сохранять положение миниатюры при выходе из персонажа",

@@ -1,4 +1,5 @@
 {
+  "This profile could not be loaded. Duplicate it or select another profile to save changes.": "無法載入此設定檔。若要儲存變更，請複製此設定檔或選擇其他設定檔。",
   "Preserve client last position on logout": "登出角色時保留用戶端最後位置",
   "With game window positions enabled, save and restore the initial login position. Later logouts in the same process keep the current position without changing that saved layout.": "啟用記住遊戲視窗位置後，儲存並還原首次登入畫面的位置。同一程序之後登出角色時保留目前位置，不變更已儲存的配置。",
   "Preserve thumbnail last position on logout": "登出角色時保留縮圖最後位置",

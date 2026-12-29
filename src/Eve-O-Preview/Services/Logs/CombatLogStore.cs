@@ -273,10 +273,11 @@ public sealed partial class CombatLogStore : IDisposable
                         IncomingDamageTypes = x.DamageTypes, HasUnresolvedIncomingDamage = x.Unresolved }).ToArray(), recent, unrecognized);
     }
 
-    public void Prune(DateTimeOffset now, int retentionDays)
+    public bool Prune(DateTimeOffset now, int retentionDays)
     {
-        Execute("DELETE FROM entries WHERE timestamp < $before", ("$before", now.AddDays(-retentionDays).ToUnixTimeMilliseconds()));
-        Execute("DELETE FROM entries WHERE id IN (SELECT id FROM entries ORDER BY timestamp DESC,id DESC LIMIT -1 OFFSET $limit)", ("$limit", MaximumEntries));
+        int expired = Execute("DELETE FROM entries WHERE timestamp < $before", ("$before", now.AddDays(-retentionDays).ToUnixTimeMilliseconds()));
+        int excess = Execute("DELETE FROM entries WHERE id IN (SELECT id FROM entries ORDER BY timestamp DESC,id DESC LIMIT -1 OFFSET $limit)", ("$limit", MaximumEntries));
+        return expired > 0 || excess > 0;
     }
 
     /// <summary>Re-enrich only currently displayed damage after an SDE update.

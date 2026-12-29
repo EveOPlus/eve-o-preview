@@ -35,6 +35,8 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
     private readonly Dictionary<string, (string Path, DateTimeOffset Session, long Length)> _localTails = new(StringComparer.OrdinalIgnoreCase);
     private long _lastLocalProbe;
     private readonly Timer _clock;
+    private int _snapshotRequested;
+    private bool _snapshotNeedsTimer;
     private CombatLogSnapshot _snapshot;
     private CombatLogSnapshot _lastRealSnapshot;
     private CombatLogSettings _settings = new();
@@ -84,7 +86,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
         CurrentSystems = currentSystems ?? new();
         _snapshot = new("Starting", "", now(), preferences.CombatLogs.WindowSeconds, [], []);
         _lastRealSnapshot = _snapshot;
-        _clock = new Timer(_ => Wake(), null, Timeout.Infinite, Timeout.Infinite);
+        _clock = new Timer(_ => SignalWorker(), null, Timeout.Infinite, Timeout.Infinite);
         preferences.Changed += ConfigurationChanged;
         if (characters is not null) characters.Changed += Wake;
         if (catalog.StaticData is not null) catalog.StaticData.DataReplaced += StaticDataChanged;
@@ -117,7 +119,13 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
     public void Stop() { _running = false; ConfigurationChanged(); }
     private void ConfigurationChanged() { Interlocked.Exchange(ref _configurationDirty, 1); Wake(); }
     private void StaticDataChanged() { Interlocked.Exchange(ref _staticDataDirty, 1); Wake(); }
-    private void Wake() { if (!_disposed) _wake.Writer.TryWrite(true); }
+    private void Wake()
+    {
+        // A timer signal can already occupy the bounded channel when a real change arrives.
+        Interlocked.Exchange(ref _snapshotRequested, 1);
+        SignalWorker();
+    }
+    private void SignalWorker() { if (!_disposed) _wake.Writer.TryWrite(true); }
 
     private void Dirty(string path)
     {
@@ -138,6 +146,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
                 while (_wake.Reader.TryRead(out _)) { }
                 try
                 {
+                    bool publish = Interlocked.Exchange(ref _snapshotRequested, 0) != 0 || _snapshotNeedsTimer;
                     if (Interlocked.Exchange(ref _configurationDirty, 0) != 0) Configure();
                     // Disabled first-run workspaces have no database or worker I/O.
                     // Existing history remains readable; explicit commands can create it.
@@ -194,11 +203,14 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
                     }
                     else _dirty.Clear();
                     if (Stopwatch.GetElapsedTime(_lastPrune).TotalSeconds >= 60)
-                    { store?.Prune(_now(), _settings.RetentionDays); _lastPrune = Stopwatch.GetTimestamp(); }
+                    {
+                        if (store?.Prune(_now(), _settings.RetentionDays) == true) publish = true;
+                        _lastPrune = Stopwatch.GetTimestamp();
+                    }
                     AdvanceSimulation();
-                    // Bound UI work under a burst. The timer also wakes the small
-                    // Local-tail fallback; it never enumerates log directories.
-                    if (_dirty.IsEmpty || Stopwatch.GetElapsedTime(_lastPublish).TotalMilliseconds >= 100) PublishCurrent(store);
+                    // An idle Local tail needs another length check, but its snapshot is still current.
+                    if (!publish) ScheduleNextWake();
+                    else if (_dirty.IsEmpty || Stopwatch.GetElapsedTime(_lastPublish).TotalMilliseconds >= 100) PublishCurrent(store);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or System.Text.Json.JsonException)
                 {
@@ -429,8 +441,14 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
             || snapshot.Characters.Any(x => x.RepairRates.Any(r => r.PerSecond.Incoming > 0 || r.PerSecond.Outgoing > 0))
             || snapshot.RecentEntries.Any(x => x.Direction.HasValue && x.Timestamp > _now()));
         bool flashing = indicators?.Values.Any(x => x.Any is { } time && time.AddSeconds(_settings.FlashSeconds) > _now()) == true;
+        _snapshotNeedsTimer = live || flashing || IsSimulating;
+        ScheduleNextWake();
+    }
+
+    private void ScheduleNextWake()
+    {
         bool localTails = _settings.Enabled && _running && _localTails.Count > 0;
-        _clock.Change(live || flashing || IsSimulating || localTails ? 250 : Timeout.Infinite, Timeout.Infinite);
+        _clock.Change(_snapshotNeedsTimer || localTails ? 250 : Timeout.Infinite, Timeout.Infinite);
     }
     private void Notify()
     {

@@ -205,8 +205,8 @@ namespace EveOPreview.Configuration.Implementation
 
         public int ActiveClientHighlightThickness { get; set; }
 
-        public string ToggleHideActiveClientsHotkey { get; set; }
-        public string MinimizeAllClientsHotkey { get; set; }
+        public string ToggleHideActiveClientsHotkey { get; set; } = "";
+        public string MinimizeAllClientsHotkey { get; set; } = "";
         public string CycleLoginClientsHotkey { get; set; } = "";
         [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
         public List<string> PreviewApplications { get; set; } = new();

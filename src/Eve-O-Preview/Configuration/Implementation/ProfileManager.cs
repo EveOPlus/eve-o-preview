@@ -195,8 +195,11 @@ public class ProfileManager : IProfileManager
         try
         {
             // A fresh Default profile can exist only in memory until its first edit.
-            _mediator.Send(new SaveConfiguration()).GetAwaiter().GetResult();
-            CopyDirectory(currentProfile.FolderPath, destDir);
+            if (!currentProfile.LoadFailed)
+                _mediator.Send(new SaveConfiguration()).GetAwaiter().GetResult();
+            CopyDirectory(currentProfile.FolderPath, destDir, currentProfile.LoadFailed);
+            if (currentProfile.LoadFailed)
+                _mediator.Send(new SaveConfiguration { NewCopyPath = Path.Combine(destDir, BASE_FILENAME) }).GetAwaiter().GetResult();
 
             RefreshProfileLocations();
         }
@@ -289,7 +292,7 @@ public class ProfileManager : IProfileManager
         return candidateName;
     }
 
-    private void CopyDirectory(string sourceDir, string destDir)
+    private void CopyDirectory(string sourceDir, string destDir, bool skipUnreadableProfile)
     { 
         bool sourceExists = Directory.Exists(sourceDir);
         bool destDirExists = Directory.Exists(destDir);
@@ -306,6 +309,7 @@ public class ProfileManager : IProfileManager
             try
             {
                 string fileName = Path.GetFileName(filePath);
+                if (skipUnreadableProfile && fileName.Equals(BASE_FILENAME, StringComparison.OrdinalIgnoreCase)) continue;
                 string destPath = Path.Combine(destDir, fileName);
                 File.Copy(filePath, destPath, true);
             }

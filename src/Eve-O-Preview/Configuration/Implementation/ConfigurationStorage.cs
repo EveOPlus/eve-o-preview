@@ -65,7 +65,9 @@ namespace EveOPreview.Configuration.Implementation
                 try
                 {
                     _logger.WithCallerInfo().Information($"Loading configuration profile: {CurrentProfile.FriendlyName} at {CurrentProfile.FullPath}");
-                    string rawData = File.Exists(CurrentProfile.FullPath) ? File.ReadAllText(CurrentProfile.FullPath) : "{}";
+                    string rawData;
+                    try { rawData = File.ReadAllText(CurrentProfile.FullPath); }
+                    catch (FileNotFoundException) { rawData = "{}"; }
 
                     JsonSerializerSettings jsonSerializerSettings = new JsonSerializerSettings()
                     {
@@ -86,6 +88,7 @@ namespace EveOPreview.Configuration.Implementation
                     candidate.ApplyRestrictions();
                     JsonConvert.PopulateObject(JsonConvert.SerializeObject(candidate), _thumbnailConfiguration, jsonSerializerSettings);
                     _thumbnailConfiguration.SelectCycleSkipProfile(CurrentProfile.FullPath);
+                    CurrentProfile.LoadFailed = false;
                     // The candidate is committed. A subscriber failure must not report a
                     // failed load and roll the selected path back while retaining these settings.
                     try { _mediator.Send(new RefreshHotkeys()).GetAwaiter().GetResult(); }
@@ -94,6 +97,7 @@ namespace EveOPreview.Configuration.Implementation
                 }
                 catch (Exception ex)
                 {
+                    CurrentProfile.LoadFailed = true;
                     _logger.WithCallerInfo().Error(ex, "Unhandled exception while loading config.");
                     return false;
                 }
@@ -212,27 +216,38 @@ namespace EveOPreview.Configuration.Implementation
         {
             lock (_storageLock)
             {
-                _logger.Information($"Saving configuration profile: {CurrentProfile.FriendlyName} at {CurrentProfile.FullPath}");
-                var options = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
-                string rawData = JsonConvert.SerializeObject(this._thumbnailConfiguration, Formatting.Indented, options);
+                if (CurrentProfile.LoadFailed)
+                    throw new InvalidOperationException(ProfileLocation.LoadFailedMessage);
+                WriteProfile(CurrentProfile.FullPath, overwrite: true);
+            }
+        }
 
-                string tempPath = CurrentProfile.FullPath + ".tmp";
-                try
-                {
-                    File.WriteAllText(tempPath, rawData);
-                    File.Move(tempPath, CurrentProfile.FullPath, overwrite: true);
-                }
+        public void SaveCopy(string path)
+        {
+            lock (_storageLock) WriteProfile(path, overwrite: false);
+        }
+
+        private void WriteProfile(string path, bool overwrite)
+        {
+            _logger.Information("Saving configuration profile at {Path}", path);
+            var options = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
+            string rawData = JsonConvert.SerializeObject(_thumbnailConfiguration, Formatting.Indented, options);
+            string tempPath = path + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, rawData);
+                File.Move(tempPath, path, overwrite);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                _logger.Error(ex, "Failed to save profile {Path}", path);
+                throw;
+            }
+            finally
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    _logger.Error(ex, "Failed to save profile {Path}", CurrentProfile.FullPath);
-                    throw;
-                }
-                finally
-                {
-                    try { if (File.Exists(tempPath)) File.Delete(tempPath); }
-                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                    { _logger.Warning(ex, "Could not remove temporary profile file {Path}", tempPath); }
-                }
+                { _logger.Warning(ex, "Could not remove temporary profile file {Path}", tempPath); }
             }
         }
         
