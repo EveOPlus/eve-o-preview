@@ -170,12 +170,6 @@ namespace EveOPreview.Presenters
             this.LoadApplicationSettings();
             this.View.SetDocumentationUrl(MainFormPresenter.DOCUMENTATION_URL);
             this.View.SetVersionInfo(this.GetApplicationVersion());
-            if (this._configuration.MinimizeToTray)
-            {
-                _logger.Verbose("MainFormPresenter.Activate: Minimizing to tray on startup");
-                this.View.Minimize();
-            }
-
             _logger.Verbose("MainFormPresenter.Activate: Starting service");
             this._mediator.Send(new StartService());
             this._suppressSizeNotifications = false;

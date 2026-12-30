@@ -133,6 +133,8 @@ namespace EveOPreview
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 if (form.TryGetPlatformHandle()?.Handle == IntPtr.Zero)
                     throw new InvalidOperationException("The workspace native window was not created.");
+                if (!form.HasTrayIcon)
+                    throw new InvalidOperationException("The workspace tray icon was not attached to the Windows backend.");
                 var workspace = form.Workspace;
                 workspace.Measure(new Avalonia.Size(1180, 800));
                 workspace.Arrange(new Avalonia.Rect(0, 0, 1180, 800));

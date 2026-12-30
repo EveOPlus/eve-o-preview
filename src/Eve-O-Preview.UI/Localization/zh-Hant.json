@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows 無法註冊以下快捷鍵（可能已被保留或正在使用）：{0}",
   "Windows hotkeys": "Windows 快捷鍵",
   "Windows hotkeys enabled.": "已啟用 Windows 快捷鍵。",
+  "Import profile…": "匯入設定檔…",
+  "Export profile…": "匯出設定檔…",
+  "EVE-O Preview profile": "EVE-O Preview 設定檔",
+  "Imported {0}. Select it to load its settings.": "已匯入「{0}」。選取該設定檔即可載入其設定。",
+  "Profile exported.": "已匯出設定檔。",
+  "Choose a valid EVE-O Preview profile JSON file.": "請選擇有效的 EVE-O Preview 設定檔（JSON 格式）。",
+  "Choose a different JSON file outside the profiles folder.": "請在設定檔資料夾之外選擇其他 JSON 檔案。",
+  "Could not import the profile. Check the file and folder permissions.": "無法匯入設定檔。請檢查檔案和資料夾的存取權限。",
+  "Could not export the profile. Check the destination and folder permissions.": "無法匯出設定檔。請檢查儲存位置和資料夾的存取權限。",
   "Open profiles folder": "開啟設定檔資料夾"
 }

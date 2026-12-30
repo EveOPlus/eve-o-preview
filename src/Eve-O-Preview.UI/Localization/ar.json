@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "تعذر على Windows تسجيل هذه الاختصارات (قد تكون محجوزة أو قيد الاستخدام): {0}",
   "Windows hotkeys": "اختصارات Windows",
   "Windows hotkeys enabled.": "تم تشغيل اختصارات Windows.",
+  "Import profile…": "استيراد ملف تعريف…",
+  "Export profile…": "تصدير ملف تعريف…",
+  "EVE-O Preview profile": "ملف تعريف EVE-O Preview",
+  "Imported {0}. Select it to load its settings.": "تم استيراد «{0}». حدده لتحميل إعداداته.",
+  "Profile exported.": "تم تصدير ملف التعريف.",
+  "Choose a valid EVE-O Preview profile JSON file.": "اختر ملف JSON صالحًا لملف تعريف EVE-O Preview.",
+  "Choose a different JSON file outside the profiles folder.": "اختر ملف JSON آخر خارج مجلد ملفات التعريف.",
+  "Could not import the profile. Check the file and folder permissions.": "تعذّر استيراد ملف التعريف. تحقّق من أذونات الملف والمجلد.",
+  "Could not export the profile. Check the destination and folder permissions.": "تعذّر تصدير ملف التعريف. تحقّق من وجهة الحفظ وأذونات المجلد.",
   "Open profiles folder": "فتح مجلد ملفات التعريف"
 }

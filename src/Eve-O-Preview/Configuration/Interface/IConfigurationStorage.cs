@@ -15,6 +15,7 @@
 //along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using EveOPreview.Configuration.Model;
+using System.Threading.Tasks;
 
 namespace EveOPreview.Configuration
 {
@@ -25,5 +26,7 @@ namespace EveOPreview.Configuration
         bool Load();
         void Save();
         void SaveCopy(string path);
+        Task ExportProfileAsync(string path);
+        Task<string> ImportProfileAsync(string path);
     }
 }

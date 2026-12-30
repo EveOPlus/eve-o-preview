@@ -26,6 +26,7 @@ public interface IProfileManager
     List<ProfileLocation> ProfileLocations { get; }
     List<ProfileLocation> RefreshProfileLocations();
     ProfileLocation GetDefaultProfileLocation();
+    string CreateProfile(string name, string json);
     void CloneCurrentProfile();
     void DeleteCurrentProfile();
     void RenameCurrentProfile(RenameCurrentProfile request);

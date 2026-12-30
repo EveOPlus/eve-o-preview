@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "O Windows não conseguiu registrar estes atalhos (podem estar reservados ou em uso): {0}",
   "Windows hotkeys": "Atalhos do Windows",
   "Windows hotkeys enabled.": "Atalhos do Windows ativados.",
+  "Import profile…": "Importar perfil…",
+  "Export profile…": "Exportar perfil…",
+  "EVE-O Preview profile": "Perfil do EVE-O Preview",
+  "Imported {0}. Select it to load its settings.": "O perfil “{0}” foi importado. Selecione-o para carregar as configurações.",
+  "Profile exported.": "Perfil exportado.",
+  "Choose a valid EVE-O Preview profile JSON file.": "Escolha um arquivo JSON válido de perfil do EVE-O Preview.",
+  "Choose a different JSON file outside the profiles folder.": "Escolha outro arquivo JSON fora da pasta de perfis.",
+  "Could not import the profile. Check the file and folder permissions.": "Não foi possível importar o perfil. Verifique as permissões do arquivo e da pasta.",
+  "Could not export the profile. Check the destination and folder permissions.": "Não foi possível exportar o perfil. Verifique o destino e as permissões da pasta.",
   "Open profiles folder": "Abrir pasta de perfis"
 }

@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows tidak dapat mendaftarkan pintasan ini (mungkin dicadangkan atau sedang digunakan): {0}",
   "Windows hotkeys": "Pintasan Windows",
   "Windows hotkeys enabled.": "Pintasan Windows diaktifkan.",
+  "Import profile…": "Impor profil…",
+  "Export profile…": "Ekspor profil…",
+  "EVE-O Preview profile": "Profil EVE-O Preview",
+  "Imported {0}. Select it to load its settings.": "Profil “{0}” telah diimpor. Pilih profil ini untuk memuat pengaturannya.",
+  "Profile exported.": "Profil telah diekspor.",
+  "Choose a valid EVE-O Preview profile JSON file.": "Pilih file JSON profil EVE-O Preview yang valid.",
+  "Choose a different JSON file outside the profiles folder.": "Pilih file JSON lain di luar folder profil.",
+  "Could not import the profile. Check the file and folder permissions.": "Profil tidak dapat diimpor. Periksa izin file dan folder.",
+  "Could not export the profile. Check the destination and folder permissions.": "Profil tidak dapat diekspor. Periksa lokasi tujuan dan izin folder.",
   "Open profiles folder": "Buka folder profil"
 }

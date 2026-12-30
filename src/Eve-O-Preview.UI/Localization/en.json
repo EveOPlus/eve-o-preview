@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows could not register these shortcuts (they may be reserved or in use): {0}",
   "Windows hotkeys": "Windows hotkeys",
   "Windows hotkeys enabled.": "Windows hotkeys enabled.",
+  "Import profile…": "Import profile…",
+  "Export profile…": "Export profile…",
+  "EVE-O Preview profile": "EVE-O Preview profile",
+  "Imported {0}. Select it to load its settings.": "Imported {0}. Select it to load its settings.",
+  "Profile exported.": "Profile exported.",
+  "Choose a valid EVE-O Preview profile JSON file.": "Choose a valid EVE-O Preview profile JSON file.",
+  "Choose a different JSON file outside the profiles folder.": "Choose a different JSON file outside the profiles folder.",
+  "Could not import the profile. Check the file and folder permissions.": "Could not import the profile. Check the file and folder permissions.",
+  "Could not export the profile. Check the destination and folder permissions.": "Could not export the profile. Check the destination and folder permissions.",
   "Open profiles folder": "Open profiles folder"
 }

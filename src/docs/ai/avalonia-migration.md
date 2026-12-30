@@ -69,13 +69,13 @@ composition animations remain specific to capable renderers.
 
 | Check | Evidence and scope |
 | --- | --- |
-| Serial xUnit | All 569 passed with private desktop workers enabled, including [source transitions](#source-window-transitions), lagged foreground events and polls, ordered repeat in both directions, priority, cancellation and outgoing minimize coalescing. |
+| Serial xUnit | All 583 passed with private desktop workers enabled, including profile transfer, visible startup and tray restoration, [source transitions](#source-window-transitions), lagged foreground events and polls, ordered repeat in both directions, priority, cancellation and outgoing minimize coalescing. |
 | Headless workspace | 399 production UI renders across Light, Dark, Legacy and 18 languages, including RTL, settings, profiles, commands and draft retention. |
 | Portable overlay | Passed title styles, marker-only scenes, stats, idle rendering, pulse and shake expiration, clipping, hide/show and icon rendering for 32 platforms and three repair symbols at 12, 16 and 24 px. |
 | Desktop compositor | 52 host and 13 source-lifetime checks passed. Readback after forced device loss preserved 338/338 title pixels, a 9 px horizontal and 5 px vertical inset and all four edges before maintenance. Verified hit targets, opacity, hidden glyph changes, renderer switching, source exit and same-title reconnect. |
 | Mixed DPI | Three instrumented passes of 518 checks in 48 stages each. Three displays at 96, 96 and 144 DPI included negative coordinates. Framed and borderless cases covered 337 × 191 clients, 2× zoom and saved geometry reload. Each pass retained all 358 sampled title pixels, balanced 14 DWM registrations and had zero failed updates. |
 | Guarded pointer and highlight | 17 checks passed on two synthetic clients, including title and image clicks, hover, hold-drag, Move, Resize individual, Shift-resize and cleanup. Both 1 px and 5 px highlights kept their configured colors through full tint and expiry. Both original DWM registrations survived. |
-| Single-file executable | Isolated framework-dependent win-x64 Release executable, 37,302,179 bytes. Both validation modes exited 0. All 17 desktop checks passed, including three themes, SQLite, live DWM and static fixtures, restoration and loaded assembly exclusions. Runtime configuration requires only Microsoft.NETCore.App 11. |
+| Single-file executable | Both validation modes exited 0 for the isolated framework-dependent win-x64 Release executable. All 20 desktop checks passed, including Explorer tray registration, a simulated tray click, three themes, SQLite, live DWM and static fixtures, restoration and loaded assembly exclusions. Runtime configuration requires only Microsoft.NETCore.App 11. |
 
 Native-only discovery and resource probes run without starting an unrelated
 Avalonia compositor. The resource fixture shows its form without activation.

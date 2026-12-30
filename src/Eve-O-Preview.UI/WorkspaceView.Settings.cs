@@ -197,12 +197,14 @@ public sealed partial class WorkspaceView
         var showGlobalShortcuts = "hide all show all minimize all minimise all global hotkey keyboard shortcuts ToggleHideAllActiveHotkey MinimizeAllClientsHotkey".Contains(_query, StringComparison.OrdinalIgnoreCase)
             || !_theme.Legacy && _localization.Contains(L("Cycle login clients") + " login logon account username pid CycleLoginClientsHotkey", _query);
         bool showGroupLogin = !_theme.Legacy && _localization.Contains(L("Include login clients") + " group login logon account character order IncludeLoginClients", _query);
+        var queryWords = _query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var profileFiles = $"{L("Import profile…")} {L("Export profile…")} {L("Open profiles folder")} import export backup back up restore json open profiles folder directory location saved files";
+        bool showProfileFiles = !_theme.Legacy && queryWords.All(word => _localization.Contains(profileFiles, word));
         var featureMatches = routes.Where(r => r.Item2.Contains(_query, StringComparison.OrdinalIgnoreCase) || _localization.Contains(L(r.Item2), _query)
             || r.Item1 == "Clients" && !_theme.Legacy && _localization.Contains(L("Other applications") + " application process executable non eve thumbnail", _query)
             || r.Item1 == "Appearance" && _localization.Contains(L("Language") + " language", _query)
-            || r.Item1 == "Profiles" && !_theme.Legacy && _localization.Contains(L("Open profiles folder") + " open profiles folder directory location saved files", _query)
+            || r.Item1 == "Profiles" && showProfileFiles
             || r.Item1 == "ClientSettings" && "PriorityClients PerClientActiveClientHighlightColor priority border minimization exceptions offline".Contains(_query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var queryWords = _query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var sectionMatches = _modules.Where(_ => !_theme.Legacy).SelectMany(module => module.SearchTargets.Select(target => (module, target)))
             .Where(x => queryWords.All(word =>
                 _localization.Contains(string.Join(" ", x.target.Keywords.Prepend(x.target.Title).Prepend(x.module.Title)), word)
@@ -224,7 +226,11 @@ public sealed partial class WorkspaceView
         if (showGlobalShortcuts) AddGlobalHotkeys();
         if (showGroupLogin)
             _page.Children.Add(ActionButton(L("Include login clients"), () => { _showGlobalShortcuts = false; Navigate("Switching"); }, "search-group-login-clients"));
-        foreach (var route in featureMatches) _page.Children.Add(ActionButton(F($"Open {L(route.Item2)}  →"), () => Navigate(route.Item1)));
+        foreach (var route in featureMatches)
+        {
+            var label = route.Item1 == "Profiles" && showProfileFiles ? L("Profiles") : L(route.Item2);
+            _page.Children.Add(ActionButton(F($"Open {label}  →"), () => Navigate(route.Item1), route.Item1 == "Profiles" ? "search-open-profiles" : null));
+        }
         foreach (var (module, target) in sectionMatches)
             _page.Children.Add(ActionButton(F($"Open {L(module.Title) + " - " + L(target.Title)}  →"),
                 () => { target.PrepareNavigation(); Navigate(module.Id); }, "search-module-" + module.Id + "-" + target.Id));

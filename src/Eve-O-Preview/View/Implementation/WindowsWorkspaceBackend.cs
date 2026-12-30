@@ -217,6 +217,9 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
                     await _mediator.Send(new ChangeSelectedProfile(profile));
                     if (_storage.CurrentProfile?.FullPath != profile.FullPath) return CommandResult.Error("The profile could not be loaded. Your current profile is still active.");
                     break;
+                case "profile-import":
+                case "profile-export":
+                    return await TransferProfileAsync((_view as Avalonia.Controls.Window)?.StorageProvider, command.Action == "profile-export");
                 case "profile-open-folder":
                     Process.Start(new ProcessStartInfo(_profiles.ProfileRootDirectory) { UseShellExecute = true });
                     break;

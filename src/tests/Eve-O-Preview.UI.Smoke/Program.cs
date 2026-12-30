@@ -66,6 +66,13 @@ internal static partial class Program
                 Require(ShowsWarning(), "The unreadable-profile warning must be visible in " + theme);
                 Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-profile-recovery.png"));
                 renders++;
+                view.Navigate("Profiles"); Flush();
+                if (theme == "Legacy")
+                    Require(!view.GetVisualDescendants().Any(c => c.Name is "import-profile" or "export-profile"),
+                        "Legacy must keep its original profile controls.");
+                else
+                    Require(!FindControl<Button>(view, "export-profile").IsEnabled && FindControl<Button>(view, "import-profile").IsEnabled,
+                        "An unreadable profile must allow import and prevent exporting fallback settings.");
                 backend.SetProfileSaveWarning(null);
                 Flush();
                 Require(!ShowsWarning(), "Loading a writable profile must clear the recovery warning in " + theme);
@@ -248,6 +255,20 @@ internal static partial class Program
             renders++;
             OpenProfileManagement(view);
             Require(view.HasUnappliedEdits, "Opening profile management must preserve unapplied edits.");
+            var activeProfile = backend.Read().ProfileName;
+            int beforeTransfer = backend.Commands.Count;
+            Click(view, "export-profile");
+            Click(view, "import-profile");
+            Require(backend.Commands.Skip(beforeTransfer).SequenceEqual([new WorkspaceCommand("profile-export"), new WorkspaceCommand("profile-import")]),
+                "Profile file actions must each send one command without applying drafts or switching profiles.");
+            Require(backend.Read().ProfileName == activeProfile && FindControl<Button>(view, "load-profile-Imported fleet").IsEnabled,
+                "The imported profile must be available to load while the current profile stays active.");
+            foreach (string query in new[] { "backup", "restore profile", "json" })
+            {
+                FindControl<TextBox>(view, "search-settings").Text = query; Flush();
+                Click(view, "search-open-profiles");
+                Require(FindControl<Button>(view, "export-profile").IsEnabled, "Profile file search failed for " + query);
+            }
             view.Navigate("Appearance");
             view.Navigate("FpsAudio");
             Flush();

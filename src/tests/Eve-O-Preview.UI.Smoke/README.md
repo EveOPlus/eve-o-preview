@@ -23,8 +23,11 @@ availability, rejects invalid FPS input, retains drafts across page navigation,
 exercises an FPS editor command, and searches directly for an audio setting.
 It also changes a profile accent and switches profiles through production
 controls, checking the visible header accent and independent global theme. The
-modern profile dropdown includes Manage profiles below a divider; opening it
-retains the selected profile and unapplied edits. Open dropdowns are captured in
+modern profile dropdown includes Manage profiles below a divider. Opening it
+retains the selected profile and unapplied edits. Import and export checks cover
+command routing, drafts, the refreshed profile list, unreadable-profile protection
+and localized search at minimum width. The smoke backend simulates adding a new
+profile without opening native file dialogs. Open dropdowns are captured in
 Light and Dark for text-contrast review. Popup captures use the containing
 Avalonia top-level and the explicit PNG encoder. See the [migration report](../../docs/ai/avalonia-migration.md)
 for the verified render count and native checks.

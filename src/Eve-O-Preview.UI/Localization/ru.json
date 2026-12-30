@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows не удалось зарегистрировать эти сочетания (они могут быть зарезервированы или уже используются): {0}",
   "Windows hotkeys": "Горячие клавиши Windows",
   "Windows hotkeys enabled.": "Горячие клавиши Windows включены.",
+  "Import profile…": "Импортировать профиль…",
+  "Export profile…": "Экспортировать профиль…",
+  "EVE-O Preview profile": "Профиль EVE-O Preview",
+  "Imported {0}. Select it to load its settings.": "Профиль «{0}» импортирован. Выберите его, чтобы загрузить настройки.",
+  "Profile exported.": "Профиль экспортирован.",
+  "Choose a valid EVE-O Preview profile JSON file.": "Выберите корректный JSON-файл профиля EVE-O Preview.",
+  "Choose a different JSON file outside the profiles folder.": "Выберите другой JSON-файл вне папки профилей.",
+  "Could not import the profile. Check the file and folder permissions.": "Не удалось импортировать профиль. Проверьте права доступа к файлу и папке.",
+  "Could not export the profile. Check the destination and folder permissions.": "Не удалось экспортировать профиль. Проверьте путь сохранения и права доступа к папке.",
   "Open profiles folder": "Открыть папку профилей"
 }

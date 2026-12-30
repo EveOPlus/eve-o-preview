@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows bu kısayolları kaydedemedi (ayrılmış veya kullanımda olabilirler): {0}",
   "Windows hotkeys": "Windows kısayolları",
   "Windows hotkeys enabled.": "Windows kısayolları etkin.",
+  "Import profile…": "Profili içe aktar…",
+  "Export profile…": "Profili dışa aktar…",
+  "EVE-O Preview profile": "EVE-O Preview profili",
+  "Imported {0}. Select it to load its settings.": "“{0}” profili içe aktarıldı. Ayarlarını yüklemek için bu profili seçin.",
+  "Profile exported.": "Profil dışa aktarıldı.",
+  "Choose a valid EVE-O Preview profile JSON file.": "Geçerli bir EVE-O Preview profil JSON dosyası seçin.",
+  "Choose a different JSON file outside the profiles folder.": "Profil klasörünün dışında başka bir JSON dosyası seçin.",
+  "Could not import the profile. Check the file and folder permissions.": "Profil içe aktarılamadı. Dosya ve klasör izinlerini kontrol edin.",
+  "Could not export the profile. Check the destination and folder permissions.": "Profil dışa aktarılamadı. Kayıt konumunu ve klasör izinlerini kontrol edin.",
   "Open profiles folder": "Profil klasörünü aç"
 }

@@ -165,6 +165,12 @@ resource check still requires the handle delta across 200 polls to stay within
 10 handles in either direction. Pipe tests cover both old/new audio protocols and response
 timeouts. The current complete suite and migration evidence are recorded in [the migration report](../../docs/ai/avalonia-migration.md).
 
+Profile transfer tests round-trip an applied profile through temporary JSON files,
+including offline layouts, regions, shortcuts, visibility, FPS and audio settings.
+They check name collisions, invalid input, managed destinations, locked backups
+and recovery from an unreadable Default. A simulated Avalonia storage provider
+checks picker options and cancellation. Native file dialogs require a desktop check.
+
 The workspace cases cover
 global preference persistence and portable/fallback locations, preservation of
 future global settings, theme validation, actual profile-file accent round trips,
@@ -176,6 +182,11 @@ hide/show and disposal without starting the presenter or native services. It
 also establishes a nonzero active simulated client before refreshing an
 inactive workspace, verifies native active/foreground handles remain unchanged,
 and checks that close can cancel or discard unapplied edits.
+
+The `workspace-tray` worker uses the production presenter with a fresh Default
+profile and counts service starts without starting native services. It checks
+visible startup, minimize and **X** to tray, restoration of the same native
+window via a simulated tray click, one service start and icon disposal on Exit.
 
 Three visual cases capture the original MainForm tabs and control metrics,
 compare preview pixels against actual native title/highlight rendering, and
@@ -204,7 +215,7 @@ registrations with real configuration services and an isolated profile root on a
 private desktop. It does not start native services. In-process composition cannot
 establish which DLL a standalone build or single-file bundle will load: Cake also
 runs the host's `--validate-workspace` mode from a directory containing only the
-published executable, exercising UI resources and native rendering dependencies.
+published executable, exercising UI resources, tray attachment and native rendering dependencies.
 
 `CharacterPortraitCacheTests` checks deduplicated downloads, character-ID filenames,
 reuse after restarting, weekly background refresh, and retention/backoff on failed

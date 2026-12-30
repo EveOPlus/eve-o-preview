@@ -25,6 +25,7 @@ namespace EveOPreview.Configuration.Implementation
 {
     sealed class ThumbnailConfiguration : IThumbnailConfiguration
     {
+        public const int CurrentVersion = 3;
         #region Private fields
         private bool _enablePerClientThumbnailLayouts;
         private bool _enableClientLayoutTracking;
@@ -40,7 +41,7 @@ namespace EveOPreview.Configuration.Implementation
 
         public ThumbnailConfiguration()
         {
-            this.ConfigVersion = 3;
+            this.ConfigVersion = CurrentVersion;
 
             this.CycleGroups = new List<CycleGroup>();
 
@@ -400,6 +401,7 @@ namespace EveOPreview.Configuration.Implementation
             ClientLayout ??= new Dictionary<string, ClientLayout>();
             DisableThumbnail ??= new Dictionary<string, bool>();
             PriorityClients ??= new List<string>();
+            PriorityClients.RemoveAll(string.IsNullOrWhiteSpace);
             FpsLimiterSettings ??= new FpsLimiterSettings();
             FpsLimiterSettings.FpsFocused = Math.Clamp(FpsLimiterSettings.FpsFocused, 0, 1000);
             FpsLimiterSettings.FpsBackground = Math.Clamp(FpsLimiterSettings.FpsBackground, 0, 1000);
@@ -444,7 +446,8 @@ namespace EveOPreview.Configuration.Implementation
             this.ThumbnailRefreshPeriod = ThumbnailConfiguration.ApplyRestrictions(this.ThumbnailRefreshPeriod, 300, 1000);
             this.ThumbnailSize = new Size(ThumbnailConfiguration.ApplyRestrictions(this.ThumbnailSize.Width, this.ThumbnailMinimumSize.Width, this.ThumbnailMaximumSize.Width),
                 ThumbnailConfiguration.ApplyRestrictions(this.ThumbnailSize.Height, this.ThumbnailMinimumSize.Height, this.ThumbnailMaximumSize.Height));
-            this.ThumbnailOpacity = ThumbnailConfiguration.ApplyRestrictions((int)(this.ThumbnailOpacity * 100.00), 20, 100) / 100.00;
+            // Saving through the presenter can turn 58% into 0.57999998. Keep whole percentages stable across reloads.
+            this.ThumbnailOpacity = ThumbnailConfiguration.ApplyRestrictions((int)Math.Round(this.ThumbnailOpacity * 100.00), 20, 100) / 100.00;
             this.ThumbnailZoomFactor = ThumbnailConfiguration.ApplyRestrictions(this.ThumbnailZoomFactor, 2, 10);
             this.ActiveClientHighlightThickness = ThumbnailConfiguration.ApplyRestrictions(this.ActiveClientHighlightThickness, 1, 6);
         }

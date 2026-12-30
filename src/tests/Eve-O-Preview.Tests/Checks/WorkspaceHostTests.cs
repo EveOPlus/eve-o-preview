@@ -13,6 +13,9 @@ using EveOPreview.Configuration;
 using EveOPreview.Configuration.Implementation;
 using EveOPreview.Configuration.Interface;
 using EveOPreview.Configuration.Model;
+using EveOPreview.Mediator.Messages;
+using EveOPreview.Presenters;
+using EveOPreview.Services.Interface;
 using EveOPreview.Tests.Infrastructure;
 using EveOPreview.UI;
 using EveOPreview.View;
@@ -29,6 +32,60 @@ public sealed class WorkspaceHostTests(ITestOutputHelper output)
     [Fact]
     public Task PortableWorkspaceEmbedsInWindowsAndSurvivesThemeAndVisibilityChanges() =>
         PrivateDesktopRunner.RunAsync("workspace-host", output);
+
+    [Fact]
+    public Task DefaultWorkspaceOpensThenMinimizesAndRestoresThroughTheTray() =>
+        PrivateDesktopRunner.RunAsync("workspace-tray", output);
+
+    internal static void CheckTrayStartup()
+    {
+        using var fixture = new ProfileWorkflowTests.Fixture();
+        using var logger = new LoggerConfiguration().CreateLogger();
+        using var lifetime = new ClassicDesktopStyleApplicationLifetime();
+        int starts = 0;
+        var mediator = Stub.Create<IMediator>((method, args) =>
+        {
+            if (args.FirstOrDefault() is GetCurrentProfileLocation) return Task.FromResult(fixture.Storage.CurrentProfile);
+            if (args.FirstOrDefault() is ChangeSelectedProfile change) return fixture.Switch(change.NewProfileLocation);
+            if (args.FirstOrDefault() is StartService) starts++;
+            return Stub.Default(method.ReturnType);
+        });
+        using var form = new WorkspaceWindow(lifetime, logger, mediator, fixture.Storage, fixture.Config, fixture.Profiles,
+            fixture.Preferences, Stub.Create<IWorkspacePortraitProvider>((_, _) => Task.FromResult<byte[]>(null)));
+        _ = new MainFormPresenter(Stub.Create<IApplicationController>(), form, mediator, fixture.Config,
+            fixture.Storage, Stub.Create<IGlobalEvents>(), fixture.Profiles, logger);
+        form.Show();
+        Pump();
+        var handle = form.TryGetPlatformHandle()!.Handle;
+        Assert.True(form.MinimizeToTray);
+        Assert.True(form.IsVisible && form.ShowInTaskbar && Native.IsWindowVisible(handle) && !Native.IsIconic(handle),
+            "A fresh Default profile must open the settings window, even with minimize-to-tray enabled.");
+        var icons = TrayIcon.GetIcons(Avalonia.Application.Current!);
+        Assert.NotNull(icons);
+        var tray = Assert.Single(icons);
+        Assert.True(tray.IsVisible);
+        Assert.NotNull(tray.NativeMenuExporter);
+
+        foreach (Action hide in new Action[] { form.Minimize, form.Close })
+        {
+            hide();
+            Pump();
+            Assert.False(form.IsVisible);
+            Assert.False(Native.IsWindowVisible(handle));
+            Assert.Same(tray, Assert.Single(icons));
+            // Avalonia 12.2.2 Win32: first icon in this worker, WM_LBUTTONUP on the dispatcher HWND.
+            SendMessage(form.SessionMessageWindow, 0x0800, new IntPtr(1), new IntPtr(0x0202));
+            TestAvalonia.PumpUntil(() => form.IsVisible && !Native.IsIconic(handle));
+            Assert.True(Native.IsWindowVisible(handle));
+            Assert.Equal(handle, form.TryGetPlatformHandle()!.Handle);
+            Assert.Equal(1, starts);
+        }
+
+        form.ApplicationExitRequested();
+        TestAvalonia.PumpUntil(() => form.IsDisposed);
+        Assert.Empty(icons);
+        Assert.Null(tray.NativeMenuExporter);
+    }
 
     [Fact]
     public Task WorkspaceTracksDpiChangesWithoutReplacingContentOrLosingDrafts() =>
@@ -308,6 +365,8 @@ public sealed class WorkspaceHostTests(ITestOutputHelper output)
     }
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr parameter, ref DpiRectangle rectangle);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr parameter, IntPtr data);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out DpiRectangle rectangle);
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out DpiRectangle rectangle);
 

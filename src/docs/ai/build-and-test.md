@@ -86,8 +86,8 @@ Read the [test README](../../tests/Eve-O-Preview.Tests/README.md),
 
 | Area | Current coverage |
 | --- | --- |
-| Workspace/configuration | Production Autofac graph, all three themes, preferences, profile clone/rename/load rollback, draft guards, resize persistence, localization, fractional font/outline rendering and grouped Apply. |
-| Lifetime | Tray/Exit, overlapping stop/save, blocked diagnostics, query/cancel/confirmed session messages through workspace and Avalonia message HWND. No actual Windows shutdown. |
+| Workspace/configuration | Production Autofac graph, all three themes, preferences, profile clone/rename/load rollback, JSON import/export with temporary files and simulated pickers, draft guards, resize persistence, localization, fractional font/outline rendering and grouped Apply. |
+| Lifetime | Visible startup, minimize and close to tray, restore without restarting services, Exit, overlapping stop/save, blocked diagnostics, query/cancel/confirmed session messages through workspace and Avalonia message HWND. No actual Windows shutdown. |
 | Thumbnail/input | Nonactivation, immediate focus requests, MRU/z-order recovery, menu order/palettes/second click, live/static views, individual/group resize, shared aspect lock, single-client ratio reset, profile size persistence, hover, resize/move snap/breakaway, synthetic DPI transitions and retained DWM relationships. |
 | Graphics | Historical glyph reference pixels, border geometry, retained resources, alerts, changed-scene uploads, fallback and injected device-loss recovery. Interactive readback separately verifies compositor order/opacity. |
 | Hotkeys/pointer | Both input modes, exhaustive legacy shortcut numeric/string compatibility, capture cleanup, bounded/coalesced pointer queue and zero-allocation motion ingestion. |
@@ -175,13 +175,16 @@ $validation = Start-Process -FilePath '.\bin\publish-check\package\EVE-O Preview
 $validation.ExitCode
 ```
 
---validate-workspace resolves the production graph against an isolated temporary
-profile and opens/renders/closes the workspace. --validate-desktop runs the actual
-Avalonia loop with isolated settings, theme captures, SQLite and owned synthetic
-source/live/static previews. It checks native graphics, retained HWNDs and loaded
-forbidden assemblies, writes JSON/PNGs and exits. Neither mode discovers/injects
-games or changes personal profiles. Start-Process -Wait is necessary for WinExe;
-direct PowerShell invocation can return before validation finishes.
+`--validate-workspace` resolves the production graph against an isolated temporary
+profile, checks the native tray adapter and opens, renders and closes the workspace.
+`--validate-desktop` runs the Avalonia loop with isolated settings, theme captures,
+SQLite and owned synthetic source/live/static previews. It checks normal startup
+state and, when Explorer is present, tray registration via `Shell_NotifyIconGetRect`.
+It simulates a tray click through the Avalonia dispatcher HWND and checks native
+window visibility after restore. It also checks native graphics, retained HWNDs
+and loaded forbidden assemblies, writes JSON/PNGs and exits. Neither mode discovers
+or injects games or changes personal profiles. Use `Start-Process -Wait` for WinExe
+because direct PowerShell invocation can return before validation finishes.
 
 Inspect resolved dependencies and the fresh package; development output with loose
 DLLs is not standalone validation. Robin remains an adjacent native DLL with the

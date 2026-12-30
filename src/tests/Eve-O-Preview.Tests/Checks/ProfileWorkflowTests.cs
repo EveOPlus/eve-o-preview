@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Platform.Storage;
 using EveOPreview.Configuration;
 using EveOPreview.Configuration.Implementation;
 using EveOPreview.Configuration.Interface;
@@ -24,6 +25,192 @@ namespace EveOPreview.Tests.Checks;
 public sealed class ProfileWorkflowTests
 {
     private static readonly Assembly App = typeof(ThumbnailView).Assembly;
+
+    [Fact]
+    public async Task ExportAndImportRoundTripTheWholeAppliedProfileWithoutSwitching()
+    {
+        using var fixture = new Fixture("""{"ConfigVersion":1,"Theme":"Light","UiLanguage":"de"}""");
+        var original = fixture.Storage.CurrentProfile;
+        await fixture.Switch(original);
+        var config = fixture.Config;
+        const string pilot = "EVE - Pilot One";
+        const string second = "EVE - Pilot Two";
+        config.UiAccentColor = "#AABBCC";
+        config.ThumbnailOpacity = .58f;
+        config.FpsLimiterSettings.FpsFocused = 88;
+        config.AudioMuteSettings.CustomMutedEventIds = [7, 11];
+        config.TitleFontSettings.Size = 18.5f;
+        config.UseWindowsHotkeys = true;
+        config.CycleGroups.Add(new CycleGroup { Description = "Fleet", IncludeLoginClients = true,
+            ClientsOrder = { [1] = second, [2] = pilot }, ForwardHotkeys = ["F9"] });
+        config.ToggleThumbnail(pilot, true);
+        config.SetPriorityClient(pilot, true);
+        config.SetThumbnailLocation(pilot, "", new(-222, 455));
+        config.EnablePerClientThumbnailLayouts = true;
+        config.SetThumbnailLocation(pilot, second, new(300, 500));
+        config.EnableClientLayoutTracking = true;
+        config.SetClientLayout(pilot, new ClientLayout(-1920, 0, 1920, 1080, true));
+        config.PerClientThumbnailSizes[pilot] = new(400, 250);
+        config.ThumbnailRegions.Add(new() { Id = "r", Name = "Left", X = -300 });
+        config.ClientRegionAssignments[second] = "r";
+        config.PreviewApplications = ["notepad"];
+        config.SetClientCycleSkipped(pilot, true);
+        config.IsTemporarilyHidingAllThumbnails = true;
+        string file = Path.Combine(fixture.DirectoryPath, "Default.json");
+        File.WriteAllText(file, "previous backup");
+        File.WriteAllText(file + ".tmp", "unrelated");
+        await fixture.Storage.ExportProfileAsync(file);
+        Assert.False(File.Exists(original.FullPath));
+        Assert.Equal("unrelated", File.ReadAllText(file + ".tmp"));
+        string backup = File.ReadAllText(file);
+        var saved = JObject.Parse(backup);
+        Assert.Null(saved["Theme"]);
+        Assert.Null(saved["IsTemporarilyHidingAllThumbnails"]);
+        Assert.Null(saved["CycleGroups"][0]["ForwardHotkeysParsedAndOrdered"]);
+        fixture.Storage.Save();
+        Assert.Equal(File.ReadAllText(original.FullPath), backup);
+
+        config.UiAccentColor = "#112233";
+        config.CycleGroups.Clear();
+        var groups = config.CycleGroups;
+        fixture.Storage.Save();
+        string before = File.ReadAllText(original.FullPath);
+        string imported = await fixture.Storage.ImportProfileAsync(file);
+        Assert.Equal("Default (2)", imported);
+        Assert.Equal("Default (3)", await fixture.Storage.ImportProfileAsync(file));
+        Assert.Same(original, fixture.Storage.CurrentProfile);
+        Assert.Same(groups, config.CycleGroups);
+        Assert.Empty(config.CycleGroups);
+        Assert.True(config.IsClientCycleSkipped(pilot));
+        Assert.Equal("#112233", config.UiAccentColor);
+        Assert.Equal(before, File.ReadAllText(original.FullPath));
+        var copy = fixture.Profiles.ProfileLocations.Single(p => p.FriendlyName == imported);
+        Assert.Equal(backup, File.ReadAllText(copy.FullPath));
+        File.Delete(file);
+        await fixture.Switch(copy);
+        Assert.Same(copy, fixture.Storage.CurrentProfile);
+        Assert.Equal("#AABBCC", config.UiAccentColor);
+        Assert.Equal(.58, config.ThumbnailOpacity);
+        Assert.Equal(88, config.FpsLimiterSettings.FpsFocused);
+        Assert.Equal(new uint[] { 7, 11 }, config.AudioMuteSettings.CustomMutedEventIds);
+        Assert.Equal(18.5f, config.TitleFontSettings.Size);
+        Assert.True(config.UseWindowsHotkeys);
+        var group = Assert.Single(config.CycleGroups);
+        Assert.True(group.IncludeLoginClients);
+        Assert.Equal(new[] { second, pilot }, group.ClientsOrder.Values);
+        Assert.Equal(Input.ShortcutKeys.F9, Assert.Single(group.ForwardHotkeysParsedAndOrdered));
+        Assert.True(config.IsThumbnailIndividuallyDisabled(pilot));
+        Assert.True(config.IsPriorityClient(pilot));
+        Assert.Equal(new System.Drawing.Point(-222, 455), config.GetThumbnailLocation(pilot, "", default));
+        Assert.Equal(new System.Drawing.Point(300, 500), config.GetThumbnailLocation(pilot, second, default));
+        Assert.Equal(-1920, config.GetClientLayout(pilot).X);
+        Assert.Equal(new System.Drawing.Size(400, 250), config.GetThumbnailSize(pilot));
+        Assert.Equal("Left", config.GetThumbnailRegion(second).Name);
+        Assert.Equal("notepad", Assert.Single(config.PreviewApplications));
+        Assert.False(config.IsClientCycleSkipped(pilot));
+        Assert.Equal("Light", fixture.Preferences.Theme);
+        Assert.Equal("de", fixture.Preferences.UiLanguage);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"ConfigVersion":1,"Theme":"Light","UseWindowsHotkeys":true}""")]
+    [InlineData("""{"ConfigVersion":3,"IsTemporarilyHidingAllThumbnails":true}""")]
+    [InlineData("""{"ConfigVersion":3,"ClientHotkey":"wrong version"}""")]
+    [InlineData("""{"ThumbnailSize":"400, 250","ThumbnailSize":"600, 300"}""")]
+    [InlineData("""{"ConfigVersion":999,"CycleGroups":[]}""")]
+    [InlineData("""{"UiAccentColor":"#123456","ThumbnailSize":"invalid"}""")]
+    [InlineData("""{"CycleGroups":[{"ClientsOrder":{"invalid":"EVE - Pilot"}}]}""")]
+    public async Task InvalidImportsNeverPublishAProfileOrChangeLiveSettings(string json)
+    {
+        using var fixture = new Fixture();
+        var active = fixture.Storage.CurrentProfile;
+        var locations = fixture.Profiles.ProfileLocations;
+        string file = Path.Combine(fixture.DirectoryPath, "Invalid.json");
+        File.WriteAllText(file, json);
+        await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Storage.ImportProfileAsync(file));
+        Assert.Same(active, fixture.Storage.CurrentProfile);
+        Assert.False(active.LoadFailed);
+        Assert.Equal("", fixture.Config.UiAccentColor);
+        Assert.Same(locations, fixture.Profiles.ProfileLocations);
+        Assert.Equal(locations.Count, Directory.GetDirectories(fixture.Root).Length);
+        Assert.Equal(json, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task TransferProtectsManagedFilesAndCleansUpFailedWrites()
+    {
+        using var fixture = new Fixture();
+        string managed = fixture.Storage.CurrentProfile.FullPath;
+        File.WriteAllText(managed, "damaged");
+        Assert.False(fixture.Storage.Load());
+        string file = Path.Combine(fixture.DirectoryPath, "Fleet.json");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Storage.ExportProfileAsync(file));
+        Assert.False(File.Exists(file));
+        File.WriteAllText(file, """{"ConfigVersion":2,"ClientHotkey":{"EVE - Pilot":"F2"},"PriorityClients":[null]}""");
+        string name = await fixture.Storage.ImportProfileAsync(file);
+        Assert.Equal("Fleet", name);
+        Assert.True(fixture.Storage.CurrentProfile.LoadFailed);
+        await fixture.Switch(fixture.Profiles.ProfileLocations.Single(p => p.FriendlyName == name));
+        Assert.Equal("F2", Assert.Single(Assert.Single(fixture.Config.CycleGroups).ForwardHotkeys));
+        Assert.Empty(fixture.Config.GetPriorityClientTitles());
+        foreach (string path in new[] { managed, fixture.Storage.CurrentProfile.FullPath, fixture.Preferences.FilePath, file + ".txt", file + "..json" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Storage.ExportProfileAsync(path));
+        Assert.Equal("damaged", File.ReadAllText(managed));
+        Assert.Equal("{}", File.ReadAllText(fixture.Preferences.FilePath));
+        var before = Directory.GetFiles(fixture.DirectoryPath).Order().ToArray();
+        using (File.OpenRead(file))
+        {
+            var error = await Record.ExceptionAsync(() => fixture.Storage.ExportProfileAsync(file));
+            Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+        }
+        Assert.Equal(before, Directory.GetFiles(fixture.DirectoryPath).Order());
+        Assert.Contains("ClientHotkey", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task ProfilePickersUseJsonAndReportCancellationErrorsAndImportedName()
+    {
+        using var fixture = new Fixture();
+        using var logger = new LoggerConfiguration().CreateLogger();
+        var view = Stub.Create<IWorkspaceTestView>();
+        using var backend = new WindowsWorkspaceBackend(view, view, Stub.Create<IMediator>(), fixture.Storage,
+            fixture.Config, fixture.Profiles, fixture.Preferences, logger, null);
+        string path = Path.Combine(fixture.DirectoryPath, "My fleet.json");
+        IStorageFile selected = null;
+        var picker = Stub.Create<IStorageProvider>((method, args) =>
+        {
+            if (method.Name is "get_CanSave" or "get_CanOpen") return true;
+            if (args.FirstOrDefault() is FilePickerSaveOptions save)
+            {
+                Assert.True(save.ShowOverwritePrompt);
+                Assert.Equal("Default.json", save.SuggestedFileName);
+                Assert.Equal("json", save.DefaultExtension);
+                return Task.FromResult(selected);
+            }
+            if (args.FirstOrDefault() is FilePickerOpenOptions open)
+            {
+                Assert.False(open.AllowMultiple);
+                Assert.Equal("*.json", Assert.Single(Assert.Single(open.FileTypeFilter).Patterns));
+                return Task.FromResult<IReadOnlyList<IStorageFile>>(selected == null ? [] : [selected]);
+            }
+            return Stub.Default(method.ReturnType);
+        });
+        Assert.True((await backend.TransferProfileAsync(picker, export: true)).WasCancelled);
+        Assert.True((await backend.TransferProfileAsync(picker, export: false)).WasCancelled);
+        selected = Stub.Create<IStorageFile>((method, _) => method.Name == "get_Path" ? new Uri(path) : Stub.Default(method.ReturnType));
+        Assert.False((await backend.TransferProfileAsync(picker, export: false)).Success);
+        File.WriteAllText(path, "{}");
+        Assert.False((await backend.TransferProfileAsync(picker, export: false)).Success);
+        Assert.True((await backend.TransferProfileAsync(picker, export: true)).Success);
+        var result = await backend.TransferProfileAsync(picker, export: false);
+        Assert.True(result.Success, result.Message);
+        Assert.Contains("My fleet", result.Message);
+        Assert.Contains(fixture.Profiles.ProfileLocations, profile => profile.FriendlyName == "My fleet");
+        Assert.Equal("Default", fixture.Storage.CurrentProfile.FriendlyName);
+    }
 
     [Fact]
     public async Task HotkeyMethodAndTriggerSwitchSaveAndCloneWithEachProfile()
@@ -275,7 +462,9 @@ public sealed class ProfileWorkflowTests
 
     internal sealed class Fixture : IDisposable
     {
-        public readonly string Root = Path.Combine(Path.GetTempPath(), "eveo-profile-" + Guid.NewGuid());
+        public readonly string DirectoryPath = Path.Combine(Path.GetTempPath(), "eveo-profile-" + Guid.NewGuid());
+        public string Root => Path.Combine(DirectoryPath, "Profiles");
+        public readonly ApplicationPreferences Preferences;
         public readonly IThumbnailConfiguration Config;
         public readonly ProfileManager Profiles;
         public readonly IConfigurationStorage Storage;
@@ -289,9 +478,9 @@ public sealed class ProfileWorkflowTests
         {
             Config = config;
             WriteProfile("Existing", "{}");
-            string preferencesPath = Path.Combine(Root, "global-settings.json");
+            string preferencesPath = Path.Combine(DirectoryPath, "global-settings.json");
             File.WriteAllText(preferencesPath, legacyPreferences);
-            var preferences = new ApplicationPreferences(preferencesPath, _logger);
+            Preferences = new ApplicationPreferences(preferencesPath, _logger);
             var refresh = (IRequestHandler<RefreshHotkeys>)Activator.CreateInstance(App.GetType("EveOPreview.Mediator.Handlers.Configuration.RefreshHotkeysHandler"), Config, _logger, Stub.Create<IGlobalEvents>());
             var mediator = Stub.Create<IMediator>((method, args) =>
             {
@@ -302,7 +491,7 @@ public sealed class ProfileWorkflowTests
                 return Stub.Default(method.ReturnType);
             });
             Profiles = (ProfileManager)Activator.CreateInstance(typeof(ProfileManager), BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { _logger, mediator, Root }, null);
-            Storage = (IConfigurationStorage)Activator.CreateInstance(App.GetType("EveOPreview.Configuration.Implementation.ConfigurationStorage"), Stub.Create<IAppConfig>(), Config, mediator, Profiles, _logger, Stub.Create<IGlobalEvents>(), preferences);
+            Storage = (IConfigurationStorage)Activator.CreateInstance(App.GetType("EveOPreview.Configuration.Implementation.ConfigurationStorage"), Stub.Create<IAppConfig>(), Config, mediator, Profiles, _logger, Stub.Create<IGlobalEvents>(), Preferences);
             _switch = new ChangeSelectedProfileHandler(Storage, mediator, _logger);
         }
 
@@ -316,6 +505,6 @@ public sealed class ProfileWorkflowTests
         }
 
         public Task Switch(ProfileLocation location) => _switch.Handle(new ChangeSelectedProfile(location), CancellationToken.None);
-        public void Dispose() { Directory.Delete(Root, true); _logger.Dispose(); }
+        public void Dispose() { Directory.Delete(DirectoryPath, true); _logger.Dispose(); }
     }
 }

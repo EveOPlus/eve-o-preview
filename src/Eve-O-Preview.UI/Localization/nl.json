@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows kon deze sneltoetsen niet registreren (ze zijn mogelijk gereserveerd of in gebruik): {0}",
   "Windows hotkeys": "Windows-sneltoetsen",
   "Windows hotkeys enabled.": "Windows-sneltoetsen ingeschakeld.",
+  "Import profile…": "Profiel importeren…",
+  "Export profile…": "Profiel exporteren…",
+  "EVE-O Preview profile": "EVE-O Preview-profiel",
+  "Imported {0}. Select it to load its settings.": "‘{0}’ is geïmporteerd. Selecteer dit profiel om de instellingen te laden.",
+  "Profile exported.": "Profiel geëxporteerd.",
+  "Choose a valid EVE-O Preview profile JSON file.": "Kies een geldig JSON-bestand met een EVE-O Preview-profiel.",
+  "Choose a different JSON file outside the profiles folder.": "Kies een ander JSON-bestand buiten de profielmap.",
+  "Could not import the profile. Check the file and folder permissions.": "Het profiel kon niet worden geïmporteerd. Controleer de toegangsrechten voor het bestand en de map.",
+  "Could not export the profile. Check the destination and folder permissions.": "Het profiel kon niet worden geëxporteerd. Controleer de opslaglocatie en de toegangsrechten voor de map.",
   "Open profiles folder": "Profielmap openen"
 }

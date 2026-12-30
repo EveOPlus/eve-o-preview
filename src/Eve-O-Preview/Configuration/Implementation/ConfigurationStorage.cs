@@ -20,9 +20,11 @@ using EveOPreview.Services.Interface;
 using MediatR;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using EveOPreview.Configuration.Interface;
 using EveOPreview.Configuration.Model;
 using EveOPreview.Helper;
@@ -38,7 +40,13 @@ namespace EveOPreview.Configuration.Implementation
         private readonly ILogger _logger;
         private readonly IGlobalEvents _globalEvents;
         private readonly ApplicationPreferences _preferences;
+        private readonly IProfileManager _profiles;
         private readonly object _storageLock = new object();
+        private static readonly JsonSerializerSettings LoadSettings = new()
+        {
+            ObjectCreationHandling = ObjectCreationHandling.Replace,
+            NullValueHandling = NullValueHandling.Ignore
+        };
 
         public ProfileLocation CurrentProfile { get; set; }
 
@@ -48,6 +56,7 @@ namespace EveOPreview.Configuration.Implementation
         public ConfigurationStorage(IAppConfig appConfig, IThumbnailConfiguration thumbnailConfiguration, IMediator mediator, IProfileManager profileManager, ILogger logger, IGlobalEvents globalEvents, ApplicationPreferences preferences)
         {
             _preferences = preferences;
+            _profiles = profileManager;
             this._appConfig = appConfig;
             this._thumbnailConfiguration = thumbnailConfiguration;
             _mediator = mediator;
@@ -69,24 +78,8 @@ namespace EveOPreview.Configuration.Implementation
                     try { rawData = File.ReadAllText(CurrentProfile.FullPath); }
                     catch (FileNotFoundException) { rawData = "{}"; }
 
-                    JsonSerializerSettings jsonSerializerSettings = new JsonSerializerSettings()
-                    {
-                        ObjectCreationHandling = ObjectCreationHandling.Replace,
-                        NullValueHandling = NullValueHandling.Ignore
-                    };
-                    // Build a complete candidate first: omitted fields belong to this profile's defaults,
-                    // and malformed input must never partially overwrite the active singleton.
-                    var candidate = new ThumbnailConfiguration();
-                    JsonConvert.PopulateObject(rawData, candidate, jsonSerializerSettings);
-                    _preferences?.ApplyLegacyHotkeyDefaults(JObject.Parse(rawData), candidate);
-                    candidate.ApplyRestrictions();
-
-                    AutoMigrateVersion1Config(rawData, candidate);
-                    AutoMigrateVersion2Config(rawData, candidate);
-
-                    // Validate data after loading it
-                    candidate.ApplyRestrictions();
-                    JsonConvert.PopulateObject(JsonConvert.SerializeObject(candidate), _thumbnailConfiguration, jsonSerializerSettings);
+                    var candidate = ReadCandidate(rawData, CurrentProfile.FriendlyName);
+                    JsonConvert.PopulateObject(JsonConvert.SerializeObject(candidate), _thumbnailConfiguration, LoadSettings);
                     _thumbnailConfiguration.SelectCycleSkipProfile(CurrentProfile.FullPath);
                     CurrentProfile.LoadFailed = false;
                     // The candidate is committed. A subscriber failure must not report a
@@ -104,13 +97,50 @@ namespace EveOPreview.Configuration.Implementation
             }
         }
 
-        private void AutoMigrateVersion2Config(string rawData, IThumbnailConfiguration candidate)
+        // Import and load must agree about defaults, migrations and validation. Only Load
+        // commits the candidate to the shared configuration and refreshes live hotkeys.
+        private ThumbnailConfiguration ReadCandidate(string rawData, string name, bool importing = false)
         {
-            
-            var dynamicConfig = JsonConvert.DeserializeObject<dynamic>(rawData);
-            if (dynamicConfig.ConfigVersion < 3)
+            var document = JObject.Parse(rawData, importing
+                ? new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error } : null);
+            if (importing && !IsGameplayProfile(document))
+                throw new InvalidDataException("Unrecognized gameplay profile.");
+
+            var candidate = new ThumbnailConfiguration();
+            JsonConvert.PopulateObject(rawData, candidate, LoadSettings);
+            _preferences?.ApplyLegacyHotkeyDefaults(document, candidate);
+            candidate.ApplyRestrictions();
+            AutoMigrateVersion1Config(document, candidate, name);
+            AutoMigrateVersion2Config(document, candidate, name);
+            candidate.ApplyRestrictions();
+            return candidate;
+        }
+
+        private static bool IsGameplayProfile(JObject document)
+        {
+            int version = ThumbnailConfiguration.CurrentVersion;
+            if (document.GetValue("ConfigVersion", StringComparison.OrdinalIgnoreCase) is { } token &&
+                (token.Type != JTokenType.Integer || !int.TryParse(token.ToString(), out version)
+                 || version is < 1 or > ThumbnailConfiguration.CurrentVersion)) return false;
+
+            if (version < 3 && document["ClientHotkey"] is JObject) return true;
+            if (version == 1 && (document["CycleGroup1ClientsOrder"] is JObject || document["CycleGroup2ClientsOrder"] is JObject
+                || document["CycleGroup1ForwardHotkeys"] is JArray || document["CycleGroup1BackwardHotkeys"] is JArray
+                || document["CycleGroup2ForwardHotkeys"] is JArray || document["CycleGroup2BackwardHotkeys"] is JArray)) return true;
+
+            // The global preferences file also has a ConfigVersion and can contain
+            // both legacy hotkey preferences. Require a profile-specific JSON key.
+            var contract = (JsonObjectContract)JsonSerializer.CreateDefault().ContractResolver.ResolveContract(typeof(ThumbnailConfiguration));
+            return document.Properties().Any(field => field.Value.Type != JTokenType.Null &&
+                contract.Properties.GetClosestMatchProperty(field.Name) is { Ignored: false, Writable: true,
+                    PropertyName: not ("ConfigVersion" or "UseWindowsHotkeys" or "GlobalHotkeysOnRelease") });
+        }
+
+        private void AutoMigrateVersion2Config(dynamic dynamicConfig, IThumbnailConfiguration candidate, string name)
+        {
+            if (candidate.ConfigVersion < 3)
             {
-                _logger.Information($"Auto migrating version 2 config for profile: {CurrentProfile.FriendlyName}");
+                _logger.Information("Auto migrating version 2 config for profile: {Name}", name);
                 Dictionary<string, string> oldClientHotkeys = new Dictionary<string, string>();
                 if (dynamicConfig.ClientHotkey is JObject)
                 {
@@ -144,12 +174,11 @@ namespace EveOPreview.Configuration.Implementation
             }
         }
 
-        private void AutoMigrateVersion1Config(string rawData, IThumbnailConfiguration candidate)
+        private void AutoMigrateVersion1Config(dynamic dynamicConfig, IThumbnailConfiguration candidate, string name)
         {
-            var dynamicConfig = JsonConvert.DeserializeObject<dynamic>(rawData);
-            if (dynamicConfig.ConfigVersion == 1 && !candidate.CycleGroups.Any())
+            if (candidate.ConfigVersion == 1 && !candidate.CycleGroups.Any())
             {
-                _logger.Information($"Auto migrating version 1 config for profile: {CurrentProfile.FriendlyName}");
+                _logger.Information("Auto migrating version 1 config for profile: {Name}", name);
                 var cycleGroup1 = new CycleGroup();
                 cycleGroup1.Description = "Cycle Group 1 Migrated";
                 if (dynamicConfig.CycleGroup1ForwardHotkeys is JArray)
@@ -212,31 +241,83 @@ namespace EveOPreview.Configuration.Implementation
             }
         }
 
+        private static string ProfileFileName(string path)
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            if (!Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase) || !ProfileManager.IsValidProfileName(name))
+                throw new InvalidDataException("Invalid profile filename.");
+            return name;
+        }
+
+        public async Task<string> ImportProfileAsync(string path)
+        {
+            string name = ProfileFileName(path);
+            string json = await Task.Run(() =>
+            {
+                string data = File.ReadAllText(path);
+                try { ReadCandidate(data, name, importing: true); }
+                catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException or OverflowException or InvalidCastException)
+                { throw new InvalidDataException("Invalid profile data.", ex); }
+                return data;
+            });
+
+            // Install the exact data we checked. The source may have changed since we read it.
+            return _profiles.CreateProfile(name, json);
+        }
+
+        public Task ExportProfileAsync(string path)
+        {
+            path = Path.GetFullPath(path);
+            ProfileFileName(path);
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_profiles.ProfileRootDirectory));
+            if (path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || (_preferences != null && path.Equals(Path.GetFullPath(_preferences.FilePath), StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Invalid profile export destination.");
+
+            // Snapshot on the owner thread, including a fresh Default and live layout changes.
+            // A slow destination must not hold up ordinary saves or the workspace.
+            string json;
+            lock (_storageLock)
+            {
+                if (CurrentProfile.LoadFailed) throw new InvalidOperationException(ProfileLocation.LoadFailedMessage);
+                json = SerializeProfile();
+            }
+            return Task.Run(() => WriteProfile(path, json, overwrite: true));
+        }
+
         public void Save()
         {
             lock (_storageLock)
             {
                 if (CurrentProfile.LoadFailed)
                     throw new InvalidOperationException(ProfileLocation.LoadFailedMessage);
-                WriteProfile(CurrentProfile.FullPath, overwrite: true);
+                WriteProfile(CurrentProfile.FullPath, SerializeProfile(), overwrite: true);
             }
         }
 
         public void SaveCopy(string path)
         {
-            lock (_storageLock) WriteProfile(path, overwrite: false);
+            lock (_storageLock) WriteProfile(path, SerializeProfile(), overwrite: false);
         }
 
-        private void WriteProfile(string path, bool overwrite)
+        private string SerializeProfile() => JsonConvert.SerializeObject(_thumbnailConfiguration, Formatting.Indented,
+            new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
+
+        private void WriteProfile(string path, string rawData, bool overwrite)
         {
             _logger.Information("Saving configuration profile at {Path}", path);
-            var options = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
-            string rawData = JsonConvert.SerializeObject(_thumbnailConfiguration, Formatting.Indented, options);
-            string tempPath = path + ".tmp";
+            string tempPath = Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName());
+            bool created = false;
             try
             {
-                File.WriteAllText(tempPath, rawData);
+                using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    created = true;
+                    using var writer = new StreamWriter(stream);
+                    writer.Write(rawData);
+                }
                 File.Move(tempPath, path, overwrite);
+                created = false;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -245,7 +326,7 @@ namespace EveOPreview.Configuration.Implementation
             }
             finally
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                try { if (created) File.Delete(tempPath); }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 { _logger.Warning(ex, "Could not remove temporary profile file {Path}", tempPath); }
             }

@@ -186,6 +186,33 @@ public class ProfileManager : IProfileManager
         return defaultProfile;
     }
 
+    public string CreateProfile(string name, string json)
+    {
+        if (!IsValidProfileName(name)) throw new ArgumentException("Invalid profile name.", nameof(name));
+
+        // Publish a complete folder in one move. Never merge with an existing profile,
+        // even if another instance creates the same name while we are writing.
+        string destination = GenerateNextProfileName(name);
+        string staging = Path.Combine(ProfileRootDirectory, ".import-" + Guid.NewGuid().ToString("N"));
+        string stagedFile = Path.Combine(staging, BASE_FILENAME);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            File.WriteAllText(stagedFile, json);
+            Directory.Move(staging, Path.Combine(ProfileRootDirectory, destination));
+        }
+        catch
+        {
+            try { File.Delete(stagedFile); Directory.Delete(staging); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { _logger.Warning(ex, "Could not clean up staged profile {Path}", staging); }
+            throw;
+        }
+
+        RefreshProfileLocations();
+        return destination;
+    }
+
     public void CloneCurrentProfile()
     {
         var currentProfile = _mediator.Send(new GetCurrentProfileLocation()).Result;
@@ -283,7 +310,7 @@ public class ProfileManager : IProfileManager
         int i = 1;
         string candidateName = baseName;
 
-        while (Directory.Exists(Path.Combine(ProfileRootDirectory, candidateName)))
+        while (Path.Exists(Path.Combine(ProfileRootDirectory, candidateName)))
         {
             i++;
             candidateName = $"{baseName} ({i})";

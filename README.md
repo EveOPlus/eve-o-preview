@@ -15,7 +15,7 @@ Keep an eye on your EVE characters and switch between them with a click or a hot
 1. Download the application ZIP from [Releases](https://github.com/EveOPlus/eve-o-preview/releases/latest), rather than the source-code archive. Extract the **whole archive** into a folder of your choice. Keep its companion files together.
 2. Install the **.NET 11 Runtime for Windows x64** from [Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) if it is not already installed. The developer SDK and Windows Desktop Runtime are not required.
 3. Set each EVE client's display mode to **Fixed Window** or **Window Mode**. Exclusive fullscreen is not supported by the previews.
-4. Run `EVE-O Preview.exe` and log in your characters. Either application can start first. If the settings window does not appear, double-click EVE-O's icon in the Windows system tray, including the hidden-icons area.
+4. Run `EVE-O Preview.exe` and log in your characters. The settings window opens on launch. Either application can start first.
 5. Click a character's preview to switch to that client. Right-click a preview and choose **Move**, **Resize all**, or **Resize > Resize individual** to arrange it.
 6. Open **Previews & layout** to adjust size, titles and highlights. Open **Switching & hotkeys** to set up a character cycle.
 
@@ -65,7 +65,7 @@ This downloads the project's public root certificate and adds it to the computer
 | Change visibility, window positioning or close-to-tray behavior | **Previews & layout → Window behavior** |
 | Set cycling hotkeys or rearrange characters | **Switching & hotkeys** |
 | Limit FPS, manage CPU affinity or mute selected sounds | **Performance & audio** |
-| Clone, rename or switch configurations | Top **Profile** dropdown → **Manage profiles…** |
+| Import, export, clone, rename or switch profiles | Top **Profile** dropdown → **Manage profiles…** |
 | Show damage, repairs, systems or incoming-damage flashes | **Augments**; title/system placement is in **Title & highlight** |
 | Choose a theme or customize the thumbnail right-click menu | **Appearance** |
 | Open documentation, Discord or project information | **Help & about** |
@@ -98,9 +98,9 @@ These gestures apply to the preview under your mouse.
 
 ### Closing the window versus quitting
 
-**Close to the system tray** is enabled by default for new profiles. Clicking **X** hides the workspace and keeps EVE-O running. Double-click its tray icon to reopen it. This setting also makes EVE-O start in the tray.
+EVE-O opens the settings window on every launch. **Close to the system tray** is enabled by default for new profiles. Minimizing the window or clicking **X** hides it and keeps EVE-O running. Click the tray icon to reopen the window, or right-click the icon and choose **Open EVE-O Preview**.
 
-Use **Exit** beside **Help & about**, or the tray menu's Exit action, to stop EVE-O completely. If you prefer X to quit, turn off **Close to the system tray**. An existing profile's saved preference is retained.
+To quit, choose **Exit** beside **Help & about** or in the tray menu. When **Close to the system tray** is off, minimizing keeps the window on the taskbar and **X** quits. EVE-O keeps each profile's saved preference.
 
 ### Saving changes
 
@@ -251,7 +251,14 @@ Automatic CPU affinity assigns processor resources according to active and predi
 
 Profiles hold gameplay settings, preview layouts, cycle groups, character visibility and a profile accent. Use the top **Profile** dropdown to switch setups. Choose **Manage profiles…** at the bottom of that dropdown to clone a working setup before experimenting, rename it or delete a profile you no longer need. Legacy keeps its **Profiles** tab. **Default** cannot be deleted. EVE-O currently starts with Default rather than remembering your last selection.
 
-Application theme, thumbnail-menu layout/style and Augments settings/history are global, shared across profiles.
+### Back up or restore one profile
+
+In Light or Dark, open **Profile → Manage profiles…**.
+
+- **Export profile…** saves the active profile as a single JSON file. Apply any pending edits first, then save outside the `Profiles` folder. The file includes character names, layouts, regions, shortcuts, cycle groups, performance and audio settings. Review it before sharing.
+- **Import profile…** opens an exported JSON file or an existing `EVE-O Preview.json`. The filename becomes the new profile name. If that name is taken, EVE-O adds a number such as `Fleet (2)`. Your current profile and edits stay in place. Choose **Load** beside the imported profile when you're ready to switch.
+
+Temporary skips and Hide All are session settings. Theme, language, thumbnail-menu preferences and Augments settings and history are shared across profiles. These stay out of the exported file.
 
 ### Where settings are stored
 
@@ -264,7 +271,7 @@ EVE-O looks for an existing `Profiles` folder beside its executable first, then 
 | Combat history | `Logs\Combat.sqlite`, beside global preferences; local SQLite with automatic upgrades |
 | Offline static data | `StaticData`, beside global preferences; reusable after upgrading |
 
-To back up or move your setup, **Exit EVE-O**, then copy the entire `Profiles` folder, global settings file, `Logs` and `StaticData` directories. Keep those files when updating the application. If settings appear to be missing, check both storage locations and whether you launched a different copy of EVE-O.
+To back up or move your entire setup, **Exit EVE-O**, then copy the `Profiles` folder, global settings file, `Logs` and `StaticData` directories. Keep those files when updating the application. If settings appear to be missing, check both storage locations and whether you launched a different copy of EVE-O.
 
 ### Advanced settings
 
@@ -302,7 +309,7 @@ Select **Save character settings** to apply, or **Discard character edits** to u
 
 | Problem | Check first |
 | --- | --- |
-| EVE-O is running but there is no settings window | Double-click its system tray icon; check Windows' hidden-icons area |
+| EVE-O is running but there is no settings window | Click its system tray icon. Check the hidden-icons area next to the Windows clock. |
 | A character's preview is missing | Check **Clients**, **Hide all previews**, and the visibility settings in **Window behavior** |
 | A preview is black or not updating | Confirm EVE is in Fixed Window or Window Mode and restore the game window; if it persists, report your display mode and whether the client was minimized |
 | A character is missing from cycling | Check group membership, order and the temporary skip marker |

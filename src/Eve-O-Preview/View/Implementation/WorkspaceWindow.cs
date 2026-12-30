@@ -35,6 +35,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     public WindowsWorkspaceBackend Backend { get; }
     public WorkspaceView Workspace => _workspace;
     internal bool IsDisposed => _disposed;
+    internal bool HasTrayIcon => _tray.IsVisible && _tray.NativeMenuExporter != null;
     internal IntPtr SessionMessageWindow => _windowsSession.MessageWindow;
 
     public WorkspaceWindow(IClassicDesktopStyleApplicationLifetime lifetime, ILogger logger, IMediator mediator,
@@ -61,6 +62,10 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         AddMenu(menu, "Exit", () => ApplicationExitRequested?.Invoke());
         _tray = new TrayIcon { Icon = Icon, ToolTipText = "EVE-O Preview", Menu = menu, IsVisible = true };
         _tray.Clicked += (_, _) => RestoreWorkspace();
+        // Avalonia 12 creates the native icon only when attached to the application's collection.
+        var app = Avalonia.Application.Current;
+        if (TrayIcon.GetIcons(app) is { } icons) icons.Add(_tray);
+        else TrayIcon.SetIcons(app, new TrayIcons { _tray });
         _preferences.Changed += ApplyNativeTheme;
         ApplyNativeTheme();
         Win32Properties.AddWndProcHookCallback(this, WindowMessage);
@@ -74,7 +79,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         {
             if (e.Property == IsVisibleProperty && !IsVisible || e.Property == WindowStateProperty && WindowState == WindowState.Minimized)
                 Backend.StopRegionEditing();
-            if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized) FormMinimized?.Invoke();
+            if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized && HasTrayIcon) FormMinimized?.Invoke();
         };
         Closing += (_, e) =>
         {
@@ -211,6 +216,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     {
         if (_disposed) return;
         _disposed = true;
+        if (Avalonia.Application.Current is { } app) TrayIcon.GetIcons(app)?.Remove(_tray);
         _tray?.Dispose();
         _windowsSession?.Dispose();
         _preferences.Changed -= ApplyNativeTheme;

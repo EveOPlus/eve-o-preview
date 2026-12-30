@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows に次のショートカットを登録できませんでした（予約済み、または使用中の可能性があります）：{0}",
   "Windows hotkeys": "Windows ホットキー",
   "Windows hotkeys enabled.": "Windows ホットキーを有効にしました。",
+  "Import profile…": "プロファイルをインポート…",
+  "Export profile…": "プロファイルをエクスポート…",
+  "EVE-O Preview profile": "EVE-O Preview プロファイル",
+  "Imported {0}. Select it to load its settings.": "「{0}」をインポートしました。このプロファイルを選択すると設定が読み込まれます。",
+  "Profile exported.": "プロファイルをエクスポートしました。",
+  "Choose a valid EVE-O Preview profile JSON file.": "有効な EVE-O Preview プロファイルの JSON ファイルを選択してください。",
+  "Choose a different JSON file outside the profiles folder.": "プロファイルのフォルダー以外で別の JSON ファイルを選択してください。",
+  "Could not import the profile. Check the file and folder permissions.": "プロファイルをインポートできませんでした。ファイルとフォルダーのアクセス許可を確認してください。",
+  "Could not export the profile. Check the destination and folder permissions.": "プロファイルをエクスポートできませんでした。保存先とフォルダーのアクセス許可を確認してください。",
   "Open profiles folder": "プロファイルのフォルダーを開く"
 }

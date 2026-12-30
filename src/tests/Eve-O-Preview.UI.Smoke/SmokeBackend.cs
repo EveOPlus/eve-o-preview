@@ -216,6 +216,11 @@ internal sealed class SmokeBackend : IWorkspaceBackend, IWorkspaceApplications, 
                         ? client with { PreviewVisible = bool.Parse(command.Value) } : client).ToArray()
                 };
                 break;
+            case "profile-import":
+                var imported = new ProfileItem("imported", "Imported fleet", false);
+                _profileAccents[imported.Name] = _snapshot.Settings["ProfileAccentColor"];
+                _snapshot = _snapshot with { Profiles = [.. _snapshot.Profiles, imported] };
+                break;
             case "profile-switch":
                 string profileName = _snapshot.Profiles.Single(profile => profile.Id == command.Target).Name;
                 var hotkeys = _profileHotkeys.GetValueOrDefault(profileName, (Method: "Global", Trigger: "KeyDown"));

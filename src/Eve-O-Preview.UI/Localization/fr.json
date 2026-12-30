@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows n'a pas pu enregistrer ces raccourcis (ils sont peut-être réservés ou déjà utilisés) : {0}",
   "Windows hotkeys": "Raccourcis Windows",
   "Windows hotkeys enabled.": "Raccourcis Windows activés.",
+  "Import profile…": "Importer un profil…",
+  "Export profile…": "Exporter le profil…",
+  "EVE-O Preview profile": "Profil EVE-O Preview",
+  "Imported {0}. Select it to load its settings.": "Le profil « {0} » a été importé. Sélectionnez-le pour charger ses paramètres.",
+  "Profile exported.": "Profil exporté.",
+  "Choose a valid EVE-O Preview profile JSON file.": "Choisissez un fichier JSON de profil EVE-O Preview valide.",
+  "Choose a different JSON file outside the profiles folder.": "Choisissez un autre fichier JSON en dehors du dossier des profils.",
+  "Could not import the profile. Check the file and folder permissions.": "Impossible d’importer le profil. Vérifiez les autorisations du fichier et du dossier.",
+  "Could not export the profile. Check the destination and folder permissions.": "Impossible d’exporter le profil. Vérifiez la destination et les autorisations du dossier.",
   "Open profiles folder": "Ouvrir le dossier des profils"
 }

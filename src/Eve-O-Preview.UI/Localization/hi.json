@@ -1027,5 +1027,14 @@
   "Windows could not register these shortcuts (they may be reserved or in use): {0}": "Windows इन शॉर्टकट को पंजीकृत नहीं कर सका (ये आरक्षित या पहले से उपयोग में हो सकते हैं): {0}",
   "Windows hotkeys": "Windows शॉर्टकट",
   "Windows hotkeys enabled.": "Windows शॉर्टकट चालू हैं।",
+  "Import profile…": "प्रोफ़ाइल इंपोर्ट करें…",
+  "Export profile…": "प्रोफ़ाइल एक्सपोर्ट करें…",
+  "EVE-O Preview profile": "EVE-O Preview प्रोफ़ाइल",
+  "Imported {0}. Select it to load its settings.": "“{0}” इंपोर्ट हो गई है। इसकी सेटिंग लोड करने के लिए इसे चुनें।",
+  "Profile exported.": "प्रोफ़ाइल एक्सपोर्ट हो गई है।",
+  "Choose a valid EVE-O Preview profile JSON file.": "EVE-O Preview प्रोफ़ाइल की कोई मान्य JSON फ़ाइल चुनें।",
+  "Choose a different JSON file outside the profiles folder.": "प्रोफ़ाइल फ़ोल्डर के बाहर कोई दूसरी JSON फ़ाइल चुनें।",
+  "Could not import the profile. Check the file and folder permissions.": "प्रोफ़ाइल इंपोर्ट नहीं हो सकी। फ़ाइल और फ़ोल्डर की अनुमतियाँ जाँचें।",
+  "Could not export the profile. Check the destination and folder permissions.": "प्रोफ़ाइल एक्सपोर्ट नहीं हो सकी। फ़ाइल सेव करने की जगह और फ़ोल्डर की अनुमतियाँ जाँचें।",
   "Open profiles folder": "प्रोफ़ाइल फ़ोल्डर खोलें"
 }

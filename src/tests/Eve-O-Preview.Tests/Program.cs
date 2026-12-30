@@ -31,6 +31,7 @@ internal static class Program
             else if (args[1] == "hotkey-lifecycle") HotkeyTests.CheckLifecycle();
             else if (args[1] == "feature-controls") FeatureAvailabilityTests.CheckControls();
             else if (args[1] == "workspace-host") WorkspaceHostTests.CheckHost();
+            else if (args[1] == "workspace-tray") WorkspaceHostTests.CheckTrayStartup();
             else if (args[1] == "workspace-dpi") WorkspaceHostTests.CheckHost(checkDpi: true);
             else if (args[1] == "workspace-composition") WorkspaceCompositionTests.CheckComposition();
             else if (args[1] == "legacy-original-capture") LegacyBaselineTests.CaptureOriginal();

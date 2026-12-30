@@ -66,7 +66,23 @@ internal static class DesktopValidation
                 try
                 {
                     await Task.Delay(250);
-                    Require(workspace.TryGetPlatformHandle()?.Handle != IntPtr.Zero, "Avalonia workspace HWND created");
+                    var workspaceHandle = workspace.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+                    // The validation launcher can request SW_HIDE for the first native ShowWindow.
+                    Require(workspaceHandle != IntPtr.Zero && workspace.IsVisible && workspace.WindowState == WindowState.Normal
+                        && workspace.ShowInTaskbar, "Avalonia workspace opens in normal taskbar state");
+                    Require(workspace.HasTrayIcon, "Native tray menu attached");
+                    if (GetShellWindow() != IntPtr.Zero)
+                    {
+                        // Avalonia 12.2.2 Win32 uses the dispatch HWND and sequential IDs starting at 1.
+                        // A nonnegative result also covers icons in the notification overflow area.
+                        var icon = new NotifyIconIdentifier { Size = (uint)Marshal.SizeOf<NotifyIconIdentifier>(),
+                            Window = workspace.SessionMessageWindow, Id = 1 };
+                        Require(Shell_NotifyIconGetRect(ref icon, out _) >= 0, "Windows shell registered the workspace tray icon");
+                    }
+                    workspace.Hide();
+                    SendMessage(workspace.SessionMessageWindow, 0x0800, new IntPtr(1), new IntPtr(0x0202)); // Tray WM_LBUTTONUP
+                    await Task.Delay(100);
+                    Require(workspace.IsVisible && IsWindowVisible(workspaceHandle), "Tray click restores the native workspace");
                     foreach (var theme in new[] { "Light", "Dark", "Legacy" })
                     {
                         var change = await workspace.Backend.ExecuteAsync(new WorkspaceCommand("theme", Value: theme));
@@ -171,6 +187,13 @@ internal static class DesktopValidation
         public Task<byte[]> GetCharacterPortraitAsync(long characterId) => Task.FromResult<byte[]>(null);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotifyIconIdentifier { public uint Size; public IntPtr Window; public uint Id; public Guid Guid; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [DllImport("shell32.dll")] private static extern int Shell_NotifyIconGetRect(ref NotifyIconIdentifier icon, out NativeRect rect);
+    [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);

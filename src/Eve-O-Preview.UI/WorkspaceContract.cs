@@ -91,6 +91,8 @@ public sealed record CycleGroupItem(int Id, string Name, IReadOnlyList<string> C
 // font-picker, color-picker (Target=title/highlight/profile color key): optional platform dialogs,
 // toggle-all, minimize-all, client-visible (Target=full title, Value=true/false),
 // profile-switch (Target=id), profile-clone, profile-rename (Value=name), profile-delete,
+// profile-open-folder, profile-import (add a separate profile), profile-export (active applied settings),
+// with file selection and profile storage owned by the host,
 // group-add, group-delete (Target=group id), group-rename (Target=id, Value=name),
 // group-login-clients (Target=group id, Value=true/false),
 // group-client-add/remove/up/down (Target=group id, Value=full title),

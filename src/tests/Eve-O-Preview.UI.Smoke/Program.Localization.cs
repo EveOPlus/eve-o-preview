@@ -57,6 +57,16 @@ internal static partial class Program
             Require(credit.FlowDirection == view.FlowDirection, "Translation credit must follow the language direction.");
             window.Width = 784; window.Height = 581; Flush();
             Capture(window, Path.Combine(output, "language-" + language.Code + "-appearance.png")); renders++;
+            foreach (var (key, name) in new[] { ("Import profile…", "import-profile"), ("Export profile…", "export-profile") })
+            {
+                var label = localizer.Get(key);
+                FindControl<TextBox>(view, "search-settings").Text = label; Flush();
+                Click(view, "search-open-profiles");
+                var button = FindControl<Button>(view, name);
+                Require(button.Content as string == label && button.Focusable && button.IsEnabled &&
+                    button.Bounds.Width > 0 && button.Bounds.Right <= ((Control)button.Parent!).Bounds.Width + 1,
+                    "Localized profile action must fit at minimum width: " + label);
+            }
             window.Width = 1180; window.Height = 820; Flush();
             view.NavigatePreviewTab("Titles"); Flush();
             Require(FindControl<ComboBox>(view, "setting-TitleFontName").SelectedItem as string == "Arial", "Language switching lost the font draft.");

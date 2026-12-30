@@ -208,7 +208,13 @@ public sealed partial class WorkspaceView
         delete.IsEnabled = current?.IsDefault != true;
         actions.Children.Add(delete);
         manage.Children.Add(actions);
-        manage.Children.Add(CommandButton("Open profiles folder", new("profile-open-folder"), "open-profiles-folder"));
+        var files = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8 };
+        files.Children.Add(CommandButton("Import profile…", new("profile-import"), "import-profile"));
+        var export = CommandButton("Export profile…", new("profile-export"), "export-profile");
+        export.IsEnabled = _snapshot.ProfileSaveWarning is null;
+        files.Children.Add(export);
+        files.Children.Add(CommandButton("Open profiles folder", new("profile-open-folder"), "open-profiles-folder"));
+        manage.Children.Add(files);
         identity.Children.Add(manage);
         _page.Children.Add(Text("PROFILE IDENTITY", 10, _theme.Accent, true));
         var swatches = new WrapPanel { Orientation = Orientation.Horizontal };
