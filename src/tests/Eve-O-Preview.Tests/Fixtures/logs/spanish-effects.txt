@@ -1,0 +1,17 @@
+------------------------------------------------------------
+  Registro de juego
+  Oyente: Sample Observer
+  Sesión iniciada: 2026.01.01 00:00:00
+------------------------------------------------------------
+[ 2026.01.01 00:00:01 ] (combat) Caldari Navy Wasp*, de Sample Pilot, falla por mucho. - <localized hint="Wasp de la Armada Caldari">Caldari Navy Wasp*</localized>
+[ 2026.01.01 00:00:02 ] (combat) <color=0xffffffff><b>Intento de distorsión de warp</b> <color=0x77ffffff><font size=10>de</font> <color=0xffffffff><b><localized hint="Centinela emergente">Emergent Sentinel*</b> <color=0x77ffffff><font size=10>a <b><color=0xffffffff></font><fontsize=11><color=0xFFF5DEB3><b><localized hint="Paladin">Paladin*</b></color></fontsize>  [SAMPLE] <color=0xFFFFFFFF><b>Sample Defender</b></color>  .
+[ 2026.01.01 00:00:03 ] (combat) <color=0xffe57f7f><b>881 GJ:</b><color=0x77ffffff><font size=10> energía neutralizada </font><b><color=0xffffffff><localized hint="Vengador mejorado">Upgraded Avenger*</b><color=0x77ffffff><font size=10> - <localized hint="Vengador mejorado">Upgraded Avenger*</font>
+[ 2026.01.01 00:00:04 ] (combat) <color=0xff7fffff><b>-120 GJ</b><color=0x77ffffff><font size=10> de energía absorbida desde </font><b><color=0xffffffff><localized hint="Arithmos Tyrannos">Arithmos Tyrannos*</b><color=0x77ffffff><font size=10> — <localized hint="Nosferatu de energía pesado de los Sanguinarios Oscuros">Dark Blood Heavy Energy Nosferatu*</font>.
+[ 2026.01.01 00:00:05 ] (combat) <color=0xff7fffff><b>-0 GJ</b><color=0x77ffffff><font size=10> de energía absorbida desde </font><b><color=0xffffffff><localized hint="Arithmos Tyrannos">Arithmos Tyrannos*</b><color=0x77ffffff><font size=10> — <localized hint="Nosferatu de energía pesado de los Sanguinarios Oscuros">Dark Blood Heavy Energy Nosferatu*</font>.
+[ 2026.01.01 00:00:06 ] (notify) Tu camuflaje se desactiva por la cercanía de lo siguiente: <localized hint="Fortizar">Fortizar*.
+[ 2026.01.01 00:00:07 ] (notify) Tu camuflaje se desactiva por proximidad a un objeto cercano.
+[ 2026.01.01 00:00:08 ] (notify) Tus sistemas de camuflaje no se pueden activar porque la nave se encuentra a menos de 2000 metros de <localized hint="Ciudadela">Citadel*.
+[ 2026.01.01 00:00:09 ] (notify) No puedes camuflar la nave porque te tienen en el punto de mira.
+[ 2026.01.01 00:00:10 ] (notify) La interferencia del camuflaje activado impide a tus sistemas funcionar ahora mismo.
+[ 2026.01.01 00:00:11 ] (notify) No puedes hacer eso mientras te camuflas.
+[ 2026.01.01 00:00:12 ] (notify) No puedes warpear con la nave camuflada.

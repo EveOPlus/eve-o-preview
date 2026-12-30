@@ -26,12 +26,15 @@ internal static class EveLogTemplates
 
     internal static LogMessagePattern Rule(int id, string category, LogEventKind kind, string template,
         DamageDirection? direction = null, CombatEffect effect = CombatEffect.Damage,
-        bool fragment = false, bool requiresDamageColor = false, string currency = "ISK")
+        bool fragment = false, bool requiresDamageColor = false, string currency = "ISK", bool repeatWeapon = false)
     {
         string expression = Compile(template, kind, out string requiredLiteral, currency: currency);
         if (fragment)
             expression = "(?<amount>" + EveLogLanguages.Number + @")\s*" + expression
                 + @"(?:\s+-\s+(?<suffix>.*))?";
+        // The client can append the weapon again after the complete miss sentence.
+        // NonBacktracking has no backreferences. Compare the visible names after matching.
+        if (repeatWeapon) expression += @"(?:\s+-\s+(?<repeat>.+))?";
         return new(category, kind, new LogTextPattern("^" + expression + "$", requiredLiteral), direction,
             effect, id, requiresDamageColor);
     }

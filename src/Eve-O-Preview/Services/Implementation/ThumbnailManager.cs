@@ -31,6 +31,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using EveOPreview.UI;
 
 namespace EveOPreview.Services
 {
@@ -243,6 +244,7 @@ namespace EveOPreview.Services
         public IThumbnailView GetClientByTitle(string title)
         {
             _logger.Verbose("ThumbnailManager.GetClientByTitle: Looking up client by title: {Title}", title);
+            title = EveClientTitle.Normalize(title);
             var result = _thumbnailViews.FirstOrDefault(x => x.Value.Title == title).Value;
             _logger.Verbose("ThumbnailManager.GetClientByTitle: Found: {Result}", result != null ? "Yes" : "No");
             return result;
@@ -743,7 +745,8 @@ namespace EveOPreview.Services
 
         private IThumbnailView AddThumbnail(IProcessInfo process)
         {
-            IThumbnailView view = _thumbnailViewFactory.Create(process.MainWindowHandle, process.PreviewTitle, _configuration.GetThumbnailSize(process.PreviewTitle));
+            string title = process.PreviewTitle;
+            IThumbnailView view = _thumbnailViewFactory.Create(process.MainWindowHandle, title, _configuration.GetThumbnailSize(title));
             view.TitleFontSettings = _configuration.TitleFontSettings;
             view.IsOverlayEnabled = _configuration.ShowThumbnailOverlays;
             view.SetFrames(_configuration.ShowThumbnailFrames && _configuration.GetThumbnailRegion(view.Title) == null);

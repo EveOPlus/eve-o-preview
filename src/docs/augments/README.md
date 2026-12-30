@@ -18,8 +18,8 @@ reading logs**.
 different languages. You can select English, Chinese, French, German, Japanese,
 Korean, Russian or Spanish manually. This is separate from the interface language
 and applies to new entries; saved history is unchanged. Coverage varies by message
-type. All eight languages have client-template tests; recorded English, Chinese,
-Japanese and Russian fixtures cover specific client formats. See the
+type. All eight languages have client-template tests. Recorded English, Chinese,
+Japanese, Russian and Spanish fixtures cover specific client formats. See the
 [coverage and remaining samples](../ai/log-languages.md#real-client-sample-gaps).
 Formatting tags are removed while visible item and system names are resolved
 using the installed static data.
@@ -35,7 +35,8 @@ Data setup. Downloads require internet access; installed data works offline.
 
 The reader associates logs with their character, reads complete entries without
 blocking EVE's file access, and follows newly created files. Augments settings
-apply across gameplay profiles.
+apply across gameplay profiles. If changing the EVE client language changes the
+dash in its window title, the character keeps the same settings and system label.
 
 ## Shared settings and themes
 

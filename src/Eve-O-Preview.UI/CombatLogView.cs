@@ -66,7 +66,7 @@ public sealed partial class CombatLogView : UserControl, IDisposable, IWorkspace
     {
         _backend = backend; _logs = logs; _drafts = drafts ?? new(); _theme = WorkspaceTheme.Get(backend.Read().Theme);
         _localization = new(backend.Read().UiLanguage);
-        _selected = _drafts.Selected;
+        _selected = EveClientTitle.Normalize(_drafts.Selected);
         var settings = logs.ReadLogSettings();
         var root = new StackPanel { Spacing = 14 };
         Content = root;
@@ -144,7 +144,7 @@ public sealed partial class CombatLogView : UserControl, IDisposable, IWorkspace
         UpdateCharacters();
         _characterPicker.SelectionChanged += (_, _) => { if (_updatingCharacters) return; _selected = _characterPicker.SelectedItem as string ?? "All thumbnails (defaults)"; _drafts.Selected = _selected; RenderOverlaySettings(); };
         _exceptions = new Expander { Name = "logs-overlay-exceptions", Header = L("Per-client settings"),
-            IsExpanded = _selected.StartsWith("EVE - ", StringComparison.Ordinal), HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsExpanded = EveClientTitle.IsCharacter(_selected), HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = _characterPicker };
         _exceptions.Collapsed += (_, _) => _characterPicker.SelectedItem = "All thumbnails (defaults)";
         RenderOverlaySettings();
@@ -178,12 +178,14 @@ public sealed partial class CombatLogView : UserControl, IDisposable, IWorkspace
         root.Children.Add(_status); root.Children.Add(_message); root.Children.Add(tabs);
     }
 
+    private IEnumerable<string> LiveTitles() => _backend.Read().Clients.Select(x => EveClientTitle.Normalize(x.Title));
+
     private void UpdateCharacters()
     {
         var settings = _logs.ReadLogSettings();
-        var titles = _backend.Read().Clients.Select(x => x.Title)
-            .Concat(settings.Overlays.Keys).Concat(_logs.ReadLogs().Characters.Select(x => "EVE - " + x.Name))
-            .Where(x => x.StartsWith("EVE - ", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal)
+        var titles = LiveTitles().Concat(settings.Overlays.Keys)
+            .Concat(_logs.ReadLogs().Characters.Select(x => EveClientTitle.Prefix + x.Name))
+            .Where(EveClientTitle.IsCharacter).Distinct(StringComparer.Ordinal)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Prepend("All thumbnails (defaults)").ToArray();
         if (_characterPicker.ItemsSource is IEnumerable<string> previous && previous.SequenceEqual(titles)) return;
         string next = titles.Contains(_selected) ? _selected : titles[0];
@@ -202,7 +204,7 @@ public sealed partial class CombatLogView : UserControl, IDisposable, IWorkspace
         bool defaults = _selected == "All thumbnails (defaults)";
         var settings = _logs.ReadLogSettings();
         var options = defaults ? settings.DefaultOverlay : settings.Overlays.GetValueOrDefault(_selected) ?? settings.DefaultOverlay;
-        _overlay.Children.Add(RawText(defaults ? L("All thumbnails") : F($"{_selected[6..]} - per-client settings"), 16, true));
+        _overlay.Children.Add(RawText(defaults ? L("All thumbnails") : F($"{EveClientTitle.CharacterName(_selected)} - per-client settings"), 16, true));
         if (defaults && settings.Overlays.Count > 0)
             _overlay.Children.Add(RawText(F($"Per-client settings: {settings.Overlays.Count}"), 12));
         if (!defaults) _overlay.Children.Add(Button("Edit all thumbnails", "logs-overlay-all", () =>

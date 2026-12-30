@@ -86,7 +86,7 @@ public sealed class WindowsWorkspacePreviewRenderer : IWorkspacePreviewRenderer
                 {
                     OverlaySceneRasterizer.Draw(graphics, new OverlayScene
                     {
-                        Title = request.Title.Replace("EVE - ", ""),
+                        Title = EveClientTitle.CharacterName(request.Title) ?? request.Title,
                         ShowTitle = Enabled("ShowThumbnailOverlays", true),
                         Subtitle = Enabled("ShowCurrentSolarSystem", false) ? Value("SolarSystemSample", "Jita") : "",
                         SubtitleColor = unchecked((uint)ColorValue("SolarSystemColor", "#D4E8FF").ToArgb()),

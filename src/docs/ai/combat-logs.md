@@ -23,7 +23,11 @@ ID remains `Dps` for compatibility with the reserved workspace extension route.
    automatic detection. Missing folders are watched for creation.
 3. **Thumbnail augments** opens on **All thumbnails**, the shared configuration
    for existing and future clients. A collapsed **Per-client settings** section
-   supports exact `EVE - Character` overrides and returning to shared defaults.
+   supports `EVE - Character` overrides and returning to shared defaults.
+   [EveClientTitle](../../Eve-O-Preview.UI/EveClientTitle.cs) normalizes the window
+   separator independently of log language. System labels and combat events match
+   the resulting character name to the log listener, including Spanish clients
+   whose native title uses an em dash.
    Simple mode provides Classic, Damage colours and Minimal presets. Classic and
    Damage colours start with **Alpha + DPS**; Minimal starts with **DPS only**.
    Simple mode has **Show DPS**, **Show alpha** and **Show weapon icons** switches.
@@ -348,8 +352,8 @@ game/Local events. English, Chinese, French, German, Japanese, Korean, Russian a
 Spanish use client templates with native hit-quality strings and standalone tests.
 Rules cover combat, travel, decloaking, mining/residue, bounty, capacitor effects,
 salvage, cargo, drones, targeting, modules, fleet and skill-training notifications.
-Recorded English, Chinese, Japanese and Russian fixtures cover specific client
-formats; the language guide tracks remaining event and display-setting gaps.
+Recorded English, Chinese, Japanese, Russian and Spanish fixtures cover specific
+client formats. The language guide tracks remaining event and display-setting gaps.
 Local location requires a Local header, exact localized EVE system sender and a
 known SDE system; player chat cannot impersonate a location event by mentioning one.
 Unsupported game text remains a recent parsed entry and contributes to a visible

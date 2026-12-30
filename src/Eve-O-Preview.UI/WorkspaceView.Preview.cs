@@ -30,15 +30,12 @@ public sealed partial class WorkspaceView
     private int _previewPixelWidth = 384, _previewPixelHeight = 216;
     private WorkspacePreviewImage? _lastPreviewImage;
 
-    private static bool IsCharacterTitle(string title) => title.StartsWith("EVE - ", StringComparison.Ordinal)
-        && !string.IsNullOrWhiteSpace(title[6..]);
-
     private void UpdatePreviewCharacter()
     {
         if (_previewCharacterEdited) return;
-        var online = _snapshot.Clients.Select(client => client.Title).Where(IsCharacterTitle).ToArray();
+        var online = _snapshot.Clients.Select(client => client.Title).Where(EveClientTitle.IsCharacter).ToArray();
         var offline = (_snapshot.SavedClientTitles ?? []).Concat(_snapshot.CycleGroups.SelectMany(group => group.Clients))
-            .Where(IsCharacterTitle).ToArray();
+            .Where(EveClientTitle.IsCharacter).ToArray();
         _previewCharacter = online.FirstOrDefault(title => title == _previewCharacter) ?? online.FirstOrDefault()
             ?? offline.FirstOrDefault(title => title == _previewCharacter) ?? offline.FirstOrDefault() ?? "EVE - Sample Name";
     }
@@ -51,7 +48,7 @@ public sealed partial class WorkspaceView
     {
         if (_disposed || _theme.Legacy || _previewCapturePending || _backend is not IWorkspacePreviewCapture capture
             || (!refresh && _previewStill is not null)) return;
-        var online = _snapshot.Clients.Select(client => client.Title).Where(IsCharacterTitle).ToArray();
+        var online = _snapshot.Clients.Select(client => client.Title).Where(EveClientTitle.IsCharacter).ToArray();
         if (online.Length == 0 || (!refresh && online.All(_previewCaptureAttempts.Contains))) return;
         _previewCaptureAttempts.UnionWith(online);
         _previewCapturePending = true;
@@ -127,7 +124,10 @@ public sealed partial class WorkspaceView
         var settings = PreviewSettings();
         if (_theme.Legacy) settings["ShowCurrentSolarSystem"] = "False";
         else if (_backend is IWorkspaceCombatLogs logs)
-            settings["SolarSystemSample"] = logs.ReadLogs().Characters.FirstOrDefault(x => "EVE - " + x.Name == _previewCharacter)?.SolarSystem ?? "Jita";
+        {
+            var name = EveClientTitle.CharacterName(_previewCharacter);
+            settings["SolarSystemSample"] = logs.ReadLogs().Characters.FirstOrDefault(x => x.Name == name)?.SolarSystem ?? "Jita";
+        }
         try
         {
             foreach (var definition in SettingCatalog.All.Where(s => s.Page is "Thumbnail" or "Overlay"))
@@ -358,7 +358,7 @@ public sealed partial class WorkspaceView
             var family = new FontFamily(settings.GetValueOrDefault("TitleFontName", "Arial"));
             var style = settings.GetValueOrDefault("TitleFontStyle", "Regular");
             var face = new Typeface(family, style.Contains("Italic") ? FontStyle.Italic : FontStyle.Normal, style.Contains("Bold") ? FontWeight.Bold : FontWeight.Normal);
-            var titleText = new FormattedText(title.StartsWith("EVE - ", StringComparison.Ordinal) ? title[6..] : title,
+            var titleText = new FormattedText(EveClientTitle.CharacterName(title) ?? title,
                 CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, fontSize, ColorBrush("TitleFontForeColor", "#FFFFFF"));
             var scene = new OverlayScene { Title = title, ShowTitle = Enabled("ShowThumbnailOverlays"), CycleSkipped = skipped,
                 TitlePosition = Enum.TryParse<OverlayPosition>(settings.GetValueOrDefault("TitlePosition"), out var position) ? position : OverlayPosition.TopLeft,

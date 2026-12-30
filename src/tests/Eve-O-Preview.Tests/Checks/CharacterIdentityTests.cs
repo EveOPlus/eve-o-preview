@@ -59,12 +59,14 @@ public sealed class CharacterIdentityTests
         var reply = new TaskCompletionSource<HttpResponseMessage>();
         fixture.Handler.Reply = _ => reply.Task;
         using var cache = fixture.Create();
-        cache.ObserveProcesses([Client("EVE - Test Pilot", 42)]);
-        var first = cache.GetCharacterAsync("EVE - Test Pilot");
+        cache.ObserveProcesses([Client("EVE \u2014 Test Pilot", 42)]);
+        var first = cache.GetCharacterAsync("EVE \u2013 Test Pilot");
         var second = cache.GetCharacterAsync("EVE - Test Pilot");
         reply.SetResult(Ok("{\"characters\":[{\"name\":\"Test Pilot\",\"id\":90000001}],\"corporations\":[{\"name\":\"Test Pilot\",\"id\":80000001}]}"));
         Assert.Equal(90000001L, (await first).CharacterId);
         Assert.Equal(12345678L, (await second).EveUserId);
+        Assert.Equal(12345678L, cache.GetCachedCharacterUserId("EVE \u2014 Test Pilot"));
+        Assert.Single(cache.KnownCharacters);
         Assert.Equal(1, fixture.Handler.Requests);
         Assert.Equal(1, fixture.UserReads);
         Assert.Equal("[\"Test Pilot\"]", fixture.Handler.Body);

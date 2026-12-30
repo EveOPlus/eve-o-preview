@@ -56,10 +56,10 @@ public sealed partial class CombatLogView
         {
             var current = _logs.ReadLogSettings();
             var perClient = new Dictionary<string, LogOverlayOptions>(current.Overlays);
-            bool all = !_selected.StartsWith("EVE - ", StringComparison.Ordinal);
+            bool all = !EveClientTitle.IsCharacter(_selected);
             if (all)
             {
-                foreach (string title in _backend.Read().Clients.Select(x => x.Title).Where(perClient.ContainsKey))
+                foreach (string title in LiveTitles().Where(perClient.ContainsKey))
                     perClient[title] = change(perClient[title]);
             }
             else perClient[_selected] = change(perClient.GetValueOrDefault(_selected) ?? current.DefaultOverlay);
@@ -74,7 +74,7 @@ public sealed partial class CombatLogView
 
         CombatSimulation Request() => new(_selected, direction, 1250, CombatDamageType.Unknown, WeaponPlatform.Unknown, effect)
         {
-            AllVisibleThumbnails = !_selected.StartsWith("EVE - ", StringComparison.Ordinal), DurationSeconds = duration,
+            AllVisibleThumbnails = !EveClientTitle.IsCharacter(_selected), DurationSeconds = duration,
             Randomize = mixed, BothRepairDirections = bothRepairs && (mixed || effect != CombatEffect.Damage),
             RepairSourceCount = repairSources, MixedRepairTypes = mixedRepairTypes,
             Kind = kind, UseStaticData = true, DamageScale = damagePercent / 100d,
@@ -83,16 +83,16 @@ public sealed partial class CombatLogView
         void RefreshPreview()
         {
             var settings = _logs.ReadLogSettings(); var options = settings.Overlays.GetValueOrDefault(_selected) ?? settings.DefaultOverlay;
-            bool all = !_selected.StartsWith("EVE - ", StringComparison.Ordinal);
+            bool all = !EveClientTitle.IsCharacter(_selected);
             if (bothRepairsControl is not null) bothRepairsControl.IsVisible = mixed || effect != CombatEffect.Damage;
             if (repairSourcesControl is not null) repairSourcesControl.IsVisible = mixed || effect != CombatEffect.Damage;
             if (directionControl is not null) directionControl.IsEnabled = effect == CombatEffect.Damage || !bothRepairs;
             enableRepairs.IsVisible = (mixed || effect != CombatEffect.Damage) && (!options.Repairs || all
-                && _backend.Read().Clients.Any(x => settings.Overlays.TryGetValue(x.Title, out var perClient) && !perClient.Repairs));
+                && LiveTitles().Any(title => settings.Overlays.TryGetValue(title, out var perClient) && !perClient.Repairs));
             sources.IsVisible = mixed || effect == CombatEffect.Damage;
             bool HiddenWeapons(LogOverlayOptions value) => !value.DamageEvents || !value.GetAppearance().ShowWeaponIcon;
             enableWeapons.IsVisible = sources.IsVisible && (HiddenWeapons(options) || all
-                && _backend.Read().Clients.Any(x => settings.Overlays.TryGetValue(x.Title, out var perClient) && HiddenWeapons(perClient)));
+                && LiveTitles().Any(title => settings.Overlays.TryGetValue(title, out var perClient) && HiddenWeapons(perClient)));
             platformSummary.IsVisible = false;
             bool valid = false;
             if (!loading && catalog.Build.HasValue && (kind != CombatantKind.Npc || npcSelectionValid || !mixed && effect != CombatEffect.Damage))

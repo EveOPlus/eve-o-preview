@@ -68,12 +68,12 @@ public sealed partial class CombatLogView
                 foreach (var character in data.Characters) AddOverviewRow(character);
             }
         }
-        var online = _backend.Read().Clients.Select(x => x.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var online = LiveTitles().ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var character in data.Characters)
         {
             if (!_overviewRows.TryGetValue(character.Name, out var row)) continue;
             double incoming = character.Categories.Sum(x => x.Dps.Incoming), outgoing = character.Categories.Sum(x => x.Dps.Outgoing);
-            string state = L(incoming > 0 || outgoing > 0 ? "In combat" : online.Contains("EVE - " + character.Name) ? "Online" : "Offline");
+            string state = L(incoming > 0 || outgoing > 0 ? "In combat" : online.Contains(EveClientTitle.Prefix + character.Name) ? "Online" : "Offline");
             row.State.Text = string.Join(" · ", new[] { character.SolarSystem, state,
                 F($"In {incoming:N0} / Out {outgoing:N0} DPS"), F($"{character.Activity?.SystemChanges ?? 0:N0} jumps") }.Where(x => !string.IsNullOrEmpty(x)));
             row.Button.ToolTipSet(row.State.Text);
@@ -262,7 +262,7 @@ public sealed partial class CombatLogView
             try
             {
                 long? id = character.CharacterId;
-                if (id is null && _backend is IWorkspaceCharacterProvider identities) id = (await identities.GetCharacterAsync("EVE - " + character.Name))?.CharacterId;
+                if (id is null && _backend is IWorkspaceCharacterProvider identities) id = (await identities.GetCharacterAsync(EveClientTitle.Prefix + character.Name))?.CharacterId;
                 if (_disposed || !attached || id is null || _backend is not IWorkspacePortraitProvider portraits) return;
                 if (!_overviewPortraits.TryGetValue(character.Name, out var cached) || cached.Id != id)
                 {

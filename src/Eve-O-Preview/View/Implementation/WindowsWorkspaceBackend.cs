@@ -433,13 +433,15 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
     {
         var group = GetGroup(command.Target);
         var entries = group.ClientsOrder.ToList();
-        int index = entries.FindIndex(x => x.Value == command.Value);
+        string requestedTitle = EveClientTitle.Normalize(command.Value);
+        int index = entries.FindIndex(x => x.Value == requestedTitle);
         if (command.Action == "group-client-add")
         {
-            string title = command.Value.Trim();
-            if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("Enter a character name or select a running client.");
+            string title = EveClientTitle.Normalize(command.Value.Trim());
+            if (string.IsNullOrWhiteSpace(title) || EveClientTitle.IsEmptyCharacterTitle(title))
+                throw new ArgumentException("Enter a character name or select a running client.");
             // Preserve any known full title, and apply the existing EVE character prefix only to offline names.
-            if (!_clients.ContainsKey(title) && title != "EVE" && !title.StartsWith("EVE - ", StringComparison.Ordinal)) title = "EVE - " + title;
+            if (!_clients.ContainsKey(title) && title != "EVE" && !EveClientTitle.IsCharacter(title)) title = EveClientTitle.Prefix + title;
             if (entries.Any(x => x.Value == title)) throw new ArgumentException("That character is already in the group.");
             entries.Add(new(0, title));
         }

@@ -11647,6 +11647,204 @@
       "direction": null,
       "effect": "Damage",
       "text": "Intentando unirse a un canal"
+    },
+    {
+      "language": "Spanish",
+      "messageId": 237925,
+      "category": "notify",
+      "kind": "Navigation",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes hacer eso mientras desacoplas la nave.<br>Deberías salir dentro de 214 segundos."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 237516,
+      "category": "notify",
+      "kind": "Navigation",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Nave deteniéndose"
+    },
+    {
+      "language": "Spanish",
+      "messageId": 237527,
+      "category": "notify",
+      "kind": "Navigation",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Velocidad cambiada a 214 m/s"
+    },
+    {
+      "language": "Spanish",
+      "messageId": 260058,
+      "category": "notify",
+      "kind": "Navigation",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes warpear con la nave camuflada."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 259487,
+      "category": "notify",
+      "kind": "Cloak",
+      "direction": null,
+      "effect": "Damage",
+      "text": "La interferencia del camuflaje activado impide a tus sistemas funcionar ahora mismo."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 258734,
+      "category": "notify",
+      "kind": "Cloak",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes hacer eso mientras te camuflas."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 523684,
+      "category": "notify",
+      "kind": "Cargo",
+      "direction": null,
+      "effect": "Damage",
+      "text": "El cargamento está demasiado lejos. La nave se aproxima automáticamente."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 251278,
+      "category": "notify",
+      "kind": "Drone",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Los drones están atacando a Sample Object"
+    },
+    {
+      "language": "Spanish",
+      "messageId": 237964,
+      "category": "notify",
+      "kind": "Drone",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Todos los drones regresan al muelle de drones."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 259140,
+      "category": "notify",
+      "kind": "Drone",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes lanzar eso (Sample Object) porque ya estás controlando 214 drones, el máximo que puedes controlar con tu habilidad."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 259660,
+      "category": "notify",
+      "kind": "Targeting",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Tu propia señal de warp crea interferencias e impide que los sensores fijen a Sample Object como objetivo."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 259496,
+      "category": "notify",
+      "kind": "Targeting",
+      "direction": null,
+      "effect": "Damage",
+      "text": "El objetivo es invulnerable."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 258753,
+      "category": "notify",
+      "kind": "Targeting",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Se ha producido un error de adquisición de objetivos porque el objeto designado ya no está presente."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 259683,
+      "category": "notify",
+      "kind": "Targeting",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Ha fallado tu intento de adquirir el siguiente objetivo: Sample Object."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 259200,
+      "category": "notify",
+      "kind": "Module",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Sample Object se ha quedado sin cargas."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 256676,
+      "category": "notify",
+      "kind": "Module",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Algunos módulos se han quedado parcialmente cargados o vacíos."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 257476,
+      "category": "notify",
+      "kind": "Module",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes agrupar módulos sin conexión; tienes que conectarlos primero."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 259492,
+      "category": "notify",
+      "kind": "Module",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes activar ese módulo: el objetivo ya no está presente."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 636429,
+      "category": "notify",
+      "kind": "Module",
+      "direction": null,
+      "effect": "Damage",
+      "text": "Has iniciado con éxito la reparación de 214 módulos."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 256802,
+      "category": "hint",
+      "kind": "Module",
+      "direction": null,
+      "effect": "Damage",
+      "text": "El módulo Sample Module ya está activo."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 256340,
+      "category": "hint",
+      "kind": "Module",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes desagrupar armas mientras se cargan."
+    },
+    {
+      "language": "Spanish",
+      "messageId": 257272,
+      "category": "info",
+      "kind": "Cargo",
+      "direction": null,
+      "effect": "Damage",
+      "text": "No puedes colocar un objeto dentro de sí mismo."
     }
   ]
 }

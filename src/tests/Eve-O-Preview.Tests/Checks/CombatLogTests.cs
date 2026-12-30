@@ -102,6 +102,22 @@ public sealed class CombatLogTests
         Assert.Equal(DamageTypes.None, Parse("32 to Blood Phantom - Ectoplasm - Hits").DamageTypes);
     }
 
+    [Theory]
+    [InlineData("EVE - Sample-Pilot")]
+    [InlineData("EVE \u2013 Sample-Pilot")]
+    [InlineData("EVE \u2014 Sample-Pilot")]
+    [InlineData("Sample-Pilot")]
+    public void SimulatedDamageAndRepairsUseTheSameCharacterAcrossTitleSeparators(string title)
+    {
+        var request = new CombatSimulation(title, DamageDirection.Incoming, 100, CombatDamageType.Unknown, WeaponPlatform.Unknown);
+        var source = new SimulationSource("Orion Voss", CombatantKind.Player,
+            [new("Light Neutron Blaster II", WeaponPlatform.Blaster, DamageTypes.None, 0, DamageEvidence.Unavailable, 95.5, 4000, 42)]);
+        Assert.Equal("Sample-Pilot", Assert.Single(new CombatSimulationSequence(request, Now, 3).DrainEvents()).Character);
+        Assert.Equal("Sample-Pilot", Assert.Single(new CombatSimulationSequence(request, Now, 3, sources: [source]).DrainEvents()).Character);
+        var repair = request with { Effect = CombatEffect.ShieldRepair };
+        Assert.Equal("Sample-Pilot", Assert.Single(new CombatSimulationSequence(repair, Now, 3).DrainEvents()).Character);
+    }
+
     [Fact]
     public void SimulatedLogTextUsesRealDecimalFormatAndWeaponStylingOnlyColoursAlpha()
     {

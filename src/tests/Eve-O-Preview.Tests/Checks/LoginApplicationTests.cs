@@ -14,6 +14,7 @@ using EveOPreview.Services;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Services.Interface;
 using EveOPreview.Tests.Infrastructure;
+using EveOPreview.UI;
 using EveOPreview.View;
 using MediatR;
 using Newtonsoft.Json;
@@ -24,6 +25,52 @@ namespace EveOPreview.Tests.Checks;
 
 public sealed class LoginApplicationTests
 {
+    [Theory]
+    [InlineData("-")]
+    [InlineData("\u2010")] // Hyphen
+    [InlineData("\u2011")] // Non-breaking hyphen
+    [InlineData("\u2012")] // Figure dash
+    [InlineData("\u2013")] // En dash
+    [InlineData("\u2014")] // Em dash
+    [InlineData("\u2015")] // Horizontal bar
+    [InlineData("\u2212")] // Minus sign
+    [InlineData("\uFF0D")] // Fullwidth hyphen-minus
+    [InlineData("\U00010EAD")] // Supplementary Unicode dash
+    public void LocalizedWindowSeparatorUsesOnePreviewKeyAndPreservesNativeTitleAndPilot(string dash)
+    {
+        const string name = "Sample-One \u2014 EVE - Two";
+        string raw = "EVE " + dash + " " + name;
+        string expected = "EVE - " + name;
+        using var login = new ProcessInfo(new IntPtr(1), IntPtr.Zero, 1, "EVE", "ExeFile");
+        var character = login.WithTitle(raw);
+        IProcessInfo client = character;
+        Assert.Equal(raw, client.Title);
+        Assert.Equal(expected, client.PreviewTitle);
+        Assert.Equal(name, EveClientTitle.CharacterName(raw));
+        Assert.True(client.EnteredCharacterFromInitialLogin);
+        Assert.True(character.WithTitle("EVE").HasEnteredCharacterSession);
+        Assert.Equal(expected, EveClientTitle.Normalize("EVE\u00A0" + dash + "\u00A0" + name));
+        Assert.True(EveClientTitle.IsEmptyCharacterTitle("EVE " + dash));
+        IProcessInfo other = new TestProcessInfo(2, raw, "notepad");
+        Assert.False(other.HasEnteredCharacterSession);
+        Assert.Equal("notepad (2)", other.PreviewTitle);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("EVE")]
+    [InlineData("EVE \u2014 ")]
+    [InlineData("EVE -   ")]
+    [InlineData("EVE-Name")]
+    [InlineData("EVE : Name")]
+    [InlineData("Other EVE \u2014 Name")]
+    public void IncompleteOrUnrelatedTitlesDoNotBecomeCharacters(string title)
+    {
+        Assert.False(EveClientTitle.IsCharacter(title));
+        Assert.Null(EveClientTitle.CharacterName(title));
+        Assert.Equal(title, EveClientTitle.Normalize(title));
+    }
+
     [Fact]
     public void LoginOrderUsesNumericAccountThenPidWithPidFallbackAndExecutableClassification()
     {
@@ -235,8 +282,13 @@ public sealed class LoginApplicationTests
         GroupKey(true); Assert.Equal(new IntPtr(10), activated.Last()); Assert.Equal(new IntPtr(20), predicted);
         GroupKey(false); Assert.Equal(new IntPtr(20), activated.Last());
         var loginView = manager.GetClientByPointer(new IntPtr(10));
-        clients[1] = new TestProcessInfo(10, "EVE - Pilot One"); updated.Add(clients[1]); Discover();
+        clients[1] = new TestProcessInfo(10, "EVE \u2014 Pilot One"); updated.Add(clients[1]); Discover();
+        Assert.Equal("EVE - Pilot One", loginView.Title);
+        Assert.Same(loginView, manager.GetClientByTitle("EVE - Pilot One"));
+        Assert.Same(loginView, manager.GetClientByTitle(clients[1].Title));
         GroupKey(true); Assert.Equal(new IntPtr(10), activated.Last()); Assert.Same(loginView, manager.GetActiveClient());
+        clients[1] = new TestProcessInfo(10, "EVE \u2013 Pilot One"); updated.Add(clients[1]); Discover();
+        Assert.Same(loginView, manager.GetClientByTitle("EVE - Pilot One"));
         GroupKey(true); Assert.Equal(new IntPtr(20), activated.Last());
         clients[1] = new TestProcessInfo(10, "EVE"); updated.Add(clients[1]); Discover();
         GroupKey(true); Assert.Equal(new IntPtr(10), activated.Last()); Assert.Same(loginView, manager.GetActiveClient());

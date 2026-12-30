@@ -51,15 +51,15 @@ public sealed partial class WindowsWorkspaceBackend
 
     private async Task<CommandResult> ApplyClientPreferences(WorkspaceCommand command)
     {
-        string title = command.Target;
+        string title = EveClientTitle.Normalize(command.Target);
         if (!_clients.ContainsKey(title) && !_configuration.PerClientActiveClientHighlightColor.ContainsKey(title)
             && !(_configuration.GetKnownClientTitles() ?? []).Contains(title) && !(_configuration.GetPriorityClientTitles() ?? []).Contains(title))
         {
-            title = title.Trim();
-            if (title.Length == 0 || title == "EVE -") return CommandResult.Error("Enter a character name after EVE -.");
-            if (title != "EVE" && !title.StartsWith("EVE - ", StringComparison.Ordinal)) title = "EVE - " + title;
+            title = EveClientTitle.Normalize(title.Trim());
+            if (title.Length == 0 || EveClientTitle.IsEmptyCharacterTitle(title)) return CommandResult.Error("Enter a character name after EVE -.");
+            if (title != "EVE" && !EveClientTitle.IsCharacter(title)) title = EveClientTitle.Prefix + title;
         }
-        if (string.IsNullOrWhiteSpace(title) || title == "EVE - " || title.Any(char.IsControl))
+        if (string.IsNullOrWhiteSpace(title) || EveClientTitle.IsEmptyCharacterTitle(title) || title.Any(char.IsControl))
             return CommandResult.Error("Choose a character or enter an offline character name.");
         if (command.Settings == null || !command.Settings.TryGetValue("Priority", out var value) || !bool.TryParse(value, out bool priority))
             return CommandResult.Error("Choose whether this character stays open when switching.");

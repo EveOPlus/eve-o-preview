@@ -64,7 +64,7 @@ internal static partial class Program
                 !options.RestoreSources && !args.Contains("--combat-simulation");
             bool distinct = args.Contains("--distinct-sources");
             if (distinct && (!passiveLive || liveSources.Count != options.Count ||
-                liveSources.Any(s => s.Minimized || !s.Title.StartsWith("EVE - ", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(s.Title[6..])) ||
+                liveSources.Any(s => s.Minimized || !EveClientTitle.IsCharacter(s.Title)) ||
                 liveSources.Select(s => s.ProcessId).Distinct().Count() != options.Count ||
                 liveSources.Select(s => s.Handle).Distinct().Count() != options.Count ||
                 liveSources.Select(s => s.Title).Distinct().Count() != options.Count))
@@ -156,7 +156,7 @@ internal static partial class Program
                         var font = config.TitleFontSettings;
                         window.Renderer.SetScene(new OverlayScene
                         {
-                            Title = source.Title.Replace("EVE - ", ""),
+                            Title = EveClientTitle.CharacterName(source.Title) ?? source.Title,
                             Font = new OverlayFont(font.Name, font.Size, (OverlayFontStyle)font.Style,
                                 unchecked((uint)font.ForeColor.ToArgb()), unchecked((uint)font.OutlineColor.ToArgb()),
                                 font.OutlineWidth, font.PositionOffsetFromLeft, font.PositionOffsetFromTop),
@@ -973,7 +973,10 @@ internal sealed record Options(bool List, bool Live, bool Capture, bool RestoreS
             profile, preferences, augments, until, cycle, minimize, rates);
     }
 }
-internal sealed record Client(long Handle, int ProcessId, string Title, bool Minimized);
+internal sealed record Client(long Handle, int ProcessId, string NativeTitle, bool Minimized)
+{
+    public string Title { get; } = EveClientTitle.Normalize(NativeTitle);
+}
 internal sealed record Metrics(double CpuMilliseconds, long WorkingSet, long PrivateBytes, int Handles, uint GdiObjects, uint UserObjects)
 {
     public static Metrics Read(Process process) { process.Refresh(); return new(process.TotalProcessorTime.TotalMilliseconds, process.WorkingSet64, process.PrivateMemorySize64, process.HandleCount, Native.GetGuiResources(process.Handle, 0), Native.GetGuiResources(process.Handle, 1)); }
@@ -1092,10 +1095,11 @@ internal static class Native
             if (owner == pid && IsWindowVisible(hwnd))
             {
                 var title = new StringBuilder(512); GetWindowText(hwnd, title, title.Capacity);
-                if (sources.Any(source => source.Title == title.ToString()))
+                string key = EveClientTitle.Normalize(title.ToString());
+                if (sources.Any(source => source.Title == key))
                 {
                     GetClientRect(hwnd, out var bounds); var origin = new Point(); ClientToScreen(hwnd, ref origin);
-                    windows[title.ToString()] = new(hwnd, new Rectangle(origin.X, origin.Y, bounds.Right, bounds.Bottom));
+                    windows[key] = new(hwnd, new Rectangle(origin.X, origin.Y, bounds.Right, bounds.Bottom));
                 }
             }
             return true;

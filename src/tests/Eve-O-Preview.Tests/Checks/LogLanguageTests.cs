@@ -33,6 +33,7 @@ public sealed class LogLanguageTests
     [InlineData("Слушатель", LogLanguage.Russian, "12 из Sample Target - Scourge Rocket - Hits")]
     [InlineData("Empfänger", LogLanguage.German, "12 von Sample Target - Scourge Rocket - Hits")]
     [InlineData("Auditeur", LogLanguage.French, "12 de Sample Target - Scourge Rocket - Hits")]
+    [InlineData("Oyente", LogLanguage.Spanish, "12 de Sample Target - Scourge Rocket - Hits")]
     [InlineData("傍聴者", LogLanguage.Japanese, "<color=0xffcc0000>12 から Sample Target - Scourge Rocket - 直撃")]
     public void DetectsEachFileWithoutUsingTheWorkspaceOrOperatingSystemLanguage(string key, LogLanguage language, string body)
     {
@@ -46,7 +47,7 @@ public sealed class LogLanguageTests
         // Older checkpoints and mixed-language headers still have body-based detection.
         // French and Spanish share the damage fragment "de". Without the header,
         // the direction is known but the language cannot be distinguished.
-        Assert.Equal(language == LogLanguage.French ? LogLanguage.Automatic : language,
+        Assert.Equal(language is LogLanguage.French or LogLanguage.Spanish ? LogLanguage.Automatic : language,
             Parse("combat", body, new("Sample Observer", Language: LogLanguage.English)).Language);
     }
 
@@ -71,6 +72,8 @@ public sealed class LogLanguageTests
     [InlineData("500 единиц запаса прочности щитов получено накачкой от Sample Target", LogLanguage.Russian, CombatEffect.ShieldRepair, DamageDirection.Incoming)]
     [InlineData("500 единиц запаса прочности брони отремонтировано Sample Target", LogLanguage.Russian, CombatEffect.ArmorRepair, DamageDirection.Outgoing)]
     [InlineData("500 points de structure transférés à distance à Sample Target", LogLanguage.French, CombatEffect.HullRepair, DamageDirection.Outgoing)]
+    [InlineData("500 de escudo remoto potenciado de Sample Target", LogLanguage.Spanish, CombatEffect.ShieldRepair, DamageDirection.Outgoing)]
+    [InlineData("500 de escudo remoto potenciado por Sample Target", LogLanguage.Spanish, CombatEffect.ShieldRepair, DamageDirection.Incoming)]
     public void RepairWordingHasExplicitEffectAndDirection(string body, LogLanguage language, CombatEffect effect, DamageDirection direction)
     {
         var parsed = Parse("combat", body);
@@ -96,6 +99,7 @@ public sealed class LogLanguageTests
     [InlineData("本地", "EVE系统", "频道更换为本地：<localized hint=\"Jita\">吉他*</localized>", LogLanguage.Chinese)]
     [InlineData("Lokal", "EVE-System", "Chatkanal geändert zu Lokal : Jita", LogLanguage.German)]
     [InlineData("Локальный", "Система EVE", "Канал изменен на Локальный : Jita", LogLanguage.Russian)]
+    [InlineData("Local", "Sistema EVE", "El canal ha cambiado a Local: Jita*.", LogLanguage.Spanish)]
     public void LocalChangesRequireExactSystemSenderChannelAndSdeName(string channel, string sender, string message, LogLanguage language)
     {
         ParsedLogEntry Read(string author, string room, string text) => EveLogParser.Parse(

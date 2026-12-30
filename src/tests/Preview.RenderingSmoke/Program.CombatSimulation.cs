@@ -74,7 +74,7 @@ internal static partial class Program
                 {
                     var scene = Scene(view);
                     Require(scene.Stats.Count == 4 && scene.Stats.Any(x => x.Visible) && scene.Stats.All(x => !x.Label.Contains("TEST")), "Simulation did not use normal production formatting.");
-                    string? system = logs.CurrentSystems.GetSystem(view.Title[6..]);
+                    string? system = logs.CurrentSystems.GetSystem(EveClientTitle.CharacterName(view.Title) ?? "");
                     Require(scene.Subtitle == (system ?? ""), "System text is not the current known system name alone.");
                     var overview = logs.ReadLogs(); peakTotal = Math.Max(peakTotal, Total(overview));
                     frames.Add(new { Phase = phase, Client = index + 1, scene.Subtitle, scene.SubtitleY, scene.Stats,
@@ -263,7 +263,7 @@ internal static partial class Program
                 SimulationHistoryEntries = persistedSimulation, PeakOverviewTotal = peakTotal, SimulatedEventsReceived = simulated.Count,
                 DwmRegistrationsBefore = registrations, DwmRegistrationsAfter = windows.Registrations,
                 ForegroundBefore = foreground, ForegroundAfter = Native.GetForegroundWindow().ToInt64(),
-                KnownSystems = views.Count(x => logs.CurrentSystems.GetSystem(x.Title[6..]) is not null),
+                KnownSystems = views.Count(x => logs.CurrentSystems.GetSystem(EveClientTitle.CharacterName(x.Title) ?? "") is not null),
                 after.Status, StopRestoredLiveData = true, NaturalExpiry = true, NameBlinkVerified = true, FontOverrideAndResetVerified = true,
                 RepairDirectionsVerified = true, SimultaneousRepairsVerified = true, CombinedRepairRatesVerified = true, RepairRateCycleVerified = true, ShieldArmorHullRepairsVerified = true,
                 KnownIconCombinationsVerified = weaponIconCases,

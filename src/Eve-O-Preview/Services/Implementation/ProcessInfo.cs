@@ -16,6 +16,7 @@
 
 using System;
 using Microsoft.Win32.SafeHandles;
+using EveOPreview.UI;
 
 namespace EveOPreview.Services.Implementation
 {
@@ -36,7 +37,7 @@ namespace EveOPreview.Services.Implementation
             ProcessName = processName;
             WindowSession = session;
             bool character = string.Equals(processName, "ExeFile", StringComparison.OrdinalIgnoreCase)
-                && title?.StartsWith("EVE - ", StringComparison.OrdinalIgnoreCase) == true;
+                && EveClientTitle.IsCharacter(title);
             EnteredCharacterFromInitialLogin = fromInitialLogin && character;
             session.HasEnteredCharacterSession |= character;
             HasEnteredCharacterSession = session.HasEnteredCharacterSession;

@@ -158,7 +158,7 @@ namespace EveOPreview.Configuration.Implementation
                             newCycleGroup.ClientsOrder.Add(i++, client.Key);
                         }
 
-                        var toonNames = individualGroup.Select(x => x.Key.Replace("EVE - ", "")).ToList();
+                        var toonNames = individualGroup.Select(x => UI.EveClientTitle.CharacterName(x.Key) ?? x.Key).ToList();
 
                         newCycleGroup.Description = $"ClientHk - {string.Join(", ", toonNames)}";
 

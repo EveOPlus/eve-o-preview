@@ -1,0 +1,18 @@
+------------------------------------------------------------
+  Registro de juego
+  Oyente: Sample Observer
+  Sesión iniciada: 2026.01.01 00:00:00
+------------------------------------------------------------
+[ 2026.01.01 00:00:00 ] (combat) <color=0xffcc0000><b>36</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff><localized hint="Centinela emergente">Emergent Sentinel*</b><font size=10><color=0x77ffffff> - <localized hint="Misil Oneiric">Oneiric Missile*</localized> - Impacta
+[ 2026.01.01 00:00:02 ] (combat) <color=0xffcc0000><b>28</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff><localized hint="Centinela emergente">Emergent Sentinel*</b><font size=10><color=0x77ffffff> - Impacta
+[ 2026.01.01 00:00:02 ] (combat) Emergent Sentinel* falla por mucho.
+[ 2026.01.01 00:00:04 ] (combat) <color=0xffcc0000><b>36</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff><localized hint="Centinela emergente">Emergent Sentinel*</b><font size=10><color=0x77ffffff> - Perfora
+[ 2026.01.01 00:00:07 ] (combat) <color=0xffcc0000><b>20</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff><localized hint="Centinela emergente">Emergent Sentinel*</b><font size=10><color=0x77ffffff> - Alcanza
+[ 2026.01.01 00:00:09 ] (combat) <color=0xffcc0000><b>17</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff><localized hint="Centinela emergente">Emergent Sentinel*</b><font size=10><color=0x77ffffff> - Roza
+[ 2026.01.01 00:00:17 ] (combat) <color=0xffcc0000><b>42</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff><localized hint="Centinela emergente">Emergent Sentinel*</b><font size=10><color=0x77ffffff> - Destroza
+[ 2026.01.01 00:00:39 ] (combat) <color=0xff00ffff><b>3702</b> <color=0x77ffffff><font size=10>a</font> <b><color=0xffffffff><localized hint="Vengador mejorado">Upgraded Avenger*</b><font size=10><color=0x77ffffff> - <localized hint="Cañón de repetición séxtuple de 2500 mm II">Hexa 2500mm Repeating Cannon II*</localized> - Roza
+[ 2026.01.01 00:00:43 ] (combat) Tu <localized hint="Cañón de repetición séxtuple de 2500 mm II">Hexa 2500mm Repeating Cannon II* no acierta en <localized hint="Vengador mejorado">Upgraded Avenger* por mucho. - <localized hint="Cañón de repetición séxtuple de 2500 mm II">Hexa 2500mm Repeating Cannon II*</localized>
+[ 2026.01.01 00:02:04 ] (combat) <color=0xffcc0000><b>94</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff><localized hint="Centinela emergente">Emergent Sentinel*</b><font size=10><color=0x77ffffff> - Destruye
+[ 2026.01.01 00:04:36 ] (combat) <color=0xffcc0000><b>116</b> <color=0x77ffffff><font size=10>de</font> <b><color=0xffffffff>Sample Pilot[SAMPLE](<localized hint="Babaroga">Babaroga*)</b><font size=10><color=0x77ffffff> - <localized hint="Bomba inteligente plasmática grande de la Sombra de Serpentis">Shadow Serpentis Large Plasma Smartbomb*</localized> - Impacta
+[ 2026.01.01 00:04:50 ] (combat) <color=0xff00ffff><b>59</b> <color=0x77ffffff><font size=10>a</font> <b><color=0xffffffff>Sample Pilot[SAMPLE](<localized hint="Babaroga">Babaroga*)</b><font size=10><color=0x77ffffff> - <localized hint="Bomba inteligente EMP grande de la Armada Imperial">Imperial Navy Large EMP Smartbomb*</localized> - Impacta
+[ 2026.01.01 01:26:12 ] (combat) Tu grupo de <localized hint="Cañón de repetición séxtuple de 2500 mm II">Hexa 2500mm Repeating Cannon II* no acierta en <localized hint="Custodio insomne">Sleepless Keeper* por mucho. - <localized hint="Cañón de repetición séxtuple de 2500 mm II">Hexa 2500mm Repeating Cannon II*</localized>

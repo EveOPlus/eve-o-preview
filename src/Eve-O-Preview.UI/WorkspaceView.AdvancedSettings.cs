@@ -96,13 +96,13 @@ public sealed partial class WorkspaceView
         var edit = ActionButton("Edit", () =>
         {
             var title = picker.Text ?? "";
-            if (!titles.Contains(title)) title = title.Trim();
-            if (title.Length == 0 || title == "EVE -")
+            if (!titles.Contains(title)) title = EveClientTitle.Normalize(title.Trim());
+            if (title.Length == 0 || EveClientTitle.IsEmptyCharacterTitle(title))
             {
                 _message = "Choose a character or enter an offline character name.";
                 _messageError = true; UpdateFooter(); return;
             }
-            _clientSettingsTitle = titles.Contains(title) || title == "EVE" || title.StartsWith("EVE - ", StringComparison.Ordinal) ? title : "EVE - " + title;
+            _clientSettingsTitle = titles.Contains(title) || title == "EVE" || EveClientTitle.IsCharacter(title) ? title : EveClientTitle.Prefix + title;
             RenderPage(true);
         }, "edit-client-settings");
         Grid.SetColumn(edit, 1); pickerRow.Children.Add(edit); _page.Children.Add(pickerRow);

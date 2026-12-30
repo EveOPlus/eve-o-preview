@@ -33,6 +33,7 @@ using EveOPreview.Mediator.Messages;
 using EveOPreview.Preview;
 using EveOPreview.Services;
 using EveOPreview.Services.Interop;
+using EveClientTitle = EveOPreview.UI.EveClientTitle;
 using EveOPreview.View.CustomControl;
 using EveOPreview.View.Rendering;
 using MediatR;
@@ -267,7 +268,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         set
         {
             base.Title = value;
-            _overlay?.SetOverlayLabel(value.Replace("EVE - ", ""));
+            _overlay?.SetOverlayLabel(EveClientTitle.CharacterName(value) ?? value);
             RefreshCycleSkipIndicator();
         }
     }
@@ -652,7 +653,7 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
         _overlay.Dispose();
         _overlay = new(this, kind);
         _overlay.Recovered += UpdateAfterRecovery;
-        _overlay.SetOverlayLabel(Title.Replace("EVE - ", ""));
+        _overlay.SetOverlayLabel(EveClientTitle.CharacterName(Title) ?? Title);
         if (_titleFontSettings != null) _overlay.SetOverlayFont(_titleFontSettings);
         _overlay.EnableOverlayLabel(IsOverlayEnabled);
         _overlay.SetStats(scene.Stats, scene.StatsStyle);

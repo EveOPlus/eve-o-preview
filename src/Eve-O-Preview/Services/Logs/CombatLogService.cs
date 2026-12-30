@@ -62,7 +62,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
 
     public Task<CommandResult> SimulateLogEventAsync(CombatSimulation simulation)
     {
-        if (_disposed || simulation is null || (!simulation.Stop && !simulation.AllVisibleThumbnails && simulation.FullTitle?.StartsWith("EVE - ", StringComparison.Ordinal) != true)
+        if (_disposed || simulation is null || (!simulation.Stop && !simulation.AllVisibleThumbnails && !EveClientTitle.IsCharacter(simulation.FullTitle))
             || simulation.DurationSeconds is < 0 or > 60
             || !double.IsFinite(simulation.Amount) || simulation.Amount is < 0 or > 1_000_000_000
             || !Enum.IsDefined(simulation.Direction) || !Enum.IsDefined(simulation.DamageType)
@@ -70,6 +70,8 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
             || simulation.Kind.HasValue && !Enum.IsDefined(simulation.Kind.Value)
             || !double.IsFinite(simulation.DamageScale) || simulation.DamageScale is <= 0 or > 100)
             return Task.FromResult(CommandResult.Error("Choose a character and valid simulation values."));
+        if (!simulation.Stop && !simulation.AllVisibleThumbnails)
+            simulation = simulation with { FullTitle = EveClientTitle.Normalize(simulation.FullTitle) };
         return SimulationRequested?.Invoke(simulation) ?? Task.FromResult(CommandResult.Error("Start previews to simulate an event on a thumbnail."));
     }
 

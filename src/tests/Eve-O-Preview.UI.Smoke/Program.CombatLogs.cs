@@ -227,6 +227,8 @@ internal static partial class Program
                 FindControl<TextBlock>(view, "logs-combined-jumps").Text == "System jumps: 15", "Combined averages must be weighted by valid time, with jumps summed across characters.");
             Require(FindControl<TextBlock>(view, "logs-combined-4-1").Text == "2,200 HP (8 cycles)", "Combined repairs must retain HP and cycle units.");
             Require(rows.Length == 2 && rows.All(x => x.Bounds.Height <= 52), "Every character must get one compact row.");
+            Require(FindControl<TextBlock>(rows[1], "logs-character-state").Text!.Contains("Online"),
+                "An idle character with an em dash in the live client title must appear online.");
             Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-combat-fleet-overview.png")); renders++;
             rows[1].Focus(); window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None); Flush();
             Require(FindControl<TextBlock>(view, "logs-character-name").Text == "Orion Voss" && FindControl<TextBlock>(view, "logs-detail-jumps").Text == "3",
@@ -234,7 +236,10 @@ internal static partial class Program
             Click(view, "logs-details-back"); backend.ExtraCharacters.Clear(); backend.Emit(); Flush();
             FindControl<TabControl>(view, "logs-tabs").SelectedIndex = 1; Flush();
             FindControl<Expander>(view, "logs-overlay-exceptions").IsExpanded = true; Flush();
-            FindControl<ComboBox>(view, "logs-overlay-character").SelectedItem = "All thumbnails (defaults)"; Flush();
+            var picker = FindControl<ComboBox>(view, "logs-overlay-character");
+            Require(picker.Items.Cast<string>().Count(title => title.EndsWith("Orion Voss", StringComparison.Ordinal)) == 1
+                && picker.Items.Contains("EVE - Orion Voss"), "Augments must offer the existing profile key for an em-dash client.");
+            picker.SelectedItem = "All thumbnails (defaults)"; Flush();
             FindControl<Expander>(view, "logs-overlay-exceptions").IsExpanded = false; Flush();
             var mode = FindControl<ComboBox>(view, "logs-overlay-mode"); mode.SelectedItem = "Simple"; Flush();
             Require(!view.GetVisualDescendants().Any(x => x.Name == "logs-incoming-color"), "Simple mode must hide advanced colour settings.");
@@ -680,7 +685,7 @@ internal static partial class Program
         public WorkspaceSnapshot Read()
         {
             var snapshot = _inner.Read();
-            return snapshot with { Settings = new Dictionary<string, string>(snapshot.Settings)
+            return snapshot with { Clients = [..snapshot.Clients, new("EVE \u2014 Orion Voss", true)], Settings = new Dictionary<string, string>(snapshot.Settings)
             { ["ShowCurrentSolarSystem"] = Settings.DefaultOverlay.SolarSystem.ToString(), ["SolarSystemColor"] = Settings.DefaultOverlay.GetAppearance().SystemColor,
                 ["TitlePosition"] = Settings.DefaultOverlay.TitlePosition.ToString(), ["SolarSystemPlacement"] = Settings.DefaultOverlay.SystemPlacement.ToString(), ["SolarSystemFontSize"] = (Settings.DefaultOverlay.SystemFontSize ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture) } };
         }
@@ -705,7 +710,7 @@ internal static partial class Program
         public List<CharacterCombatSnapshot> ExtraCharacters { get; } = new();
         public CombatLogSnapshot ReadLogs() { var data = ReadBase(); return data with { Characters = data.Characters.Concat(ExtraCharacters).ToArray() }; }
         private CombatLogSnapshot ReadBase() => new(Status, "C:\\Sample\\EVE\\logs", _since, Settings.WindowSeconds,
-            [new(Read().Clients[0].Title[6..], 12345678, "Jita", 30000142, _since.AddMinutes(15), _since.AddMinutes(19),
+            [new("Aura Asuna", 12345678, "Jita", 30000142, _since.AddMinutes(15), _since.AddMinutes(19),
                 [new(CombatantKind.Npc, new(15600, 74200), new(85, 320)) { IncomingDamageTypes = DamageTypes.All },
                  new(CombatantKind.Player, new(2000, 9350), new(20, 80)) { IncomingDamageTypes = DamageTypes.EM, HasUnresolvedIncomingDamage = true }], 2, 1, 1)
                 { LastIncomingDamageAt = LastIncoming, LastPlayerDamageAt = LastPlayer,

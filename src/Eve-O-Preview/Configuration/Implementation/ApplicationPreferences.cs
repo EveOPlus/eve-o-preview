@@ -218,9 +218,11 @@ public sealed class ApplicationPreferences
         var overlays = new Dictionary<string, LogOverlayOptions>(StringComparer.Ordinal);
         foreach (var pair in settings.Overlays)
         {
-            if (!pair.Key.StartsWith("EVE - ", StringComparison.Ordinal) || pair.Key.Length is < 7 or > 106)
+            string title = EveClientTitle.Normalize(pair.Key);
+            if (!EveClientTitle.IsCharacter(title) || title.Length > 106)
                 throw new ArgumentException("Overlay settings require a full character window title.");
-            overlays[pair.Key] = Validate(pair.Value);
+            if (title != pair.Key && settings.Overlays.ContainsKey(title)) continue;
+            overlays.TryAdd(title, Validate(pair.Value));
         }
         return settings with { Directory = directory, DefaultOverlay = Validate(settings.DefaultOverlay),
             Overlays = new System.Collections.ObjectModel.ReadOnlyDictionary<string, LogOverlayOptions>(overlays) };

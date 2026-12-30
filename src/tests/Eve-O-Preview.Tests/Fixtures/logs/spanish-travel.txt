@@ -1,0 +1,12 @@
+------------------------------------------------------------
+  Registro de juego
+  Oyente: Sample Observer
+  Sesión iniciada: 2026.01.01 00:00:00
+------------------------------------------------------------
+[ 2026.01.01 00:00:03 ] (hint) Intentando unirse a un canal
+[ 2026.01.01 00:01:30 ] (None) Desacoplando nave de <localized hint="Tanoo I - Luna 2 - Estación de ejemplo">Tanoo I - Moon 2 - Sample Station* en dirección al sistema solar <localized hint="Tanoo">Tanoo*.
+[ 2026.01.01 00:01:44 ] (notify) Piloto automático conectado
+[ 2026.01.01 00:01:52 ] (notify) Warpeando con piloto automático a <localized hint="Tash-Murkon Prime">Tash-Murkon Prime*.
+[ 2026.01.01 00:02:20 ] (notify) Piloto automático aproximándose al objetivo.
+[ 2026.01.01 00:03:03 ] (notify) Saltando con piloto automático a <localized hint="Tash-Murkon Prime">Tash-Murkon Prime*.
+[ 2026.01.01 00:03:04 ] (None) Saltando de <localized hint="Tanoo">Tanoo* a <localized hint="Tash-Murkon Prime">Tash-Murkon Prime*

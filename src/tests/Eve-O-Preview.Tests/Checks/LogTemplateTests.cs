@@ -206,6 +206,33 @@ public sealed class LogTemplateTests
     }
 
     [Theory]
+    [InlineData(LogLanguage.French, "Impacta", LogLanguage.Spanish)]
+    [InlineData(LogLanguage.Spanish, "Touche", LogLanguage.French)]
+    [InlineData(LogLanguage.English, "Impacta", LogLanguage.Spanish)]
+    [InlineData(LogLanguage.Automatic, "Touche", LogLanguage.French)]
+    public void NativeQualityDisambiguatesSharedDamageInMixedLogs(LogLanguage header, string quality, LogLanguage expected)
+    {
+        var entry = Parse("combat", $"214 de Sample Pilot - Sample Module - {quality}", header);
+        Assert.Equal(expected, entry.Language); Assert.Equal(DamageDirection.Incoming, entry.Direction);
+        Assert.Equal("Sample Module", entry.Weapon);
+    }
+
+    [Theory]
+    [InlineData(LogLanguage.French, "500 de escudo remoto potenciado de Sample Pilot", LogEventKind.Repair)]
+    [InlineData(LogLanguage.French, "500 de escudo remoto potenciado por Sample Pilot", LogEventKind.Repair)]
+    [InlineData(LogLanguage.French, "214 de Sample Pilot - Impacta", LogEventKind.Damage)]
+    [InlineData(LogLanguage.Spanish, "214 de Sample Pilot - Touche", LogEventKind.Damage)]
+    [InlineData(LogLanguage.Spanish, "Your Sample Module misses Sample Pilot completely", LogEventKind.CombatMiss)]
+    [InlineData(LogLanguage.Spanish, "214来自 Sample Pilot - Hits", LogEventKind.Damage)]
+    public void ManualLanguageExcludesIdentifiableForeignCombat(LogLanguage language, string text, LogEventKind kind)
+    {
+        Assert.Equal(kind, Parse("combat", text, language).EventKind);
+        var manual = Parse("combat", text, language, language);
+        Assert.Equal(LogEventKind.Unknown, manual.EventKind);
+        Assert.Null(manual.Direction); Assert.Equal(0, manual.Amount);
+    }
+
+    [Theory]
     [InlineData(LogLanguage.English, "214 from Sample NPC - Hits")]
     [InlineData(LogLanguage.Chinese, "214来自 Sample NPC - 命中")]
     [InlineData(LogLanguage.German, "214 von Sample NPC - Treffer")]
@@ -221,9 +248,13 @@ public sealed class LogTemplateTests
             NpcNames = new(StringComparer.Ordinal) { "Sample NPC" },
             NpcAttacks = new(StringComparer.Ordinal) { ["Sample NPC"] = new(WeaponPlatform.Laser, CombatDamageType.EM, DamageTypes.EM, 42) }
         };
-        var entry = EveLogParser.Parse("[ 2026.01.01 00:00:00 ] (combat) " + text,
-            new("Sample Observer", Language: language), false, catalog, Players);
-        Assert.Equal(CombatantKind.Npc, entry.Kind); Assert.Equal(DamageEvidence.NpcAttack, entry.DamageEvidence);
-        Assert.Equal(DamageTypes.EM, entry.DamageTypes); Assert.Null(entry.Weapon);
+        foreach (var header in new[] { language, LogLanguage.English })
+        {
+            var entry = EveLogParser.Parse("[ 2026.01.01 00:00:00 ] (combat) " + text,
+                new("Sample Observer", Language: header), false, catalog, Players);
+            Assert.Equal(language, entry.Language);
+            Assert.Equal(CombatantKind.Npc, entry.Kind); Assert.Equal(DamageEvidence.NpcAttack, entry.DamageEvidence);
+            Assert.Equal(DamageTypes.EM, entry.DamageTypes); Assert.Null(entry.Weapon);
+        }
     }
 }

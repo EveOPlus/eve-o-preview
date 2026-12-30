@@ -2,8 +2,8 @@
 
 Light and Dark display public character portraits beside client names and cycle
 group members, including offline members. Initials occupy the same space while a
-lookup is pending or unavailable. Legacy retains its original lists. Full window
-titles remain the identities used by profiles, ordering, shortcuts and previews.
+lookup is pending or unavailable. Legacy retains its original lists. Profiles, ordering,
+shortcuts and previews share the canonical full title `EVE - Name`.
 
 ## Identity map
 
@@ -14,7 +14,9 @@ only the name, character ID, EVE user ID and successful lookup timestamps. The
 same derived fields are saved atomically to `Cache/Characters.json` beside the
 resolved global settings file, independently of gameplay profiles.
 
-Only named `EVE - <name>` windows create portrait identities. Discovery accepts
+Only named EVE windows create portrait identities. [EveClientTitle](../../Eve-O-Preview.UI/EveClientTitle.cs)
+extracts the same name from hyphen, en dash, em dash and other localized separators.
+Native ownership checks still use the exact Windows title. Discovery accepts
 account associations only from classified `ExeFile` processes, including `EVE`
 login windows. A session cache keyed by PID and checked against source HWND keeps
 the numeric account ID across login/character title transitions and drops it on
@@ -28,8 +30,7 @@ Opted-in cycle groups join `GetCachedCharacterUserId(fullTitle)` with
 proof of which character the user will select: the saved group order determines
 the slot, and an already named client takes precedence. Unavailable/ambiguous
 process matches are omitted. No ESI call or command-line read occurs during cycling.
-The prefix is removed for public API lookup without changing persisted window
-titles. `POST https://esi.evetech.net/universe/ids` receives a JSON name array, a
+Public API lookup uses only the character name. `POST https://esi.evetech.net/universe/ids` receives a JSON name array, a
 versioned application user agent and `X-Compatibility-Date: 2026-09-07`. Only an
 exact, case-insensitive name match in the response's **characters** category is
 accepted. Corporation, item and other IDs must never be used as character IDs.

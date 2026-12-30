@@ -85,7 +85,7 @@ public sealed partial class WorkspaceView
 
     private static string ClientInitial(string title)
     {
-        var display = title.StartsWith("EVE - ", StringComparison.Ordinal) ? title[6..] : title;
+        var display = EveClientTitle.CharacterName(title) ?? title;
         return display.Length > 0 ? display[..1].ToUpperInvariant() : "E";
     }
 

@@ -81,7 +81,7 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
             }, new EveOPreview.Preview.PreviewSize(384, 216));
         }
         var renderer = new WindowsWorkspacePreviewRenderer();
-        using var encoded = new MemoryStream(renderer.RenderPreview(new(settings, "EVE - Aura Asuna", CycleSkipped: true)).Png);
+        using var encoded = new MemoryStream(renderer.RenderPreview(new(settings, "EVE \u2014 Aura Asuna", CycleSkipped: true)).Png);
         using var actual = new Bitmap(encoded);
         AssertPixelsEqual(expected, actual, "Enhanced live asset and sample " + marker);
         Assert.True(Enumerable.Range(0, actual.Width).Any(x => Enumerable.Range(0, actual.Height)
@@ -92,12 +92,8 @@ public sealed class WorkspacePreviewRenderingTests(ITestOutputHelper output)
     public async Task StillCaptureSkipsUnavailableClientsAndReturnsABoundedImageWithoutActivation()
     {
         using var logger = new Serilog.LoggerConfiguration().CreateLogger();
-        var clients = Enumerable.Range(1, 3).Select(id => Stub.Create<IProcessInfo>((method, _) => method.Name switch
-        {
-            "get_MainWindowHandle" => new IntPtr(id),
-            "get_Title" => "EVE - Pilot " + id,
-            _ => Stub.Default(method.ReturnType)
-        })).ToArray();
+        IProcessInfo[] clients = [new TestProcessInfo(1, "EVE - Pilot 1"), new TestProcessInfo(2, "EVE \u2014 Pilot 2"),
+            new TestProcessInfo(3, "EVE - Pilot 3"), new TestProcessInfo(4, "EVE \u2014 Pilot 0", "notepad")];
         var processes = Stub.Create<IProcessMonitor>((method, _) => method.Name == "GetAllProcesses" ? clients : throw new InvalidOperationException(method.Name));
         var captured = new List<IntPtr>();
         var windows = Stub.Create<IWindowManager>((method, args) =>

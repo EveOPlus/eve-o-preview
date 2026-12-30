@@ -1,0 +1,27 @@
+------------------------------------------------------------
+  Registro de juego
+  Oyente: Sample Observer
+  Sesión iniciada: 2026.01.01 00:00:00
+------------------------------------------------------------
+[ 2026.01.01 00:00:01 ] (notify) No puedes hacer eso mientras desacoplas la nave.<br>Deberías salir dentro de 5 segundos.
+[ 2026.01.01 00:00:02 ] (notify) Nave deteniéndose
+[ 2026.01.01 00:00:03 ] (notify) Velocidad cambiada a 187 m/s
+[ 2026.01.01 00:00:04 ] (notify) El cargamento está demasiado lejos. La nave se aproxima automáticamente.
+[ 2026.01.01 00:00:05 ] (notify) Los drones están atacando a <localized hint="Acorazado de respuesta drifter">Drifter Response Battleship*
+[ 2026.01.01 00:00:06 ] (notify) Todos los drones regresan al muelle de drones.
+[ 2026.01.01 00:00:07 ] (notify) No puedes lanzar eso (<localized hint="Hornet EC-300">Hornet EC-300*) porque ya estás controlando 5 drones, el máximo que puedes controlar con tu habilidad.
+[ 2026.01.01 00:00:08 ] (notify) Tu propia señal de warp crea interferencias e impide que los sensores fijen a <localized hint="Vengador mejorado">Upgraded Avenger* como objetivo.
+[ 2026.01.01 00:00:09 ] (notify) El objetivo es invulnerable.
+[ 2026.01.01 00:00:10 ] (notify) Se ha producido un error de adquisición de objetivos porque el objeto designado ya no está presente.
+[ 2026.01.01 00:00:11 ] (notify) Ha fallado tu intento de adquirir el siguiente objetivo: <localized hint="Vengador mejorado">Upgraded Avenger*.
+[ 2026.01.01 00:00:12 ] (notify) El objetivo <b><localized hint="Centinela despertado">Awakened Sentinel*</b> está demasiado lejos. Debe estar a menos de <b>66 km</b>.
+[ 2026.01.01 00:00:13 ] (notify) El objetivo (<localized hint="Warden despertado">Awakened Warden*) está demasiado lejos para poder usar tu <localized hint="Desintegrador entrópico supramareal de Veles">Veles Supratidal Entropic Disintegrator*; tiene que estar a menos de 33,010 metros.
+[ 2026.01.01 00:00:14 ] (notify) <localized hint="Cañón de repetición séxtuple de 2500 mm II">Hexa 2500mm Repeating Cannon II* se ha quedado sin cargas.
+[ 2026.01.01 00:00:15 ] (notify) Algunos módulos se han quedado parcialmente cargados o vacíos.
+[ 2026.01.01 00:00:16 ] (notify) No puedes agrupar módulos sin conexión; tienes que conectarlos primero.
+[ 2026.01.01 00:00:17 ] (notify) No puedes activar ese módulo: el objetivo ya no está presente.
+[ 2026.01.01 00:00:18 ] (notify) Has iniciado con éxito la reparación de 2 módulos.
+[ 2026.01.01 00:00:19 ] (notify) Structure Anti-Subcapital Missile* se está cargando en <localized hint="Lanzamisiles multifunción para estructura">Structure Multirole Missile Launcher*. Tardará aproximadamente 10 segundos.
+[ 2026.01.01 00:00:20 ] (hint) El módulo <localized hint="Módulo de asedio II">Siege Module II* ya está activo.
+[ 2026.01.01 00:00:21 ] (hint) No puedes desagrupar armas mientras se cargan.
+[ 2026.01.01 00:00:22 ] (info) No puedes colocar un objeto dentro de sí mismo.

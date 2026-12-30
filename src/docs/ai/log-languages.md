@@ -20,10 +20,13 @@ Only an exact system sender in the Local channel can supply a chat location.
 Player chat is not retained. Both Local messages and game travel messages require
 an exact, unambiguous SDE solar-system name before updating location.
 
-Some wording is shared across languages. For example, French and Spanish incoming
-damage both use `de`. Without a matching header or manual selection, the event
-can have a known direction but retain `Automatic` (unknown language). This does
-not turn a guess into a per-file language hint.
+French and Spanish incoming damage both use `de`. A complete Spanish shield
+repair takes precedence over that fragment. A native hit quality such as
+`Impacta` or `Touche` can identify an individual hit even with a different
+header. Manual selection rejects a conflicting repair or native quality.
+With no quality or an English quality, the direction can be known while the
+language remains `Automatic` unless the header or manual choice resolves it.
+Per-message evidence never changes the file header.
 
 The reader accepts complete timestamped game lines in any category. Unsupported
 game messages remain plain-text `Unknown` events; the parser does not discard
@@ -52,7 +55,8 @@ formats and are not inputs to this reader.
   and French gender alternatives are recognized.
   Bounty currency comes from the client's currency label (`星币` in Chinese);
   the parsed unit remains `ISK` in every language.
-- `EveLogLanguages` indexes grammars by category and caches candidate ordering.
+- `EveLogLanguages` indexes grammars by category, caches candidate ordering
+  and tracks which languages share a rule so only those grammars compete.
 - `LogTextPattern` retains expressions and a required literal without constructing
   a regex. `LogRegexCache` owns the bounded, expiring matcher working set.
 - `EveLogParser` validates numbers, attribution and SDE names, then emits
@@ -95,7 +99,7 @@ verbose logging was not the dominant owner. An isolated parser reproduction
 without logging retained about 1.28 GiB before parsing any messages.
 
 The before/after fixture replay produced identical serialized results for all
-**1,286** bundled template cases. In separate processes, retained managed memory
+**1,286** template cases in that benchmark. In separate processes, retained managed memory
 after repeated-message parsing fell from **1,322 MiB to 12 MiB**; after traversing
 the entire multilingual corpus it fell from **1,414 MiB to 55 MiB**. The real timer
 then emptied the cache and retained memory fell to **11 MiB**. These measurements
@@ -130,7 +134,7 @@ and fixture checks also passed with normal scheduling.
 | Damage / Repair | `Amount`, `Direction`, repair `Effect`, counterparty, weapon and SDE damage evidence |
 | CombatMiss | Missed attack; no damage amount/direction or damage flash |
 | SystemChange | Confirmed Local/jump/undock observation with `SolarSystem` and `SolarSystemId` |
-| Navigation | Autopilot, docking requests/results, travel restrictions and traffic-control warnings; never proof of arrival |
+| Navigation | Autopilot, speed, stopping, docking requests/results, travel restrictions and traffic-control warnings. None establish arrival |
 | Decloak | Actual loss of cloak from proximity, traps or decloak emitters |
 | Cloak | Activation failures and cloak restrictions; distinct from an actual decloak |
 | Mining | `Quantity` and `ItemName`, optional exact `ItemTypeId`; ordinary/critical additional yield. Combined messages also carry `ResidueQuantity` |
@@ -140,7 +144,7 @@ and fixture checks also passed with normal scheduling.
 | Capacitor | `Quantity`, `Unit = GJ`; neutralization, drain and transfer templates; never HP repair or damage |
 | WarpDisruption / ElectronicWarfare | Scramble/disruption attempts, jams and broken target locks |
 | Salvage / Cargo | Salvage outcomes, cargo restrictions and space failures |
-| Drone / Targeting / Module | Drone command failures, lost/out-of-range targets, module activation/reload/safety warnings |
+| Drone / Targeting / Module | Drone attack, recall and launch limits, lost/out-of-range targets, module activation, charge, repair and safety notices |
 | Fleet / SkillTraining / Connection | Fleet membership requests/results, training queue/completion and channel connection status |
 | Unknown | Retained game text without invented meaning |
 
@@ -161,6 +165,13 @@ Already established direction survives metadata refresh of stored plain text.
 Japanese repair direction appears after the weapon name and remains mandatory.
 Terminal weapon suffixes in other repair templates may be absent. Native
 hit-quality suffixes are recognized in all eight languages.
+
+Spanish misses can repeat the visible weapon after the final period and
+` - `. Match the grouped weapon template before the single weapon template.
+For templates with this option, compare both visible names after matching.
+An incoming drone may have an unwrapped star on the first name. Ignore one
+such marker only for this comparison and preserve it in the event text.
+The bare source miss has no weapon suffix. Misses never enter damage totals.
 
 The installed full SDE is authoritative for NPC, weapon, ore and system names.
 Type lookup uses all localized aliases. `system_names` indexes localized
@@ -228,6 +239,11 @@ The standalone regressions cover:
   missile SDE evidence, native hit qualities, misses, proximity decloak, mining
   and full-hold status. Controlled removal of the amount color
   verifies that overview colors cannot invent a direction.
+- [Spanish client samples](../../tests/Eve-O-Preview.Tests/Checks/SpanishLogFixtureTests.cs):
+  five anonymized excerpts through the production reader in automatic and
+  manual modes. They cover damage and misses, effects, status messages,
+  travel and UTF-16 Local. Separate mixed-language cases exercise shared
+  French/Spanish wording, including template-based shield repairs.
 - [SDE name checks](../../tests/Eve-O-Preview.Tests/Checks/StaticDataTests.LogNames.cs):
   localized aliases, ambiguity and offline index upgrades.
 - [Mixed-name checks](../../tests/Eve-O-Preview.Tests/Checks/MixedNameLogFixtureTests.cs):
@@ -247,8 +263,9 @@ accept dot decimals and correctly grouped comma thousands, independent of the
 operating-system culture. Templates alone do not establish alternate decimal or
 group separators; unsupported formats remain unclassified. Template-derived
 fixtures validate grammar and semantics, not every live-client rendering setting.
-Recorded English, Chinese, Japanese and Russian samples provide additional wire evidence;
-other languages still need recorded-client samples for that level of verification.
+Recorded English, Chinese, Japanese, Russian and Spanish samples provide
+additional evidence of client formatting. Other languages still need recorded
+samples for that level of verification.
 
 The broader Windows suite has a reported, unresolved process-handle delta
 assertion in the [settings resource scenario](../../tests/Eve-O-Preview.Tests/Checks/SettingsIntegrationTests.cs).
@@ -278,6 +295,14 @@ incoming and outgoing hits using the same wording, distinguished by the original
 amount colors, and outgoing missile metadata from the visible Japanese SDE name.
 Repairs and other Japanese event variants remain unverified by recorded fixtures.
 
+Spanish fixtures cover a native game header, connection, undock, jump, autopilot
+and Local with English header keys and a per-line BOM. They include English
+important names with Spanish hints, incoming and outgoing NPC and player hits,
+all six hit qualities, named missiles, smartbombs, a turret, single and grouped
+outgoing misses and incoming NPC and drone misses. They also cover neutralization,
+energy drain, warp scrambling, named and unnamed proximity decloaks, cloak
+restrictions, drone commands, targeting, cargo, reload and other module notices.
+
 Russian fixtures cover native headers, connection, undock, incoming/outgoing
 damage, named proximity decloak, ordinary mining and full-hold status, including
 English important names and nonbreaking spaces. Chinese has a recorded undock
@@ -291,16 +316,19 @@ event types remain useful to verify actual client rendering.
 | Chinese | Critical extra yield, residue, combined yield/residue; depleted target and full hold | Actual yield/residue quantities and status separation |
 | Chinese | Normal bounty accrual and fractional currency values | Remaining currency rendering variants |
 | Chinese | Unnamed proximity decloak, trap pulse and deployable pulse; additional cloak activation failures | Remaining decloak and cloak-status variants |
-| French, German, Korean, Spanish | Headers, Local/jump/undock, damage/misses, all remote repair directions, mining/residue/status, bounties and decloak/cloak | Real word order, client composition, name decoration and encoding across all eight languages |
+| French, German, Korean | Headers, Local/jump/undock, damage/misses, all remote repair directions, mining/residue/status, bounties and decloak/cloak | Real word order, client composition, name decoration and encoding across all eight languages |
+| Spanish | Remote shield, armor and hull repairs in both directions, mining/residue/status, bounties, pulse decloaks, additional cloak restrictions and localized visible names | Repair boundaries, amounts, currency, yield, remaining cloak and display variants |
 | Russian | Local/jump, misses, all remote repairs, critical mining/residue/depleted target, bounties, other decloak/cloak variants and localized-name display | Remaining event and name-display variants |
 | Japanese | Outgoing misses, all remote repair directions and additional weapon/overview display settings | Remaining direction-bearing endings and display variants |
 | Japanese | Local/jump/undock, critical mining/residue/depleted target, bounties, other decloak variants and cloak activation failures | Remaining event families and rendering variants |
 | All languages | Capacitor neutralization/drain/transfer, scramble/disruption, jam and broken locks | Separate effects that must not enter damage/repair totals |
 | All languages | Salvage success/failure/empty result, cargo limits, drone failures, lost/out-of-range targets, module reload/activation/safety warnings, fleet membership and skill-training events | Broader status coverage and actual log categories |
 
-For the two broad status/effect rows, Chinese has specific examples of
-neutralization, scrambling, burst jamming, drone target warnings, reload and target
-range. Other variants in those families still need recorded fixtures.
+For the two broad status/effect rows, Chinese and Spanish both have examples of
+neutralization, scrambling, reload and target range. Chinese also covers burst
+jamming and drone target warnings. Spanish also covers energy drain, drone
+attack/recall and launch limits, cargo range and several module and target
+failures. Other variants in those families still need recorded fixtures.
 
 For English, prioritize committed examples of the non-combat families above;
 the combat/repair fixtures already provide a base. Some event categories can be

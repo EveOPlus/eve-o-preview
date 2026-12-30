@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Drawing;
+using EveOPreview.UI;
 using Keys = EveOPreview.Input.ShortcutKeys;
 using Newtonsoft.Json;
 
@@ -391,8 +392,16 @@ namespace EveOPreview.Configuration.Implementation
                 group.ForwardHotkeys ??= new List<string>();
                 group.BackwardHotkeys ??= new List<string>();
                 group.ClientsOrder ??= new SortedDictionary<int, string>();
-                foreach (var key in group.ClientsOrder.Where(x => string.IsNullOrWhiteSpace(x.Value)).Select(x => x.Key).ToArray())
-                    group.ClientsOrder.Remove(key);
+                // Keep existing slot numbers, preferring the canonical slot if
+                // the same pilot was added under multiple localized titles.
+                var titles = group.ClientsOrder.Values.ToHashSet(StringComparer.Ordinal);
+                foreach (var (slot, saved) in group.ClientsOrder.ToArray())
+                {
+                    string title = EveClientTitle.Normalize(saved);
+                    if (string.IsNullOrWhiteSpace(title) || (title != saved && !titles.Add(title)))
+                        group.ClientsOrder.Remove(slot);
+                    else if (title != saved) group.ClientsOrder[slot] = title;
+                }
             }
             PerClientActiveClientHighlightColor ??= new Dictionary<string, Color>();
             PerClientLayout ??= new Dictionary<string, Dictionary<string, Point>>();
@@ -401,7 +410,8 @@ namespace EveOPreview.Configuration.Implementation
             ClientLayout ??= new Dictionary<string, ClientLayout>();
             DisableThumbnail ??= new Dictionary<string, bool>();
             PriorityClients ??= new List<string>();
-            PriorityClients.RemoveAll(string.IsNullOrWhiteSpace);
+            PriorityClients = PriorityClients.Where(title => !string.IsNullOrWhiteSpace(title))
+                .Select(EveClientTitle.Normalize).Distinct(StringComparer.Ordinal).ToList();
             FpsLimiterSettings ??= new FpsLimiterSettings();
             FpsLimiterSettings.FpsFocused = Math.Clamp(FpsLimiterSettings.FpsFocused, 0, 1000);
             FpsLimiterSettings.FpsBackground = Math.Clamp(FpsLimiterSettings.FpsBackground, 0, 1000);
@@ -441,6 +451,19 @@ namespace EveOPreview.Configuration.Implementation
                     Math.Clamp(size.Width, ThumbnailMinimumSize.Width, ThumbnailMaximumSize.Width),
                     Math.Clamp(size.Height, ThumbnailMinimumSize.Height, ThumbnailMaximumSize.Height));
             }
+            // Process title aliases at profile load, after invalid entries have
+            // been removed. An existing canonical setting wins on a collision.
+            NormalizeTitleKeys(FlatLayout);
+            NormalizeTitleKeys(ClientLayout);
+            NormalizeTitleKeys(DisableThumbnail);
+            NormalizeTitleKeys(PerClientActiveClientHighlightColor);
+            NormalizeTitleKeys(PerClientThumbnailSizes);
+            NormalizeTitleKeys(ClientRegionAssignments);
+            foreach (var layout in PerClientLayout.Values) NormalizeTitleKeys(layout);
+            NormalizeTitleKeys(PerClientLayout, (current, alias) =>
+            {
+                foreach (var (title, point) in alias) current.TryAdd(title, point);
+            });
             if (!Enum.IsDefined(ThumbnailZoomAnchor)) ThumbnailZoomAnchor = ZoomAnchor.NW;
             HideThumbnailsDelay = Math.Max(0, HideThumbnailsDelay);
             this.ThumbnailRefreshPeriod = ThumbnailConfiguration.ApplyRestrictions(this.ThumbnailRefreshPeriod, 300, 1000);
@@ -450,6 +473,17 @@ namespace EveOPreview.Configuration.Implementation
             this.ThumbnailOpacity = ThumbnailConfiguration.ApplyRestrictions((int)Math.Round(this.ThumbnailOpacity * 100.00), 20, 100) / 100.00;
             this.ThumbnailZoomFactor = ThumbnailConfiguration.ApplyRestrictions(this.ThumbnailZoomFactor, 2, 10);
             this.ActiveClientHighlightThickness = ThumbnailConfiguration.ApplyRestrictions(this.ActiveClientHighlightThickness, 1, 6);
+        }
+
+        private static void NormalizeTitleKeys<T>(Dictionary<string, T> settings, Action<T, T> merge = null)
+        {
+            foreach (var (saved, value) in settings.ToArray())
+            {
+                string title = EveClientTitle.Normalize(saved);
+                if (title == saved) continue;
+                settings.Remove(saved);
+                if (!settings.TryAdd(title, value)) merge?.Invoke(settings[title], value);
+            }
         }
 
         private static int ApplyRestrictions(int value, int minimum, int maximum)

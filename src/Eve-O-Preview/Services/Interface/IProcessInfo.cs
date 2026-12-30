@@ -16,6 +16,7 @@
 
 using System;
 using System.Drawing;
+using EveOPreview.UI;
 
 namespace EveOPreview.Services
 {
@@ -37,15 +38,16 @@ namespace EveOPreview.Services
         /// New Kernel MainWindowHandle that we open for process-level operations like CPU Affinity and Priority.
         /// </summary>
         public IntPtr ProcessHandle { get; }
+        // Keep the exact native title for process identity checks. Use PreviewTitle for profiles and views.
         string Title { get; }
         int ProcessId { get; }
         string ProcessName => "";
         bool IsEveClient => string.Equals(ProcessName, "ExeFile", StringComparison.OrdinalIgnoreCase);
         bool IsLoginClient => IsEveClient && string.Equals(Title, "EVE", StringComparison.OrdinalIgnoreCase);
         // Session history, not a persisted character/account identity.
-        bool HasEnteredCharacterSession => IsEveClient && Title?.StartsWith("EVE - ", StringComparison.OrdinalIgnoreCase) == true;
+        bool HasEnteredCharacterSession => IsEveClient && EveClientTitle.IsCharacter(Title);
         bool EnteredCharacterFromInitialLogin => false;
         ClientWindowSession WindowSession => null;
-        string PreviewTitle => IsLoginClient ? "EVE" : IsEveClient ? Title : $"{ProcessName} ({ProcessId})";
+        string PreviewTitle => IsLoginClient ? "EVE" : IsEveClient ? EveClientTitle.Normalize(Title) : $"{ProcessName} ({ProcessId})";
     }
 }

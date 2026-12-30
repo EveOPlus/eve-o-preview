@@ -127,12 +127,21 @@ public static class EveLogParser
         {
             var parsed = rule.Text.Match(plain);
             if (!parsed.Success) continue;
+            if (rule.Kind == LogEventKind.CombatMiss && parsed.Groups["repeat"] is { Success: true } repeat)
+            {
+                // An incoming drone can have an unwrapped star on its first name.
+                // Keep it in the stored text and ignore it only for this comparison.
+                var weapon = parsed.Groups["suffix"].ValueSpan;
+                if (!weapon.SequenceEqual(repeat.ValueSpan)
+                    && !(weapon[^1] == '*' && weapon[..^1].SequenceEqual(repeat.ValueSpan))) continue;
+            }
             // Japanese's current source/target fragments have identical wording.
             // Only the leading damage number's client color resolves that ambiguity;
             // colors inside an overview name cannot change the direction.
             if (rule.RequiresDamageColor && EveLogText.DamageDirection(original) != rule.Direction) continue;
-            var recognized = result with { Language = EveLogLanguages.Resolve(language, header.Language, definition.Language, rule),
-                EventKind = rule.Kind, MessageId = rule.MessageId };
+            var resolved = EveLogLanguages.Resolve(language, header.Language, definition, rule, parsed, plain);
+            if (resolved is null) continue;
+            var recognized = result with { Language = resolved.Value, EventKind = rule.Kind, MessageId = rule.MessageId };
             if (rule.Kind is LogEventKind.Damage or LogEventKind.Repair)
                 return Combat(recognized, parsed, rule, definition, catalog, knownPlayers);
             if (rule.Kind == LogEventKind.SystemChange)

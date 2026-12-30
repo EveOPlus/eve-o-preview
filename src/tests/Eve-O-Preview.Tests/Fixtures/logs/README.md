@@ -14,18 +14,26 @@ recorded sessions. The other files contain small anonymized client excerpts:
 | `japanese-damage.txt` | Three incoming and three outgoing hits with original amount colors, missile names and relative timing |
 | `russian-client.txt` | Russian header/messages with English NPC, missile and ore names; connection, undock, incoming/outgoing damage, decloak, mining with nonbreaking space and full-hold status |
 | `chinese-english-names.txt` | Important Names in English: Chinese messages and hints with visible English station/system names |
+| `spanish-combat.txt` | Incoming and outgoing hits, all six hit qualities, missiles, smartbombs, autocannon, NPC and single/grouped weapon misses |
+| `spanish-effects.txt` | Drone miss, warp scramble with custom overview, capacitor neutralization and drain, proximity decloaks and cloak restrictions |
+| `spanish-status.txt` | Undock countdown, speed, stopping, cargo, drone commands, targeting, module and reload messages across notify, hint and info |
+| `spanish-travel.txt` | Connection, undock, autopilot and jump with English visible names and Spanish hints |
+| `spanish-local.txt` | UTF-16 Local, English header keys, Spanish system sender and per-line BOM with both plain and starred system names before the period |
 
-Game excerpts retain UTF-8 text, raw tag nesting and missing closing tags. The
-overview/effects files assemble independent examples on a synthetic timeline; activity
-excerpts preserve relative timing. Dates, listeners, player names and corporation/
-alliance labels are replaced. Public SDE item names remain unchanged. Source paths,
-original filenames, identity links, player chat and reverse identity mappings are
-not retained. Formatting variations constructed in tests are additional controlled
-cases, not evidence of recorded client output.
+Game excerpts retain UTF-8 text, raw tag nesting and missing closing tags.
+Chinese activities and Spanish combat and travel preserve relative timing.
+The overview and effects files, Spanish Local and Spanish status combine
+independent examples on synthetic timelines. All excerpts use rebased dates
+and fictional listener, player, corporation and alliance labels. Spanish
+excerpts also use replacement systems and stations. Public SDE item names
+remain unchanged. The fixtures omit original filenames and paths, identity
+links, player chat and reverse identity mappings. Formatting variations
+constructed in tests are separate from recorded client output.
 
-The production reader/parser regressions are in `ChineseLogFixtureTests.cs` and
-`JapaneseLogFixtureTests.cs`. The Japanese excerpts retain relative timing and
-original leading damage colors; outgoing misses and repair examples are still needed.
+The production reader/parser regressions are in `ChineseLogFixtureTests.cs`,
+`JapaneseLogFixtureTests.cs` and `SpanishLogFixtureTests.cs`. The Japanese excerpts
+retain relative timing and original leading damage colors. Outgoing Japanese
+misses and repair examples are still needed.
 `MixedNameLogFixtureTests.cs` covers the Russian/Chinese excerpts and controlled
 English-name variations across all eight languages. Those controlled variations
 include reversed hints and are not additional recorded sessions.

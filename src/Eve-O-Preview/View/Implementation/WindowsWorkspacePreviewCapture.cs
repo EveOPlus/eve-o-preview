@@ -17,9 +17,10 @@ public sealed class WindowsWorkspacePreviewCapture(IProcessMonitor processes, IW
     public Task<WorkspaceClientStill> CapturePreviewStillAsync(string preferredTitle) => Task.Run(() =>
     {
         // Discovery owns this cache. Do not enumerate processes, inject, restore or focus a game here.
+        string preferred = EveClientTitle.Normalize(preferredTitle);
         var candidates = processes.GetAllProcesses()
-            .Where(client => client.MainWindowHandle != IntPtr.Zero && client.Title.StartsWith("EVE - ", StringComparison.Ordinal))
-            .OrderByDescending(client => client.Title == preferredTitle).ThenBy(client => client.Title, StringComparer.OrdinalIgnoreCase);
+            .Where(client => client.IsEveClient && client.MainWindowHandle != IntPtr.Zero && EveClientTitle.IsCharacter(client.Title))
+            .OrderByDescending(client => client.PreviewTitle == preferred).ThenBy(client => client.PreviewTitle, StringComparer.OrdinalIgnoreCase);
         foreach (var client in candidates)
         {
             try
@@ -45,7 +46,7 @@ public sealed class WindowsWorkspacePreviewCapture(IProcessMonitor processes, IW
                 if (!hasContent) continue;
                 using var stream = new MemoryStream();
                 image.Save(stream, ImageFormat.Png);
-                return new WorkspaceClientStill(client.Title, stream.ToArray());
+                return new WorkspaceClientStill(client.PreviewTitle, stream.ToArray());
             }
             catch (Exception ex) { logger.Debug(ex, "Could not capture settings sample for {Title}", client.Title); }
         }

@@ -114,7 +114,7 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
         using var logger = new LoggerConfiguration().CreateLogger();
         var preferences = new ApplicationPreferences(Path.Combine(root, "settings.json"), logger);
         preferences.SetCombatLogs(new() { FlashAnimation = DamageFlashAnimation.Blink, DefaultOverlay = new() { EventDurationSeconds = 1, Repairs = true } });
-        var logs = new CombatLogService(preferences, null, logger, Path.Combine(root, "logs.db"), new(), () => DateTimeOffset.UtcNow);
+        var logs = new CombatLogService(preferences, null, logger, Path.Combine(root, "logs.db"), EveLogCatalog.Load(), () => DateTimeOffset.UtcNow);
         CommandResult Simulate(CombatSimulation request)
         { var result = logs.SimulateLogEventAsync(request).GetAwaiter().GetResult(); TestAvalonia.Pump(); return result; }
         try
@@ -133,9 +133,12 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
                 }
                 return Stub.Default(method.ReturnType);
             });
+            IProcessInfo firstProcess = new TestProcessInfo(101, "EVE - Simulation Pilot");
+            IProcessInfo spanishProcess = new TestProcessInfo(102, "EVE \u2014 Sample Observer");
             var manager = (IThumbnailManager)Activator.CreateInstance(assembly.GetType("EveOPreview.Services.ThumbnailManager")!,
-                mediator, config, Stub.Create<IProcessMonitor>((method, _) => method.Name == "LookupCachedProcessByWindowHandle"
-                    ? new TestProcessInfo(101, "EVE - Simulation Pilot") : Stub.Default(method.ReturnType)), windows, Stub.Create<IThumbnailViewFactory>(), Stub.Create<IHotkeyService>(),
+                mediator, config, Stub.Create<IProcessMonitor>((method, args) => method.Name == "LookupCachedProcessByWindowHandle"
+                    ? ((nint)args[0] == spanishProcess.MainWindowHandle ? spanishProcess : firstProcess)
+                    : Stub.Default(method.ReturnType)), windows, Stub.Create<IThumbnailViewFactory>(), Stub.Create<IHotkeyService>(),
                 Stub.Create<IHookService>(), Stub.Create<IGlobalEvents>(), logger, logs, preferences);
             using var client = new Form { Text = "Simulated client", ClientSize = new(320, 180) }; client.Show(); client.Activate(); TestAvalonia.Pump();
             SetActiveWindow(client.Handle); nint foreground = GetForegroundWindow();
@@ -220,12 +223,15 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
                 Assert.Equal(client.Handle, GetActiveWindow()); Assert.Equal(foreground, GetForegroundWindow());
                 Assert.Empty(logs.ReadLogs().RecentEntries);
                 using var second = (ThumbnailView)Activator.CreateInstance(assembly.GetType("EveOPreview.View.LiveThumbnailView")!, windows, config, manager, mediator, keyboard, logger);
-                second.Id = 102; second.Title = "EVE - Second Pilot"; second.ThumbnailSize = new(384, 216); second.IsOverlayEnabled = true;
+                second.Id = spanishProcess.MainWindowHandle; second.Title = spanishProcess.PreviewTitle;
+                Assert.Equal("EVE - Sample Observer", second.Title);
+                Assert.Equal("EVE \u2014 Sample Observer", spanishProcess.Title);
+                second.ThumbnailSize = new(384, 216); second.IsOverlayEnabled = true;
                 second.SetOverlayRenderer(OverlayRendererKind.NativeComposition); known.Add(second.Id, second); second.Show(); second.SetTopMost(true);
                 TestAvalonia.Pump(); SetActiveWindow(client.Handle);
                 OverlayScene SecondScene() => second.OverlayHost.Scene;
                 logs.CurrentSystems.Observe("Simulation Pilot", "Jita", DateTimeOffset.UtcNow);
-                logs.CurrentSystems.Observe("Second Pilot", "Amarr", DateTimeOffset.UtcNow);
+                logs.CurrentSystems.Observe("Sample Observer", "Amarr", DateTimeOffset.UtcNow.AddMinutes(-1));
                 Assert.True(Simulate(new("", DamageDirection.Incoming, 1250, CombatDamageType.EM, WeaponPlatform.Rocket)
                     { AllVisibleThumbnails = true, Randomize = true, DurationSeconds = 10 }).Success);
                 Assert.Contains(Scene().Stats, x => x.Visible); Assert.Contains(SecondScene().Stats, x => x.Visible);
@@ -249,6 +255,32 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
                 Assert.Empty(logs.ReadLogs().RecentEntries);
                 Assert.Equal("Jita", Scene().Subtitle); Assert.Equal("Jita", logs.CurrentSystems.GetSystem("Simulation Pilot"));
                 Assert.False(File.Exists(Path.Combine(root, "logs.db"))); // Simulation never starts storage while logs are disabled.
+                Assert.Equal(client.Handle, GetActiveWindow()); Assert.Equal(foreground, GetForegroundWindow());
+                // A view still holding the Spanish OS title must receive the same saved
+                // overlay, jump and damage updates as its canonical preview title.
+                second.Title = spanishProcess.Title;
+                string games = Directory.CreateDirectory(Path.Combine(root, "Gamelogs")).FullName;
+                Directory.CreateDirectory(Path.Combine(root, "Chatlogs"));
+                preferences.SetCombatLogs(preferences.CombatLogs with
+                {
+                    Enabled = true, Directory = root,
+                    Overlays = new Dictionary<string, LogOverlayOptions>
+                    {
+                        ["EVE - Sample Observer"] = new() { SystemPlacement = SubtitlePlacement.Above, EventDurationSeconds = 10 }
+                    }
+                });
+                TestAvalonia.PumpUntil(() => logs.ReadLogs().Directory == root);
+                string stamp = FormattableString.Invariant($"[ {DateTimeOffset.UtcNow:yyyy.MM.dd HH:mm:ss} ]");
+                File.WriteAllText(Path.Combine(games, "sample.txt"), "Oyente: Sample Observer\n"
+                    + stamp + " (None) Saltando de <localized hint=\"Tanoo\">Tanoo* a <localized hint=\"Tash-Murkon Prime\">Tash-Murkon Prime*\n"
+                    + stamp + " (combat) 350 de Emergent Sentinel - Impacta\n");
+                TestAvalonia.PumpUntil(() => SecondScene().Subtitle == "Tash-Murkon Prime"
+                    && SecondScene().Stats.Any(row => row.Label == "In DPS" && row.Suffix?.Text == "α 350"));
+                Assert.Equal("Tash-Murkon Prime", logs.CurrentSystems.GetSystem("Sample Observer"));
+                Assert.Equal(SubtitlePlacement.Above, SecondScene().SubtitlePlacement);
+                Assert.Equal("35", SecondScene().Stats[0].Value);
+                Assert.Equal("Jita", Scene().Subtitle);
+                Assert.DoesNotContain(Scene().Stats, row => row.Label == "In DPS" || row.Suffix?.Text == "α 350");
                 Assert.Equal(client.Handle, GetActiveWindow()); Assert.Equal(foreground, GetForegroundWindow());
                 preferences.SetTheme("Legacy"); TestAvalonia.Pump();
                 Assert.Equal("", Scene().Subtitle);

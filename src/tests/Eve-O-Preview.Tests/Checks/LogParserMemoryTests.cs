@@ -96,7 +96,7 @@ public sealed class LogParserMemoryTests
         var catalog = EveLogLanguageCatalog.Create();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(8, catalog.Length);
-        Assert.Equal(1264, catalog.Sum(x => x.Messages.Length));
+        Assert.Equal(1286, catalog.Sum(x => x.Messages.Length));
         Assert.True(allocated < 16 * 1024 * 1024, $"Metadata allocated {allocated:N0} bytes.");
     }
 

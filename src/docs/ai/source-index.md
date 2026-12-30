@@ -378,6 +378,7 @@ The [UI review](ui-review.md) describes control-preservation requirements; the [
 | File | Purpose |
 | --- | --- |
 | [src/Eve-O-Preview.UI/Eve-O-Preview.UI.csproj](../../Eve-O-Preview.UI/Eve-O-Preview.UI.csproj) | Portable net11.0 Avalonia 12.2.2 UI library and matching theme/font dependencies |
+| [src/Eve-O-Preview.UI/EveClientTitle.cs](../../Eve-O-Preview.UI/EveClientTitle.cs) | Shared EVE title separator normalization and character-name extraction |
 | [src/Eve-O-Preview.UI/WorkspaceContract.cs](../../Eve-O-Preview.UI/WorkspaceContract.cs) | Platform-independent snapshots, settings commands, result and backend interface |
 | [src/Eve-O-Preview.UI/SettingCatalog.cs](../../Eve-O-Preview.UI/SettingCatalog.cs) | Setting metadata, discoverable labels, sections and input definitions |
 | [src/Eve-O-Preview.UI/WorkspaceApp.cs](../../Eve-O-Preview.UI/WorkspaceApp.cs) | Avalonia application initialization and Fluent theme resources |
@@ -431,6 +432,7 @@ The [UI review](ui-review.md) describes control-preservation requirements; the [
 | [src/Eve-O-Preview.UI/WorkspaceView.Characters.cs](../../Eve-O-Preview.UI/WorkspaceView.Characters.cs) | Asynchronous row portraits, initials fallback and decoded image lifetime |
 | [src/Eve-O-Preview/Services/Implementation/CharacterIdentityCache.cs](../../Eve-O-Preview/Services/Implementation/CharacterIdentityCache.cs) | Global derived identity map, public ESI lookup, persistence and weekly refresh |
 | [src/Eve-O-Preview/Services/Implementation/EveClientUserIdReader.cs](../../Eve-O-Preview/Services/Implementation/EveClientUserIdReader.cs) | Scoped launch-subject extraction with temporary buffer cleanup |
+| [src/tests/Eve-O-Preview.Tests/Checks/ClientTitleConfigurationTests.cs](../../tests/Eve-O-Preview.Tests/Checks/ClientTitleConfigurationTests.cs) | Localized title keys, saved profile conflicts, legacy shortcuts and Augments overrides |
 | [src/tests/Eve-O-Preview.Tests/Checks/CharacterIdentityTests.cs](../../tests/Eve-O-Preview.Tests/Checks/CharacterIdentityTests.cs) | Synthetic token and identity-cache integration checks |
 | [src/tests/Eve-O-Preview.UI.Smoke/Program.Characters.cs](../../tests/Eve-O-Preview.UI.Smoke/Program.Characters.cs) | Client and cycle portrait renders, pending lookup and geometry checks |
 | [src/docs/ai/character-identities.md](character-identities.md) | Identity/portrait routes, security boundaries, refresh policy and validation |
@@ -492,7 +494,7 @@ See [combat logs](combat-logs.md) for invariants, source routes and validation s
 | [LogTextPattern.cs](../../Eve-O-Preview/Services/Logs/LogTextPattern.cs), [memory checks](../../tests/Eve-O-Preview.Tests/Checks/LogParserMemoryTests.cs) | Lazy template matchers, literal rejection, bounded working set and idle cache expiry |
 | [System alias index](../../Eve-O-Preview/Services/StaticData/StaticDataDatabase.SystemNames.cs), [name checks](../../tests/Eve-O-Preview.Tests/Checks/StaticDataTests.LogNames.cs) | Full-SDE localized system lookup, ambiguity and offline index upgrade |
 | [Language checks](../../tests/Eve-O-Preview.Tests/Checks/LogLanguageTests.cs), [template cases](../../tests/Eve-O-Preview.Tests/Checks/LogTemplateTests.cs), [corpus audit](../../tests/StaticData.Smoke/LogAudit.cs) | Typed combat/non-combat events, custom overview labels, attribution, persistence and opt-in aggregate-only replay |
-| [Chinese fixture checks](../../tests/Eve-O-Preview.Tests/Checks/ChineseLogFixtureTests.cs), [Japanese fixture checks](../../tests/Eve-O-Preview.Tests/Checks/JapaneseLogFixtureTests.cs), [mixed-name checks](../../tests/Eve-O-Preview.Tests/Checks/MixedNameLogFixtureTests.cs), [fixture inventory](../../tests/Eve-O-Preview.Tests/Fixtures/logs/README.md) | Recorded client formats and controlled English-name variations across all eight languages |
+| [Chinese fixture checks](../../tests/Eve-O-Preview.Tests/Checks/ChineseLogFixtureTests.cs), [Japanese fixture checks](../../tests/Eve-O-Preview.Tests/Checks/JapaneseLogFixtureTests.cs), [Spanish fixture checks](../../tests/Eve-O-Preview.Tests/Checks/SpanishLogFixtureTests.cs), [mixed-name checks](../../tests/Eve-O-Preview.Tests/Checks/MixedNameLogFixtureTests.cs), [fixture inventory](../../tests/Eve-O-Preview.Tests/Fixtures/logs/README.md) | Recorded client formats and controlled English-name variations across all eight languages |
 | [CombatLogStore.cs](../../Eve-O-Preview/Services/Logs/CombatLogStore.cs) | Transactional SQLite history, checkpoints, totals, reset and retention |
 | [CombatLogService.cs](../../Eve-O-Preview/Services/Logs/CombatLogService.cs) | Event-driven watchers, worker, recovery and immutable publication |
 | [Simulation worker](../../Eve-O-Preview/Services/Logs/CombatLogService.Simulation.cs), [sequence](../../Eve-O-Preview.UI/CombatSimulationSequence.cs) | Normal combat dispatch/aggregation on a temporary in-memory copy, with real ingestion preserved |

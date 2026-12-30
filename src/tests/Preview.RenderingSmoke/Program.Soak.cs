@@ -8,6 +8,7 @@ using EveOPreview.Input;
 using EveOPreview.Services;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Services.Interface;
+using EveOPreview.UI;
 using EveOPreview.View;
 using EveOPreview.View.Rendering;
 using MediatR;
@@ -173,7 +174,7 @@ internal static partial class Program
             {
                 sources.AddRange(Native.FindClients());
                 if (options.Count != 12 || sources.Count != 12 ||
-                    sources.Any(c => c.Minimized || !c.Title.StartsWith("EVE - ", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(c.Title[6..])) ||
+                    sources.Any(c => c.Minimized || !EveClientTitle.IsCharacter(c.Title)) ||
                     sources.Select(c => c.Handle).Distinct().Count() != 12 ||
                     sources.Select(c => c.ProcessId).Distinct().Count() != 12 ||
                     sources.Select(c => c.Title).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 12)

@@ -4,6 +4,7 @@ namespace EveOPreview.UI;
 public sealed class CombatSimulationSequence
 {
     private readonly CombatSimulation _request;
+    private readonly string _character;
     private readonly Random _random;
     private readonly List<ParsedLogEntry> _pending = new();
     private DateTimeOffset _next;
@@ -24,6 +25,7 @@ public sealed class CombatSimulationSequence
         IReadOnlyList<SimulationSource>? sources = null, int windowSeconds = 10)
     {
         _request = request; _random = random ?? new Random(); _next = now; _nextRepair = now.AddMilliseconds(750);
+        _character = EveClientTitle.CharacterName(request.FullTitle) ?? request.FullTitle;
         // Let the previous sample leave the real rate window before switching
         // between single and combined repairs. Damage keeps its own cadence.
         _repairSampleSeconds = Math.Max(3, Math.Clamp(windowSeconds, 1, 300));
@@ -102,7 +104,7 @@ public sealed class CombatSimulationSequence
             WeaponPlatform.Autocannon or WeaponPlatform.Artillery => DamageTypes.Kinetic | DamageTypes.Explosive,
             _ => DamageTypes.All
         };
-        _pending.Add(new(now, FullTitle.StartsWith("EVE - ", StringComparison.Ordinal) ? FullTitle[6..] : FullTitle,
+        _pending.Add(new(now, _character,
             "combat", text, direction, amount, peer, kind, Effect: effect, Platform: platform, DamageType: damage) { DamageTypes = types });
         _next = stream ? now.AddMilliseconds(550 + _random.Next(950)) : Until;
     }
@@ -132,7 +134,7 @@ public sealed class CombatSimulationSequence
             var type = types switch { DamageTypes.EM => CombatDamageType.EM, DamageTypes.Thermal => CombatDamageType.Thermal,
                 DamageTypes.Kinetic => CombatDamageType.Kinetic, DamageTypes.Explosive => CombatDamageType.Explosive,
                 DamageTypes.None => CombatDamageType.Unknown, _ => CombatDamageType.Mixed };
-            _pending.Add(new(now, FullTitle.StartsWith("EVE - ", StringComparison.Ordinal) ? FullTitle[6..] : FullTitle,
+            _pending.Add(new(now, _character,
                 "combat", text, direction, amount, source.Name, source.Kind, Effect: effect, Weapon: weapon, Platform: platform, DamageType: type)
             { DamageTypes = types, DamageEvidence = damage ? attack.Evidence : DamageEvidence.Unavailable,
                 DamageSourceTypeId = damage && types != DamageTypes.None && attack.SourceTypeId > 0 ? attack.SourceTypeId : null,
@@ -181,7 +183,7 @@ public sealed class CombatSimulationSequence
             * (_request.DurationSeconds > 0 ? .75 + _random.NextDouble() * .5 : 1), 1);
         string wording = effect == CombatEffect.ShieldRepair ? "shield boosted" : effect == CombatEffect.ArmorRepair ? "armor repaired" : "hull repaired";
         string text = FormattableString.Invariant($"{amount:0.0} remote {wording} {(direction == DamageDirection.Incoming ? "by" : "to")} {peer}");
-        _pending.Add(new(now, FullTitle.StartsWith("EVE - ", StringComparison.Ordinal) ? FullTitle[6..] : FullTitle,
+        _pending.Add(new(now, _character,
             "combat", text, direction, amount, peer, CombatantKind.Player, Effect: effect));
     }
 

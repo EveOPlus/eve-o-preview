@@ -126,8 +126,8 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
     { get { lock (_gate) return new Dictionary<string, KnownCharacter>(_known, StringComparer.OrdinalIgnoreCase); } }
 
     private static bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 100 && !name.Any(char.IsControl);
-    private static string CharacterName(string title) => title?.StartsWith("EVE - ", StringComparison.Ordinal) == true
-        && ValidName(title[6..]) ? title[6..] : null;
+    private static string CharacterName(string title) => EveClientTitle.CharacterName(title) is { } name
+        && ValidName(name) ? name : null;
     private static WorkspaceCharacter Display(KnownCharacter entry) => new(entry.Name, entry.CharacterId, entry.EveUserId);
 
     // Called after discovery releases its process-cache lock. No process or HTTP reads occur here.
@@ -310,7 +310,7 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
     {
         string[] names;
         lock (_gate) names = _known.Keys.ToArray();
-        foreach (string name in names) _ = GetCharacterAsync("EVE - " + name);
+        foreach (string name in names) _ = GetCharacterAsync(EveClientTitle.Prefix + name);
     }
 
     public void Dispose() { _disposed = true; _timer?.Dispose(); _stop.Cancel(); }

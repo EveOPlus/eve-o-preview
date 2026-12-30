@@ -7,6 +7,7 @@ using EveOPreview.Services;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Services.Interface;
 using EveOPreview.Services.Interop;
+using EveOPreview.UI;
 using EveOPreview.View;
 using MediatR;
 using Serilog;
@@ -83,8 +84,8 @@ internal static partial class Program
                 _sources.Select(c => c.Handle).Distinct().Count() != views.Count ||
                 _sources.Select(c => c.Title).Distinct(StringComparer.OrdinalIgnoreCase).Count() != views.Count ||
                 (live && _sources.Select(c => c.ProcessId).Distinct().Count() != views.Count) ||
-                _sources.Any(c => c.Minimized || !c.Title.StartsWith("EVE - ", StringComparison.Ordinal) ||
-                    string.IsNullOrWhiteSpace(c.Title[6..]) || !views.Any(v => v.Id == (nint)c.Handle && v.Title == c.Title)))
+                _sources.Any(c => c.Minimized || !EveClientTitle.IsCharacter(c.Title) ||
+                    !views.Any(v => v.Id == (nint)c.Handle && v.Title == c.Title)))
                 throw new InvalidOperationException("Cycle sources do not match the initial named, visible previews.");
 
             _order = live
@@ -165,7 +166,7 @@ internal static partial class Program
             var hwnd = (nint)expected.Handle;
             if (expected.Handle != current.Handle) throw Guard(hwnd, "Window handle changed.");
             if (expected.ProcessId != current.ProcessId) throw Guard(hwnd, "Source process changed.");
-            if (expected.Title != current.Title) throw Guard(hwnd, "Source title changed.");
+            if (expected.NativeTitle != current.NativeTitle) throw Guard(hwnd, "Source title changed.");
             if (current.Minimized && !AllowsMinimized(hwnd)) throw Guard(hwnd, "Unexpected minimized source.");
         }
 

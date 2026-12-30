@@ -397,7 +397,8 @@ internal static partial class Program
         Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-advanced-preview-bottom.png"));
         view.Navigate(theme == "Legacy" ? "ActiveClients" : "Clients"); Flush();
         Click(view, "open-client-settings");
-        FindControl<AutoCompleteBox>(view, "client-settings-character").Text = "Offline " + theme;
+        string prefix = theme switch { "Dark" => "EVE \u2014 ", "Light" => "EVE \u2013 ", _ => "" };
+        FindControl<AutoCompleteBox>(view, "client-settings-character").Text = prefix + "Offline " + theme;
         Click(view, "edit-client-settings");
         FindControl<CheckBox>(view, "client-settings-priority").IsChecked = true;
         Click(view, "client-color-72C9FF");

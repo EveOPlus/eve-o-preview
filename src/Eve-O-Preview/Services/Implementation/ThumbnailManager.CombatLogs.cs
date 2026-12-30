@@ -64,7 +64,7 @@ sealed partial class ThumbnailManager
             if (_pendingRealCombat.TryRemove(pair.Key, out var value))
             {
                 var settings = _combatLogs.ReadLogSettings();
-                var options = settings.Overlays.GetValueOrDefault("EVE - " + value.Entry.Character) ?? settings.DefaultOverlay;
+                var options = settings.Overlays.GetValueOrDefault(EveClientTitle.Prefix + value.Entry.Character) ?? settings.DefaultOverlay;
                 _realCombatEvents[pair.Key] = (value, now.AddSeconds(options.EventDurationSeconds));
             }
         }
@@ -108,8 +108,8 @@ sealed partial class ThumbnailManager
         foreach (var view in _thumbnailViews.Values)
             if (view is ThumbnailView thumbnail && !thumbnail.IsDisposed)
             {
-                var character = view.Title?.StartsWith("EVE - ", StringComparison.Ordinal) == true
-                    ? snapshot.Characters.FirstOrDefault(x => x.Name.Equals(view.Title[6..], StringComparison.OrdinalIgnoreCase)) : null;
+                var character = EveClientTitle.CharacterName(view.Title) is { } name
+                    ? snapshot.Characters.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) : null;
                 ApplyDamageFlash(thumbnail, character, settings, now, available
                     && _processMonitor.LookupCachedProcessByWindowHandle(view.Id)?.IsEveClient == true);
             }
@@ -127,21 +127,22 @@ sealed partial class ThumbnailManager
     {
         if (_combatLogs is null || view is not ThumbnailView thumbnail || thumbnail.IsDisposed) return;
         var settings = _combatLogs.ReadLogSettings();
-        var options = settings.Overlays.GetValueOrDefault(view.Title) ?? settings.DefaultOverlay;
+        string title = EveClientTitle.Normalize(view.Title);
+        string name = EveClientTitle.CharacterName(title);
+        var options = settings.Overlays.GetValueOrDefault(title) ?? settings.DefaultOverlay;
         var appearance = options.GetAppearance();
         var snapshot = _combatLogs.ReadLogs();
-        var character = view.Title?.StartsWith("EVE - ", StringComparison.Ordinal) == true
-            ? snapshot.Characters.FirstOrDefault(x => x.Name.Equals(view.Title[6..], StringComparison.OrdinalIgnoreCase)) : null;
+        var character = name is null ? null : snapshot.Characters.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         IReadOnlyList<OverlayStat> stats = [];
         bool receiving = settings.Enabled || _combatLogs.IsSimulating;
         bool available = !_stopped && _logPreferences?.Theme != "Legacy"
             && _processMonitor.LookupCachedProcessByWindowHandle(view.Id)?.IsEveClient == true;
         ApplyDamageFlash(thumbnail, character, settings, DateTimeOffset.UtcNow, available && receiving);
-        thumbnail.SetSystemName(available && options.SolarSystem ? _combatLogs.CurrentSystems.GetSystem(view.Title?.StartsWith("EVE - ", StringComparison.Ordinal) == true ? view.Title[6..] : "") ?? "" : "",
+        thumbnail.SetSystemName(available && options.SolarSystem && name is not null ? _combatLogs.CurrentSystems.GetSystem(name) ?? "" : "",
             CombatOverlayFormatter.Color(appearance.SystemColor), options.SystemPlacement, options.SystemFontSize);
-        if (available && receiving && view.Title?.StartsWith("EVE - ", StringComparison.Ordinal) == true)
+        if (available && receiving && name is not null)
         {
-            CombatOverlayEvent Active(string lane) => _combatEvents.TryGetValue(view.Title + "\0" + lane, out var active)
+            CombatOverlayEvent Active(string lane) => _combatEvents.TryGetValue(title + "\0" + lane, out var active)
                 && active.Until > DateTimeOffset.UtcNow ? active.Event : null;
             stats = CombatOverlayFormatter.Meter(character, options, Active("in"), Active("out"));
         }
@@ -167,7 +168,7 @@ sealed partial class ThumbnailManager
         // Repair rates come from the complete rolling snapshot, not latest-event coalescing.
         if (_stopped || notification.Entry.Effect != CombatEffect.Damage) return;
         string lane = notification.Entry.Direction == DamageDirection.Incoming ? "in" : "out";
-        string key = "EVE - " + notification.Entry.Character + "\0" + lane;
+        string key = EveClientTitle.Prefix + notification.Entry.Character + "\0" + lane;
         if (!notification.Simulated) _pendingRealCombat[key] = notification;
         _pendingCombat[key] = notification;
         QueueCombatOverlays();
@@ -175,7 +176,7 @@ sealed partial class ThumbnailManager
     private void SetCombatEvent(string key, CombatOverlayEvent notification)
     {
         var settings = _combatLogs.ReadLogSettings();
-        var options = settings.Overlays.GetValueOrDefault("EVE - " + notification.Entry.Character) ?? settings.DefaultOverlay;
+        var options = settings.Overlays.GetValueOrDefault(EveClientTitle.Prefix + notification.Entry.Character) ?? settings.DefaultOverlay;
         _combatEvents[key] = (notification, DateTimeOffset.UtcNow.AddSeconds(options.EventDurationSeconds));
     }
     private void RestoreRealCombat()
@@ -189,9 +190,11 @@ sealed partial class ThumbnailManager
         if (simulation.Stop) return _combatLogs.RunSimulationAsync(simulation, []);
         if (_stopped || _logPreferences?.Theme == "Legacy") return Error("Start previews and use a modern theme to simulate.");
         var targets = _thumbnailViews.Values.OfType<ThumbnailView>().Where(x => x.IsActive && x.Visible && !x.IsDisposed
-            && _processMonitor.LookupCachedProcessByWindowHandle(x.Id)?.IsEveClient == true
-            && x.Title?.StartsWith("EVE - ", StringComparison.Ordinal) == true && (simulation.AllVisibleThumbnails || x.Title == simulation.FullTitle)).ToArray();
+            && _processMonitor.LookupCachedProcessByWindowHandle(x.Id)?.IsEveClient == true)
+            .Select(x => EveClientTitle.Normalize(x.Title))
+            .Where(title => EveClientTitle.IsCharacter(title) && (simulation.AllVisibleThumbnails || title == simulation.FullTitle))
+            .Distinct(StringComparer.Ordinal).ToArray();
         if (targets.Length == 0) return Error("Show a character's thumbnail before simulating.");
-        return _combatLogs.RunSimulationAsync(simulation, targets.Select(x => x.Title).Distinct(StringComparer.Ordinal).ToArray());
+        return _combatLogs.RunSimulationAsync(simulation, targets);
     }
 }
