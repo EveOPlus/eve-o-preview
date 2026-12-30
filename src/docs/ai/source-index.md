@@ -50,7 +50,7 @@ For screen-region docking, follow [RegionsView](../../Eve-O-Preview.UI/RegionsVi
 | [build/Program.cs](../../../build/Program.cs) | Cake host and release lifetime/task registration. | [build-and-test](build-and-test.md) |
 | [build/Tasks/Build.cs](../../../build/Tasks/Build.cs) | Main app and Robin publish into shared release bin. | [build-and-test](build-and-test.md) |
 | [build/Tasks/Default.cs](../../../build/Tasks/Default.cs) | Release dependency chain and final console wait. | [build-and-test](build-and-test.md) |
-| [build/Tasks/Documentation.cs](../../../build/Tasks/Documentation.cs) | Root user README to PDF using theme. | [build-and-test](build-and-test.md) |
+| [build/Tasks/Documentation.cs](../../../build/Tasks/Documentation.cs) | Release PDF generation, section navigation and link destinations. | [build-and-test](build-and-test.md) |
 | [build/Tasks/Sign.cs](../../../build/Tasks/Sign.cs) | Optional certificate/password signing and timestamping. | [build-and-test](build-and-test.md) |
 | [build/Tasks/Zip.cs](../../../build/Tasks/Zip.cs) | Release zip entries and separate certificate copy. | [build-and-test](build-and-test.md) |
 | [build/Themes/Github/Theme.css](../../../build/Themes/Github/Theme.css) | PDF styling; contains embedded binary WOFF font data. | [build-and-test](build-and-test.md) |

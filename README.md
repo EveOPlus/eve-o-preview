@@ -30,7 +30,20 @@ Trust the EVE-O Preview root certificate to establish trust in its signing certi
 Press **Windows+R**, type `powershell`, and press Enter. Paste the following command and accept the administrator prompt:
 
 ```powershell
-Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command', '$ErrorActionPreference = ''Stop''; $certPath = Join-Path $env:TEMP ''EveoPreviewRootCA.crt''; try { Invoke-WebRequest -UseBasicParsing -Uri ''https://github.com/EveOPlus/eve-o-preview/releases/download/10.0.0.4/EveoPreviewRootCA.crt'' -OutFile $certPath; Import-Certificate -FilePath $certPath -CertStoreLocation ''Cert:\LocalMachine\Root'' } finally { Remove-Item -LiteralPath $certPath -ErrorAction SilentlyContinue }'
+Start-Process powershell -Verb RunAs -ArgumentList (
+    '-NoProfile -ExecutionPolicy Bypass -Command',
+    @'
+$ErrorActionPreference = 'Stop'
+$certPath = Join-Path $env:TEMP 'EveoPreviewRootCA.crt'
+$uri = 'https://github.com/EveOPlus/eve-o-preview/releases/download/10.0.0.4/EveoPreviewRootCA.crt'
+try {
+    Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $certPath
+    Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\LocalMachine\Root'
+} finally {
+    Remove-Item -LiteralPath $certPath -ErrorAction SilentlyContinue
+}
+'@
+)
 ```
 
 This downloads the project's public root certificate and adds it to the computer's **Trusted Root Certification Authorities** store, to trust the EVE-O Preview certificate authority. The temporary download is removed afterward. See Microsoft's [Import-Certificate documentation](https://learn.microsoft.com/en-us/powershell/module/pki/import-certificate) for details about the certificate store.

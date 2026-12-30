@@ -183,7 +183,10 @@ An output-root override redirects generated folders; it is not a dry run.
 
 1. Lifetime.Setup deletes bin/publish beneath the selected root and may download
    tools/nuget.exe. This applies even to narrower task selections.
-2. Documentation renders the root README with the release HTML/CSS theme.
+2. Documentation renders the root README with the GitHub theme and wkhtmltopdf.
+   Code wraps within the page. Section links stay inside the PDF and `LICENSE.txt`
+   resolves beside it after extraction. Markdown guides under `src/` link to GitHub
+   at the Build assembly's Git revision, falling back to `master` if unavailable.
 3. Build publishes the framework-dependent single-file app and NativeAOT Robin.
 4. ValidateWorkspace stages only the executable and runs isolated startup before signing.
 5. Sign uses credentials/certificates and a timestamp service. Certificate

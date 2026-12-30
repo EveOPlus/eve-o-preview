@@ -18,6 +18,12 @@ using Cake.Common.Diagnostics;
 using Cake.Frosting;
 using Cake.MarkdownToPdf;
 using Markdig;
+using Markdig.Extensions.AutoIdentifiers;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using System;
+using System.Linq;
+using System.Reflection;
 
 namespace Build.Tasks
 {
@@ -32,7 +38,28 @@ namespace Build.Tasks
 				settings.Theme = Themes.Github;
 				settings.UseAdvancedMarkdownTables();
 				settings.MarkdownPipeline.UseGridTables();
+				settings.MarkdownPipeline.UseAutoIdentifiers(AutoIdentifierOptions.GitHub);
+				settings.MarkdownPipeline.DocumentProcessed += SetReleaseLinks;
+				// Resolve the bundled licence beside the PDF after extraction.
+				settings.Pdf.AdditionalPageOptions = "--keep-relative-links";
 			});
+		}
+
+		private static void SetReleaseLinks(MarkdownDocument document)
+		{
+			// Match the guides to the SDK's source revision, even for builds ahead of master.
+			var version = typeof(Documentation).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+			var revision = version?.InformationalVersion.Split('+') is [_, { Length: 40 } sha] && sha.All(Uri.IsHexDigit)
+				? sha : "master";
+
+			foreach (var link in document.Descendants<LinkInline>())
+			{
+				if (link.Url == "src/Eve-O-Preview/LICENSE.txt")
+					link.Url = "LICENSE.txt";
+				else if (link.Url is string path && path.StartsWith("src/", StringComparison.Ordinal)
+					&& path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+					link.Url = $"https://github.com/EveOPlus/eve-o-preview/blob/{revision}/{path}";
+			}
 		}
 	}
 }
