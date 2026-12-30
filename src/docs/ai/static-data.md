@@ -9,23 +9,24 @@ its existing SQLite dependency. Robin and the portable UI have no database acces
 
 The **FC static data** section at the bottom of the main **Overview** in Light
 and Dark shows the installed build, size and counts. **Download** becomes **Update**
-once a build is installed. The EVE ESI header, Augments → Data setup and settings
+once a build is installed. Hunter map, the EVE ESI header, Augments → Data setup and settings
 search link to [the same controls](../../Eve-O-Preview.UI/WorkspaceView.StaticData.cs).
 Progress and cancellation remain available when returning from another page.
 `WorkspaceView.OfferStaticDataDownload` asks once per workspace session when
-no usable copy exists and logs are enabled or Augments or EVE ESI is opened.
+no usable copy exists and logs are enabled or Augments, Hunter map or EVE ESI is opened.
 Accepting opens Overview and starts the download. Cancelling keeps basic
 augments and ESI account operations usable. Constructing `StaticDataService`
 never starts a download. Subsequent launches with installed data work offline.
 Update checks are explicit, with no recurring HTTP or directory polling.
 
-Follow [FC's automation contract](https://developers.eveonline.com/docs/services/static-data/):
-read `tranquility/latest.jsonl`, select `_key: sde`, then download the build-pinned
+The shared importer uses [FC's JSONL ZIP export](https://developers.eveonline.com/static-data/).
+It reads `tranquility/latest.jsonl`, selects `_key: sde`, then downloads the build-pinned
 `eve-online-static-data-<build>-jsonl.zip`. An already-installed build needs only the
-small metadata request. All 102 datasets in build 3503375 are retained, including
+small metadata request. All 102 datasets in build 3857798 are retained, including
 datasets unrelated to combat. The importer verifies JSON keys, required datasets
 and the archive's own build metadata. Unsupported/malformed exports fail without
-replacing usable data.
+replacing usable data. A future move to [FC's per-table HTTP API](https://developers.eveonline.com/blog/the-sde-over-http-static-data-dynamically)
+will require mapping the named keys and tracking releases independently of build numbers.
 
 Storage is `StaticData/` beside the resolved global preferences file, following
 the existing portable/installed path policy. The SDE never writes in an EVE folder.
@@ -45,8 +46,8 @@ The database format uses:
 - `combat_index`: independent classification revision (currently 2). Older
   schema-2 databases without this table are revision 1.
 
-Build 3503375 contains 676,271 records: about 552 MiB of source JSONL becomes a
-151 MiB database. Runtime SQLite has a 4 MiB page cache, no memory mapping, and at
+Build 3857798 contains 679,548 records. About 558 MiB of source JSONL becomes a
+152 MiB database. Runtime SQLite has a 4 MiB page cache, no memory mapping, and at
 most 4,096 encountered-name results in memory. Import is a background operation;
 the full raw export is never materialized as an object graph. There is no server,
 installer or separate service. The ZIP is discarded after successful import.
@@ -66,8 +67,8 @@ before opening its reader. A single SQLite write transaction rebuilds `names` an
 the revision marker. Complete records and the SDE manifest are preserved. Failure
 or cancellation rolls back the complete change; concurrent constructors serialize
 at the transaction and recheck the marker. No download is needed. New service
-instances begin with empty lookup, simulation and ESI caches. SDE replacement
-clears all three. Log-service startup re-enriches only the displayed real window,
+instances begin with empty lookup, simulation, star map and ESI caches. SDE replacement
+clears them all. Log-service startup re-enriches only the displayed real window,
 without changing totals/cursors, binary classification or dispatching alerts.
 
 `WeaponPlatformClassifier` maps explicit SDE groups, with same-group
@@ -85,10 +86,37 @@ A name alone retains composition only when those damaging abilities agree.
 Bomb-launch fighters remain unresolved because their charge is a separate attack;
 abilities are never unioned into an invented damage mask.
 
+## Hunter map
+
+[`ReadStarMapAsync`](../../Eve-O-Preview/Services/StaticData/StaticDataService.cs)
+builds one [immutable map](../../Eve-O-Preview.UI/StarMap.cs) per installed
+generation. The map and ESI catalogue share the same background loading logic.
+Each has an independent cache and read connection. Closing a view cancels only
+its wait. A successful data update invalidates both caches and raises
+`DataReplaced`. The reader retries a failed load on the next request.
+Existing complete schema-2 installations already contain all required blocks.
+
+The [map reader](../../Eve-O-Preview/Services/StaticData/StaticDataDatabase.StarMap.cs)
+joins `mapRegions` and `mapSolarSystems` by region ID. It uses English names,
+[in-game security rounding](https://developers.eveonline.com/docs/guides/system-security/)
+and FC's [2D schematic](https://developers.eveonline.com/docs/guides/map-data/).
+Screen X increases eastward and Y southward. Systems without `position2D`,
+including wormholes, occupy a detached index grouped by region. Neither
+diagram spacing nor last-known pilot positions provide travel distances.
+
+Only `mapStargates` records create [gate links](https://developers.eveonline.com/docs/guides/route-calculation/).
+The reader combines each source and destination system pair into one
+bidirectional edge. Dynamic wormholes, filaments, jump bridges, gate access
+restrictions and pilot-specific avoid lists are outside this graph. A
+missing gate dataset or unknown endpoint leaves the map unavailable.
+Real export checks on build 3857798 found 8,490 systems with distinct
+positions, 5,485 on the schematic, and 6,991 gate pairs. Counts vary with
+the installed export. Activity and pilot observations remain separate.
+
 ## ESI definitions
 
 The host shares one `StaticDataService` instance across the Overview controls,
-Augments and [ESI](esi.md). Use `FindEnglishName(dataset, id)` to resolve an
+Augments, the hunter map and [ESI](esi.md). Use `FindEnglishName(dataset, id)` to resolve an
 installed record's English display name. ESI uses `mapSolarSystems` for systems
 and `types` for hulls. The log parser's embedded aliases are limited to
 local log parsing. Character identity, location, ship, skill, queue and implant
@@ -246,6 +274,12 @@ use a controlled SDE export to verify localized/English aliases, ambiguity,
 visible-name precedence over hints and transactional offline system-index upgrades.
 [ESI catalogue checks](../../tests/Eve-O-Preview.Tests/Checks/StaticDataTests.Esi.cs)
 exercise published definitions, cancellation, generation changes and corrupt data.
+[Map checks](../../tests/Eve-O-Preview.Tests/Checks/StaticDataTests.StarMap.cs)
+exercise offline data, gate deduplication, coordinate orientation, security,
+ungated systems, incomplete reads, cancellation and replacement.
+[Hunt graph checks](../../tests/Eve-O-Preview.Tests/Checks/HuntGraphTests.cs)
+exercise bounded searches from multiple origins, shortest paths, destination
+filters, feed age, ranking and isolated systems.
 [Export checks](../../tests/Eve-O-Preview.Tests/Checks/EsiSkillCatalogTests.cs)
 verify skills and queues before and after installation using the same cached ESI responses.
 [Overview smoke](../../tests/Eve-O-Preview.UI.Smoke/Program.StaticData.cs) checks

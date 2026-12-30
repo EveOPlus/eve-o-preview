@@ -30,6 +30,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     private readonly ApplicationPreferences _preferences;
     private readonly WindowsSessionLifetime _windowsSession;
     private readonly IImplantWarningSource _implantWarnings;
+    private readonly IHunterMap _hunterMap;
     private Action _exitApplication;
     private bool _refreshPending, _applyingTitleBarTheme, _started, _disposed, _sessionEnding;
     private bool? _legacyLayout;
@@ -45,7 +46,8 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         ApplicationPreferences preferences, IWorkspacePortraitProvider portraits, IWorkspacePreviewCapture previewCapture = null,
         EveOPreview.Services.Implementation.CharacterIdentityCache characters = null,
         EveOPreview.Services.IThumbnailManager thumbnails = null, IWorkspaceCombatLogs combatLogs = null,
-        IWorkspaceStaticData staticData = null, IWorkspaceEsi esi = null, IImplantWarningSource implantWarnings = null)
+        IWorkspaceStaticData staticData = null, IWorkspaceEsi esi = null, IImplantWarningSource implantWarnings = null,
+        IHunterMap hunterMap = null)
     {
         _lifetime = lifetime;
         _preferences = preferences;
@@ -56,6 +58,8 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         var modules = new List<WorkspaceModule> { RegionsView.CreateModule() };
         if (combatLogs != null) modules.Add(CombatLogView.CreateModule());
         if (esi != null) modules.Add(EsiView.CreateModule(esi));
+        _hunterMap = hunterMap;
+        if (hunterMap != null) modules.Add(HunterMapPage.CreateModule(hunterMap));
         _workspace = new WorkspaceView(Backend, modules);
         Content = _workspace;
         _windowsSession = new WindowsSessionLifetime(EndWindowsSession, logger);
@@ -231,6 +235,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         if (_disposed) return;
         _disposed = true;
         if (_implantWarnings != null) _implantWarnings.ImplantWarning -= ReportImplants;
+        _hunterMap?.Close();
         if (Avalonia.Application.Current is { } app) TrayIcon.GetIcons(app)?.Remove(_tray);
         _tray?.Dispose();
         _windowsSession?.Dispose();

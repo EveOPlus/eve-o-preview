@@ -25,5 +25,5 @@ public interface IWorkspaceLiveModule
 public static class WorkspaceModules
 {
     // The shell guards these routes in Legacy and when the host omits the corresponding capability.
-    public static IReadOnlyList<string> ReservedIds { get; } = new[] { "Characters", "Dps" };
+    public static IReadOnlyList<string> ReservedIds { get; } = new[] { "Characters", "Dps", "HunterMap" };
 }

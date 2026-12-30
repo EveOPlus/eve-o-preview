@@ -303,6 +303,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             AddNav(nav, "Previews", "Previews & layout", "preview");
             if (_modules.FirstOrDefault(module => module.Id == "Dps") is { } augments)
                 AddNav(nav, augments.Id, augments.Title, "chart");
+            if (_modules.FirstOrDefault(module => module.Id == "HunterMap") is { } map)
+                AddNav(nav, map.Id, map.Title, "map");
             AddNav(nav, "Switching", "Switching & hotkeys", "cycle");
             AddNav(nav, "FpsAudio", "Performance & audio", "performance");
             nav.Children.Add(Text("PERSONALIZE", 9, _theme.Muted, true, margin: new Thickness(12, 23, 0, 8)));
@@ -515,8 +517,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         else if (_modules.FirstOrDefault(m => m.Id == _pageId) is { } registeredModule)
         {
             Heading(registeredModule.Title, registeredModule.Description, action:
-                registeredModule.Id == "Characters" && StaticData != null
-                    ? ActionButton("FC static data", OpenStaticData, "esi-static-data") : null);
+                registeredModule.Id is "Characters" or "HunterMap" && StaticData != null
+                    ? ActionButton("FC static data", OpenStaticData, registeredModule.Id == "Characters" ? "esi-static-data" : "map-static-data") : null);
             _moduleContent = registeredModule.CreateView(_backend);
             _page.Children.Add(_moduleContent);
         }
@@ -605,6 +607,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             "theme" => "M10 2a8 8 0 100 16h1a2 2 0 001.4-3.4l-.2-.2a1.5 1.5 0 011.1-2.4H15a3 3 0 003-3c0-4-3.6-7-8-7z M6 7a.8.8 0 110 1.6a.8.8 0 010-1.6 M9 4.5a.8.8 0 110 1.6a.8.8 0 010-1.6 M13 5a.8.8 0 110 1.6a.8.8 0 010-1.6 M5.5 11a.8.8 0 110 1.6a.8.8 0 010-1.6",
             "character" => "M10 2a3 3 0 100 6a3 3 0 100-6 M3 18v-3a7 6 0 0114 0v3z",
             "chart" => "M2 2v16h16 M6 14V9 M10 14V5 M14 14V7",
+            "map" => "M5 6l6 7 M6 4l8 2 M15 9l-2 4 M2 4a2 2 0 104 0a2 2 0 10-4 0 M14 7a2 2 0 104 0a2 2 0 10-4 0 M10 15a2 2 0 104 0a2 2 0 10-4 0",
             "search" => "M9 2a6 6 0 100 12a6 6 0 100-12 M13 13l5 5",
             "overlay" => "M2 3h16v14H2z M6 13V7h8v6 M10 7v6",
             "sliders" => "M2 5h16 M2 10h16 M2 15h16 M6 3v4 M14 8v4 M8 13v4",

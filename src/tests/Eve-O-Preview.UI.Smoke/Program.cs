@@ -38,6 +38,12 @@ internal static partial class Program
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .SetupWithoutStarting();
 
+            if (Environment.GetEnvironmentVariable("EVE_O_SMOKE_ONLY_MAP") == "1")
+            {
+                Console.WriteLine($"PASS: {CheckHunterMap(output)} hunter map renders in {output}.");
+                return 0;
+            }
+
             var backend = new SmokeBackend();
             using var view = new WorkspaceView(backend);
             var window = new Window { Title = "EVE-O Preview UI smoke", Width = 1180, Height = 820, Content = view };
@@ -333,6 +339,7 @@ internal static partial class Program
             renders += CheckCombatLogs(output);
             renders += CheckRegions(output);
             renders += CheckEsi(output);
+            renders += CheckHunterMap(output);
             if (args.Length == 4) renders += CheckInstalledWeaponChoices(output, args[3]);
             Console.WriteLine($"PASS: {renders} production UI renders; three distinct themes; keyboard-accessible navigation; input validation; draft retention; advanced setting command; settings search; compact scrollable layouts.");
             Console.WriteLine("Screenshots: " + output);

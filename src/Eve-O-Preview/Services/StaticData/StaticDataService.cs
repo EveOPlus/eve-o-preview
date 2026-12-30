@@ -16,7 +16,7 @@ using Serilog;
 namespace EveOPreview.Services.StaticData;
 
 /// <summary>Immutable SDE generations with an atomic active manifest. Import never locks
-/// the active reader. Encountered names use a bounded cache. Simulation and ESI
+/// the active reader. Encountered names use a bounded cache. Simulation, map and ESI
 /// catalogs load lazily on separate background connections.</summary>
 public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
 {
@@ -113,38 +113,53 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
             catch (Microsoft.Data.Sqlite.SqliteException) { return null; }
         }
     }
+    private sealed class Catalog<T>(T unavailable, Func<StaticDataDatabase, CancellationToken, T> load)
+    {
+        internal readonly T Unavailable = unavailable;
+        internal readonly Func<StaticDataDatabase, CancellationToken, T> Load = load;
+        internal Task<T>? Pending;
+    }
+
     private Task<CombatSimulationCatalog>? _simulationCatalog;
-    private Task<EsiStaticCatalog>? _esiCatalog;
+    private readonly Catalog<EsiStaticCatalog> _esiCatalog = new(EsiStaticCatalog.Empty, (db, stop) => db.ReadEsiCatalog(stop));
+    private readonly Catalog<StarMap?> _starMap = new(null, (db, stop) => db.ReadStarMap(stop));
     private CancellationTokenSource _catalogStop = new();
 
     private void InvalidateCatalogs()
     {
         _simulationCatalog = null;
-        _esiCatalog = null;
+        _esiCatalog.Pending = null;
+        _starMap.Pending = null;
         _catalogStop.Cancel();
         _catalogStop.Dispose();
         if (!_disposed) _catalogStop = new();
     }
 
-    internal async Task<EsiStaticCatalog> ReadEsiCatalogAsync(CancellationToken cancellation)
+    internal Task<EsiStaticCatalog> ReadEsiCatalogAsync(CancellationToken cancellation) =>
+        ReadCatalogAsync(_esiCatalog, cancellation);
+
+    internal Task<StarMap?> ReadStarMapAsync(CancellationToken cancellation) =>
+        ReadCatalogAsync(_starMap, cancellation);
+
+    private async Task<T> ReadCatalogAsync<T>(Catalog<T> cache, CancellationToken cancellation)
     {
         while (true)
         {
             cancellation.ThrowIfCancellationRequested();
-            Task<EsiStaticCatalog> pending;
+            Task<T> pending;
             StaticDataDatabase generation;
             lock (_gate)
             {
-                if (_disposed || _database is null) return EsiStaticCatalog.Empty;
+                if (_disposed || _database is null) return cache.Unavailable;
                 generation = _database;
-                if (_esiCatalog is null || _esiCatalog.IsFaulted || _esiCatalog.IsCanceled)
+                if (cache.Pending is null || cache.Pending.IsFaulted || cache.Pending.IsCanceled)
                 {
                     var stop = _catalogStop.Token;
-                    _esiCatalog = Task.Run(() => LoadEsiCatalog(generation, stop));
+                    cache.Pending = Task.Run(() => LoadCatalog(cache, generation, stop));
                 }
-                pending = _esiCatalog;
+                pending = cache.Pending;
             }
-            // A caller leaving the page must not interrupt a concurrent export or implant check.
+            // A view closing must not interrupt other readers of the same generation.
             var catalog = await pending.WaitAsync(cancellation).ConfigureAwait(false);
             lock (_gate)
             {
@@ -153,21 +168,21 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
         }
     }
 
-    private EsiStaticCatalog LoadEsiCatalog(StaticDataDatabase generation, CancellationToken stop)
+    private T LoadCatalog<T>(Catalog<T> cache, StaticDataDatabase generation, CancellationToken stop)
     {
         try
         {
             stop.ThrowIfCancellationRequested();
             using var reader = new StaticDataDatabase(generation.FilePath);
-            return reader.ReadEsiCatalog(stop);
+            return cache.Load(reader, stop);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
             or Microsoft.Data.Sqlite.SqliteException or JsonException or OperationCanceledException
             or InvalidOperationException or KeyNotFoundException or InvalidCastException or FormatException or OverflowException)
         {
             // Evict on the worker even if every caller has already cancelled its wait.
-            lock (_gate) if (_database == generation) _esiCatalog = null;
-            return EsiStaticCatalog.Empty;
+            lock (_gate) if (_database == generation) cache.Pending = null;
+            return cache.Unavailable;
         }
     }
 

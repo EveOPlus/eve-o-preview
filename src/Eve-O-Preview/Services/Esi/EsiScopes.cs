@@ -14,6 +14,7 @@ internal static class EsiScopes
     public static IReadOnlyList<string> ReadImplants { get; } = Array.AsReadOnly<string>(["esi-clones.read_implants.v1"]);
     public static IReadOnlyList<string> ReadSkills { get; } = Array.AsReadOnly<string>(["esi-skills.read_skills.v1"]);
     public static IReadOnlyList<string> ReadSkillQueue { get; } = Array.AsReadOnly<string>(["esi-skills.read_skillqueue.v1"]);
+    public static IReadOnlyList<string> WriteWaypoint { get; } = Array.AsReadOnly<string>(["esi-ui.write_waypoint.v1"]);
 
     internal static bool Allows(IReadOnlyList<string> granted, IReadOnlyList<string> required) =>
         required.All(scope => granted.Contains(scope, StringComparer.Ordinal));
@@ -38,7 +39,7 @@ internal static class EsiScopes
         // Fleet and navigation
         "esi-fleets.read_fleet.v1",
         "esi-fleets.write_fleet.v1",
-        "esi-ui.write_waypoint.v1",
+        .. WriteWaypoint,
 
         // Saved fittings, inventory and mining
         "esi-fittings.read_fittings.v1",

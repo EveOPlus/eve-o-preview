@@ -73,7 +73,8 @@ sealed partial class ThumbnailManager
             var title = EveClientTitle.Normalize(view.Title);
             if (EveClientTitle.CharacterName(title) is not { } name) continue;
             var options = settings.Overlays.GetValueOrDefault(title) ?? settings.DefaultOverlay;
-            if (!options.SolarSystem && !options.ShipType && !warn) continue;
+            // Keep the real client roster even with both labels hidden. The map can open
+            // between discovery changes. EsiPreviewLookup only polls when a feature needs it.
             var process = _processMonitor.LookupCachedProcessByWindowHandle(view.Id);
             if (process?.IsEveClient != true ||
                 !string.Equals(name, EveClientTitle.CharacterName(process.PreviewTitle), StringComparison.OrdinalIgnoreCase)) continue;

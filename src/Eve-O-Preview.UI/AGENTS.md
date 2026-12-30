@@ -1,5 +1,7 @@
 # Portable workspace UI
 
+**[Keep the UI concise](../../AGENTS.md#keep-the-ui-concise).** Use clear labels, necessary setup and actionable status or errors. Put explanations in the [README](../../README.md). Check the rendered page for redundant text, including expandable help.
+
 Read [the source instructions](../AGENTS.md) and [application/configuration guide](../docs/ai/application-and-configuration.md).
 
 - This project targets portable `net11.0`. Keep Avalonia 12.2.2 aligned with the host and both headless smoke projects. Keep Windows APIs, `System.Drawing`, profile filesystem operations, native handles and authentication secrets out of the UI. Platform operations cross `IWorkspaceBackend`.
@@ -12,7 +14,6 @@ Read [the source instructions](../AGENTS.md) and [application/configuration guid
 - New modules use `WorkspaceModule` and belong in modern themes only. Do not expose them through Legacy navigation or extension routes.
 - Linux is an internal architecture target, not a user-facing promise. Keep future Linux support out of UI copy and the public user guide; retain portability plans in developer documentation.
 - Use FC (Fenris Creations) for the company name in new UI and status messages. Do not reintroduce the former CCP branding; preserve actual service URLs, API identifiers and historical attributions.
-- Keep UI copy concise: clear labels, necessary setup instructions and actionable status/errors. Put detailed explanations in README guides instead of permanent help paragraphs beside every control.
 - Only when working on Chinese translations (`zh-Hans` or `zh-Hant`), read [the Chinese translation guide](Localization/CHINESE.md) and follow its contextual wording examples alongside the shared catalog rules.
 - When adding, renaming or changing features/settings, update settings search at the same time: labels, common aliases and section destinations. Include terms people use (for example DPS/reps and log/logs), match localized labels, and verify each result opens the relevant section. Module sections belong in `WorkspaceModule.SearchTargets`; individual settings belong in `SettingCatalog`.
 - Reuse `WorkspacePickers.FontFamily` for standard font dropdowns, `Search` for searchable item lists, and `Color` for compact popup colour selection. Font dropdowns have a visible scrollbar. Colour controls edit the caller's draft; preserve each page's existing Apply/Save contract. Popup palettes and RGB controls are shared, including Title & Highlight. Localize display templates, never stored enum values or raw character/item/font names.
@@ -20,7 +21,7 @@ Read [the source instructions](../AGENTS.md) and [application/configuration guid
 
 ## Future workspace modules
 
-- **Current state:** The host registers EVE ESI (`Characters`) through [EsiView](EsiView.cs) and Augments (`Dps`) through [CombatLogView](CombatLogView.cs). Both IDs are reserved for their modern modules. Use "thumbnail augments" for graphics on thumbnails.
+- **Current state:** The host registers EVE ESI (`Characters`) through [EsiView](EsiView.cs), Augments (`Dps`) through [CombatLogView](CombatLogView.cs) and [Hunter map](../docs/ai/hunter-map.md) (`HunterMap`) through [HunterMapPage](Hunting/HunterMapPage.cs). These IDs are reserved for their modern modules. Use "thumbnail augments" for graphics on thumbnails.
 - **Register a ready feature:** implement a `WorkspaceModule` with a stable ID, title, description and `CreateView` factory. Supply it through `WorkspaceView` from [WorkspaceWindow](../Eve-O-Preview/View/Implementation/WorkspaceWindow.cs). Trace host service registration through `Program.CreateApplicationContainerBuilder`. Registered modules gain modern navigation/search entries. `IWorkspaceModuleDrafts` retains unapplied fields and participates in discard guards; `IWorkspaceLiveModule` updates without rebuilding controls on background notifications. Disposable module views are disposed when leaving the page. Legacy must not expose registered modules.
 - **Complete the backend first:** [ESI](../docs/ai/esi.md) uses [IWorkspaceEsi](EsiContract.cs) for authorization metadata and commands. Keep credentials, network and storage in the host. Public IDs and portraits confer no access. [Combat logs](../docs/ai/combat-logs.md) use host ingestion/storage and the portable `IWorkspaceCombatLogs` capability.
 - **Preserve identities and scope:** distinguish full client window titles from EVE character IDs; decide which settings belong to a profile or to the application. Follow [the integration boundaries](../docs/ai/application-and-configuration.md#future-platform-and-integration-boundary) and [DPS/ESI requirements](../docs/ai/ui-review.md#future-dps-and-esi-extension-requirements). Do not replace the existing Clients page or add one top-level tab for every future option.

@@ -96,7 +96,7 @@ public sealed partial class WorkspaceView
     {
         if (_disposed || _theme.Legacy || _staticDataPromptShown || _confirmation is not null
             || StaticData is not { } data || data.ReadStaticData() is { Build: not null } or { Busy: true }) return;
-        if (_pageId is not ("Dps" or "Characters") && (_backend is not IWorkspaceCombatLogs logs || !logs.ReadLogSettings().Enabled)) return;
+        if (_pageId is not ("Dps" or "Characters" or "HunterMap") && (_backend is not IWorkspaceCombatLogs logs || !logs.ReadLogSettings().Enabled)) return;
         _staticDataPromptShown = true;
         Confirm("Download FC static data?", "Static data provides skill names, item lookups and combat simulation. You can download it later in Overview.",
             "Download", () =>

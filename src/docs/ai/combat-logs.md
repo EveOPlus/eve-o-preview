@@ -40,6 +40,11 @@ ID remains `Dps` for compatibility with the reserved workspace extension route.
    shared colour, relative placement and size. Edits apply to defaults and per-client
    entries without changing their combat customisations. Below the title and
    inherited title size remain the defaults; no placeholder is drawn until known.
+   **Hunter map** shows only pilots with a named EVE client window, even when
+   the subtitle is hidden. Enable **Read EVE logs** for new game and Local
+   observations. Opening the map also requests locations for listed pilots who
+   granted [ESI location access](esi.md#location-and-undocking). The latest log
+   position can predate the current session. Check its time and source.
    Combat theme changes retain subtitle appearance. Nullable `SystemColor`
    preserves older appearance colours until edited; nullable `SystemFontSize`
    inherits the title size. These settings retain the existing global log-settings
@@ -266,6 +271,16 @@ flowchart LR
   service projects ESI locations onto existing real rows only. They never enter
   simulation, log history or travel totals. The optional hull label lives only
   in memory and emits `ShipTypeChanged` when it changes.
+- [EsiPreviewLookup.Map](../../Eve-O-Preview/Services/Esi/EsiPreviewLookup.Map.cs)
+  creates one [MapPilot](../../Eve-O-Preview.UI/MapPilot.cs) per character
+  discovered in a named EVE window. Logs, saved connections and simulations
+  cannot add pilots. When a client closes, returns to character selection or
+  switches pilots, the departing pilot disappears at the next roster refresh.
+  The shared cache drops the ESI fallback and preserves the underlying log.
+  Opening the map shares the existing ten-second location schedule with
+  subtitles and alerts. A cached HTTP result keeps its original observation
+  time so reopening the map cannot undo a more recent logged jump. Closing
+  the map stops location work needed only by the map. Log reading remains opt-in.
 - `ThumbnailManager.CombatLogs` coalesces events onto its owning dispatcher and
   updates retained stats. Its finite expiry timer never reads EVE files. The
   worker clock also schedules the Local-tail fallback described below.
@@ -377,7 +392,11 @@ retained; markup hints never override SDE name resolution.
 
 Reader and storage tests cover synthetic concurrent writers, split Unicode,
 exclusive sharing, watcher recovery, restart, rollback, classification and
-simulation isolation. The [language guide](log-languages.md#adding-patterns-and-testing)
+simulation isolation. [EsiPreviewLookupTests](../../tests/Eve-O-Preview.Tests/Checks/EsiPreviewLookupTests.cs)
+checks map and subtitle sharing, independent grants, ambiguous identities,
+removal on logout, pilot switches in one window, log precedence and simulation
+isolation with synthetic data. Verify real jump timing and ESI delays separately.
+The [language guide](log-languages.md#adding-patterns-and-testing)
 describes multilingual grammar, recorded fixtures, remaining sample gaps and the
 reported settings-resource assertion that remains unresolved in the broader suite.
 
@@ -448,7 +467,7 @@ Acceptance criteria:
    partial entries, classification, timestamp ordering, settings and actual UI
    rendering. Live EVE gameplay/flush latency remain a separate validation.
 
-Filesystem notification timing can depend on the client's flush to disk. Local messages
-are the last observed system, not authoritative online presence; stale/offline
-locations remain the current known value until better information arrives. Missing logs and unsupported message
-formats must be visible, not represented as a successful zero-DPS measurement.
+Filesystem notification timing can depend on the client's flush to disk. Augments
+can retain the last system observed in Local after logout. The Hunter map hides
+that pilot until a named client returns. Surface missing logs and unsupported
+message formats so users can distinguish them from a measured zero DPS.

@@ -1,8 +1,14 @@
 # EVE-O Preview repository navigation
 
+## Keep the UI concise
+
+**Use clear labels, essential setup steps and actionable status or errors.** Put detailed explanations in the [README](README.md). Avoid repeating what a control already says or adding help paragraphs, cards or expandable sections to settings pages. Before handing over UI work, review the rendered page and remove text that does not help the user decide or act.
+
+## Repository guides
+
 The application source and AI navigation guides are under `src/`.
 
-Before working on this repository, read [src/AGENTS.md](src/AGENTS.md) and use [src/README.md](src/README.md) to select the relevant subsystem guide. For work below a project directory, also read its local instructions: [main app](src/Eve-O-Preview/AGENTS.md), [Robin](src/Eve-O-Preview.Robin/AGENTS.md), or [tests](src/tests/AGENTS.md).
+Before working on this repository, read [src/AGENTS.md](src/AGENTS.md) and use [src/README.md](src/README.md) to select the relevant subsystem guide. Also read the local instructions for the [main app](src/Eve-O-Preview/AGENTS.md), [workspace UI](src/Eve-O-Preview.UI/AGENTS.md), [Robin](src/Eve-O-Preview.Robin/AGENTS.md) or [tests](src/tests/AGENTS.md) when working in those projects.
 
 For the Avalonia 12.2.2 image window and owned Win32 overlay, read [preview rendering](src/docs/ai/preview-rendering.md) and the [migration report](src/docs/ai/avalonia-migration.md). The guides cover DWM lifetime, nonactivating z-order, focus prediction, CPU affinity, NativeAOT injection, FPS/audio, configuration and test coverage. Treat current source and the user's task as authoritative.
 

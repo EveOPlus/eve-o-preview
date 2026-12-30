@@ -63,6 +63,7 @@ namespace EveOPreview.Services
         private IntPtr _lastForegroundWindowHandle;
         private readonly IHotkeyService _hotkeys;
         private readonly ApplicationPreferences _hotkeyPreferences;
+        private readonly HunterMapController _hunterMap;
         private bool _diagnosticHotkeyPassthrough;
         private readonly IHookService _hookService;
         private readonly IGlobalEvents _globalEvents;
@@ -108,9 +109,10 @@ namespace EveOPreview.Services
 
         public ThumbnailManager(IMediator mediator, IThumbnailConfiguration configuration, IProcessMonitor processMonitor, IWindowManager windowManager, IThumbnailViewFactory factory, IHotkeyService hotkeys, IHookService hookService, IGlobalEvents globalEvents, ILogger logger,
             Logs.CombatLogService combatLogs = null, ApplicationPreferences preferences = null, CharacterIdentityCache identities = null,
-            Esi.EsiPreviewLookup previewLookup = null)
+            Esi.EsiPreviewLookup previewLookup = null, HunterMapController hunterMap = null)
         {
             this._mediator = mediator;
+            _hunterMap = hunterMap;
             this._processMonitor = processMonitor;
             _identities = identities;
             this._windowManager = windowManager;
@@ -1335,7 +1337,7 @@ namespace EveOPreview.Services
         // Check whether the currently active window belongs to EVE-O Preview itself
         private bool IsMainWindowActive(IntPtr windowHandle)
         {
-            return (this._processMonitor.GetMainProcess().MainWindowHandle == windowHandle);
+            return _hunterMap?.Handle == windowHandle || this._processMonitor.GetMainProcess().MainWindowHandle == windowHandle;
         }
 
         private void ThumbnailZoomIn(IThumbnailView view)

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia.Controls.ApplicationLifetimes;
 using Autofac;
@@ -24,6 +23,16 @@ public sealed class WorkspaceCompositionTests(ITestOutputHelper output)
     public Task ProductionContainerConstructsWorkspaceWithRealConfiguration() =>
         PrivateDesktopRunner.RunAsync("workspace-composition", output);
 
+    internal static ContainerBuilder CreateBuilder(ILogger logger, ClassicDesktopStyleApplicationLifetime context, string root)
+    {
+        var builder = EveOPreview.Program.CreateApplicationContainerBuilder(logger, Stub.Create<IGlobalPointerInput>(), context);
+        builder.Register(ctx => new ProfileManager(logger, ctx.Resolve<IMediator>(), Path.Combine(root, "Profiles")))
+            .As<IProfileManager>().SingleInstance();
+        builder.RegisterInstance(Stub.Create<IWorkspacePortraitProvider>((_, _) => Task.FromResult<byte[]>(null)))
+            .As<IWorkspacePortraitProvider>();
+        return builder;
+    }
+
     internal static void CheckComposition()
     {
         TestAvalonia.Initialize();
@@ -33,16 +42,7 @@ public sealed class WorkspaceCompositionTests(ITestOutputHelper output)
         Directory.CreateDirectory(root);
         try
         {
-            var program = typeof(WorkspaceWindow).Assembly.GetType("EveOPreview.Program");
-            var factory = program.GetMethod("CreateApplicationContainerBuilder", BindingFlags.NonPublic | BindingFlags.Static);
-            var builder = (ContainerBuilder)factory.Invoke(null, [logger, Stub.Create<IGlobalPointerInput>(), context]);
-            builder.Register(ctx => (IProfileManager)Activator.CreateInstance(typeof(ProfileManager),
-                BindingFlags.Instance | BindingFlags.NonPublic, null,
-                [logger, ctx.Resolve<IMediator>(), Path.Combine(root, "Profiles")], null))
-                .As<IProfileManager>().SingleInstance();
-            builder.RegisterInstance(Stub.Create<IWorkspacePortraitProvider>((_, _) => Task.FromResult<byte[]>(null)))
-                .As<IWorkspacePortraitProvider>();
-            using var container = builder.Build();
+            using var container = CreateBuilder(logger, context, root).Build();
             Assert.IsType<WindowsWorkspacePreviewCapture>(container.Resolve<IWorkspacePreviewCapture>());
             Assert.IsType<EveOPreview.Services.Implementation.CharacterPortraitCache>(container.Resolve<EveOPreview.Services.Implementation.CharacterPortraitCache>());
             Assert.Same(container.Resolve<EveOPreview.Services.Implementation.CharacterIdentityCache>(), container.Resolve<IWorkspaceCharacterProvider>());

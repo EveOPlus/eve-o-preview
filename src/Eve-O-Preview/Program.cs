@@ -261,9 +261,11 @@ namespace EveOPreview
             builder.RegisterType<EsiStore>().SingleInstance();
             builder.RegisterType<EsiSessions>().AsSelf().As<IEsiAccessProvider>().SingleInstance();
             builder.RegisterType<EsiClient>().SingleInstance();
+            builder.RegisterType<EveRefHistory>().SingleInstance();
             builder.RegisterType<EsiShipTypeNames>().SingleInstance();
             builder.RegisterType<EsiPreviewLookup>().AsSelf().As<IImplantWarningSource>().SingleInstance();
             builder.RegisterType<EsiWorkspace>().As<IWorkspaceEsi>().SingleInstance();
+            builder.RegisterType<HunterMapController>().AsSelf().As<IHunterMap>().SingleInstance();
             builder.RegisterType<EveOPreview.Services.Logs.CharacterSystemCache>().SingleInstance();
             builder.RegisterType<EveOPreview.Services.StaticData.StaticDataService>().AsSelf().As<IWorkspaceStaticData>().SingleInstance();
             builder.RegisterType<EveOPreview.Services.Logs.CombatLogService>().AsSelf().As<IWorkspaceCombatLogs>().SingleInstance();

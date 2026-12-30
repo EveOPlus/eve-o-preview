@@ -24,6 +24,7 @@ namespace EveOPreview.Tests.Checks;
 public sealed class EsiPreviewLookupTests : IAsyncDisposable
 {
     private const string Location = "esi-location.read_location.v1";
+    private const string Waypoint = "esi-ui.write_waypoint.v1";
     private const string Ship = "esi-location.read_ship_type.v1";
     private const string Implants = "esi-clones.read_implants.v1";
     private nint _foreground = 42;
@@ -121,12 +122,12 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
 
     private Task Idle() => _lookup.WhenIdleAsync().WaitAsync(Timeout, Stop);
 
-    private async Task<CharacterCombatSnapshot> WaitForPilot(string system)
+    private async Task<CharacterCombatSnapshot> WaitForPilot(string system, string name = Pilot)
     {
         var observed = new TaskCompletionSource<CharacterCombatSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Changed()
         {
-            var pilot = _logs.ReadLogs().Characters.FirstOrDefault(c => c.Name == Pilot);
+            var pilot = _logs.ReadLogs().Characters.FirstOrDefault(c => c.Name == name);
             if (pilot != null && pilot.SolarSystem == system) observed.TrySetResult(pilot);
         }
         _logs.LogsChanged += Changed;
@@ -136,6 +137,116 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
             return await observed.Task.WaitAsync(Timeout, Stop);
         }
         finally { _logs.LogsChanged -= Changed; }
+    }
+
+    [Fact]
+    public async Task MapTracksNamedClientsWithHiddenLabelsAndDropsPilotsOnLogout()
+    {
+        var yesterday = DateTimeOffset.UtcNow.AddDays(-1);
+        Systems.Observe(Pilot, "Amarr", yesterday, 30002187);
+        await ConnectPilot(Location, Waypoint);
+        await Connect(73, "No Window");
+        _lookup.SetTargets([new(Pilot, 42, false, false), new("Unconnected", 55, false, false)]);
+        await Idle();
+        Assert.Empty(_http.Requests);
+
+        _lookup.SetMapVisible(true);
+        var poll = await NextPoll();
+        Assert.Equal(TimeSpan.FromSeconds(10), poll.Delay);
+        var pilots = _lookup.ReadMapPilots();
+        var pilot = Assert.Single(pilots, p => p.Name == Pilot);
+        Assert.True(pilot.ObservedAt > yesterday);
+        Assert.Equal(new MapPilot(Pilot, 42, 30000142, "Jita", pilot.ObservedAt, true, true, true, true), pilot);
+        Assert.DoesNotContain(pilots, p => p.Name == "No Window");
+        Assert.Contains(new MapPilot("Unconnected", 55, null, null, null, false, true, false, false), pilots);
+
+        _lookup.SetTargets([new("Unconnected", 55, false, false)]);
+        Assert.True(poll.Cancellation.IsCancellationRequested);
+        Assert.Equal("Amarr", Systems.GetSystem(Pilot));
+        Assert.Equal("Unconnected", Assert.Single(_lookup.ReadMapPilots()).Name);
+        Targets([]);
+        await ConnectPilot(Location, Waypoint);
+        Assert.Empty(_lookup.ReadMapPilots());
+        await _sessions.DisconnectAsync(42, Stop);
+        _lookup.SetTargets([new(Pilot, 77, false, false)]);
+        Assert.Equal(new MapPilot(Pilot, 42, 30002187, "Amarr", yesterday, false, true, false, false),
+            Assert.Single(_lookup.ReadMapPilots()));
+        Assert.Equal("/characters/42/location", Assert.Single(_http.Requests));
+        Assert.False(File.Exists(Path.Combine(_root, "combat.db")));
+    }
+
+    [Fact]
+    public async Task MapAndPreviewShareOneScheduleAndAJumpLoggedAtTheSameTimeWins()
+    {
+        await ConnectPilot(Location);
+        Targets([Pilot]);
+        var poll = await NextPoll();
+        _lookup.SetMapVisible(true);
+        var pilot = Assert.Single(_lookup.ReadMapPilots());
+        Assert.True(pilot.FromEsi);
+        Assert.False(pilot.CanWaypoint);
+        Systems.Observe(Pilot, "Amarr", pilot.ObservedAt.Value, 30002187);
+        Assert.Equal(pilot with { SystemName = "Amarr", SystemId = 30002187, FromEsi = false },
+            Assert.Single(_lookup.ReadMapPilots()));
+        _lookup.SetMapVisible(false);
+        Assert.False(poll.Cancellation.IsCancellationRequested);
+        _http.SystemId = 30002187;
+        poll.Resume.SetResult();
+        var next = await NextPoll();
+        _lookup.SetMapVisible(true);
+        _lookup.SetTargets([new(Pilot, 42, false, false)]);
+        Assert.False(next.Cancellation.IsCancellationRequested);
+        _lookup.SetMapVisible(false);
+        Assert.True(next.Cancellation.IsCancellationRequested);
+        Assert.Equal(2, _http.Requests.Count);
+        Assert.False(Assert.Single(_lookup.ReadMapPilots()).FromEsi);
+    }
+
+    [Fact]
+    public async Task MapRejectsConflictsAndSeparatesWaypointAccessFromLocation()
+    {
+        await ConnectPilot(Waypoint);
+        await Connect(44, "Conflicting", [Location, Waypoint], due: true, install: false);
+        await Connect(45, "Duplicate", [Location, Waypoint], due: true, install: false);
+        await Connect(46, "DUPLICATE", [Location, Waypoint], due: true, install: false);
+        _lookup.SetMapVisible(true);
+        _lookup.SetTargets([new(Pilot, 42, false, false), new("Duplicate", 45, false, false),
+            new("Conflicting", 44, false, false)]);
+        await Idle();
+        var pilots = _lookup.ReadMapPilots();
+        Assert.Equal(3, pilots.Count);
+        Assert.Contains(new MapPilot(Pilot, 42, null, null, null, false, true, true, false), pilots);
+        Assert.Contains(new MapPilot("Conflicting", 99, null, null, null, false, true, false, false), pilots);
+        Assert.Contains(new MapPilot("Duplicate", null, null, null, null, false, true, false, false), pilots);
+        Assert.Empty(_http.Requests);
+        Assert.Equal(0, _sso.Refreshes);
+    }
+
+    [Fact]
+    public async Task MapUsesRealLogsOnlyForCurrentlyNamedClientsDuringSimulation()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "Gamelogs"));
+        string chats = Directory.CreateDirectory(Path.Combine(_root, "Chatlogs")).FullName;
+        var when = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 120);
+        string stamp = FormattableString.Invariant($"[ {when.UtcDateTime:yyyy.MM.dd HH:mm:ss} ]");
+        File.WriteAllText(Path.Combine(chats, "Local_session.txt"),
+            $"Channel Name: Local\r\nListener: Log Only\r\n{stamp} EVE System > Channel changed to Local : Amarr\r\n", Encoding.Unicode);
+        _preferences.SetCombatLogs(_preferences.CombatLogs with { Enabled = true });
+        _logs.Start();
+        _lookup.SetMapVisible(true);
+        await WaitForPilot("Amarr", "Log Only");
+        Assert.Empty(_lookup.ReadMapPilots());
+        _lookup.SetTargets([new("Log Only", 42, false, false)]);
+        var expected = new MapPilot("Log Only", null, 30002187, "Amarr", when, false, true, false, false);
+        Assert.Equal(expected, Assert.Single(_lookup.ReadMapPilots()));
+        var simulation = new CombatSimulation("EVE - Simulated", DamageDirection.Incoming, 100, CombatDamageType.EM,
+            WeaponPlatform.Rocket) { DurationSeconds = 30 };
+        Assert.True((await _logs.RunSimulationAsync(simulation, [simulation.FullTitle]).WaitAsync(Timeout, Stop)).Success);
+        Assert.Equal(expected, Assert.Single(_lookup.ReadMapPilots()));
+        _lookup.SetTargets([new("Unconnected", 42, false, false)]);
+        Assert.Equal(new MapPilot("Unconnected", 55, null, null, null, false, true, false, false),
+            Assert.Single(_lookup.ReadMapPilots()));
+        Assert.Empty(_http.Requests);
     }
 
     [Fact]

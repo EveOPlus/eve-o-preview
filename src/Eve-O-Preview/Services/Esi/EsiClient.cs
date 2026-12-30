@@ -12,9 +12,9 @@ using System.Threading.Tasks;
 
 namespace EveOPreview.Services.Esi;
 
-/// <summary>Authenticated, read-only ESI operations. Keep paths, scopes, rate groups and
+/// <summary>Typed ESI operations. Keep paths, scopes, rate groups and
 /// fallback TTLs together in each typed method, as specified by ESI's OpenAPI schema.</summary>
-internal sealed class EsiClient : IDisposable
+internal sealed partial class EsiClient : IDisposable
 {
     private readonly IEsiAccessProvider _access;
     private readonly HttpClient _http;
@@ -23,9 +23,10 @@ internal sealed class EsiClient : IDisposable
     private readonly Dictionary<(long Character, string Path), Cached> _cache = new();
     // Serialize overlapping requests for the same character without an unbounded lock map.
     private readonly SemaphoreSlim[] _slots = Enumerable.Range(0, 16).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private readonly SemaphoreSlim _publicSlot = new(1, 1);
 
     private sealed record Cached(Guid Authorization, object Value, DateTimeOffset FreshUntil,
-        TimeSpan Lifetime, EntityTagHeaderValue? ETag, DateTimeOffset? LastModified);
+        TimeSpan Lifetime, EntityTagHeaderValue? ETag, DateTimeOffset? LastModified, bool CanPersist);
 
     public EsiClient(IEsiAccessProvider access)
         : this(access, EsiHttp.CreateClient(), EsiHttp.Limits, () => DateTimeOffset.UtcNow) { }
@@ -50,6 +51,7 @@ internal sealed class EsiClient : IDisposable
         [property: JsonPropertyName("structure_id")] long? StructureId = null) : IJsonOnDeserialized
     {
         [JsonIgnore] public bool IsDocked => StationId.HasValue || StructureId.HasValue;
+        [JsonIgnore] internal DateTimeOffset RequestedAt { get; init; }
 
         public void OnDeserialized()
         {
@@ -139,33 +141,44 @@ internal sealed class EsiClient : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
         if (scopes.Count == 0) throw new ArgumentException("Authenticated operations must declare their scopes.", nameof(scopes));
-        var slot = _slots[id % _slots.Length];
+        return (T)(await ReadAsync(id, path, group, scopes, fallbackLifetime, cancellation, isValid).ConfigureAwait(false)).Value;
+    }
+
+    // Character zero is reserved for public requests. They never acquire an access
+    // token, block a pilot's location check or retry a 401 with credentials.
+    private async Task<Cached> ReadAsync<T>(long id, string path, string group, IReadOnlyList<string> scopes,
+        TimeSpan fallbackLifetime, CancellationToken cancellation, Func<T, bool>? isValid,
+        bool requireLastModified = false) where T : class
+    {
+        var slot = id == 0 ? _publicSlot : _slots[id % _slots.Length];
         await slot.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
             // Check the active grant and required scopes even on a fresh cache hit.
-            var access = await _access.GetAccessAsync(id, scopes, null, cancellation).ConfigureAwait(false);
+            var access = id == 0 ? null : await _access.GetAccessAsync(id, scopes, null, cancellation).ConfigureAwait(false);
+            var authorization = access?.AuthorizationId ?? Guid.Empty;
             var key = (id, path);
             Cached? cached;
             lock (_cache)
             {
                 cached = _cache.GetValueOrDefault(key);
-                if (cached != null && cached.Authorization != access.AuthorizationId)
+                if (cached != null && cached.Authorization != authorization)
                 {
                     _cache.Remove(key);
                     cached = null;
                 }
             }
-            if (cached != null && cached.FreshUntil > _now()) return (T)cached.Value;
+            if (cached != null && cached.FreshUntil > _now()) return cached;
 
             for (int attempt = 0; ; attempt++)
             {
                 if (_limits.Remaining(id, group, _now()) is { } remaining) throw Cooldown(remaining);
                 using var request = EsiHttp.CreateRequest(HttpMethod.Get, path);
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access.Token);
+                if (access != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access.Token);
                 if (cached?.ETag != null) request.Headers.IfNoneMatch.Add(cached.ETag);
                 else if (cached?.LastModified != null) request.Headers.IfModifiedSince = cached.LastModified;
 
+                var requestedAt = _now();
                 using var response = await _http.SendAsync(request, cancellation).ConfigureAwait(false);
                 var now = _now();
                 _limits.Observe(id, group, response, now);
@@ -175,6 +188,7 @@ internal sealed class EsiClient : IDisposable
                 else if (response.StatusCode == HttpStatusCode.OK)
                 {
                     cached = null; // A 200 replaces all metadata, including missing validators.
+                    if (requireLastModified && response.Content.Headers.LastModified == null) throw new JsonException();
                     value = JsonSerializer.Deserialize<T>(await response.Content.ReadAsByteArrayAsync(cancellation)
                         .ConfigureAwait(false)) ?? throw new JsonException();
                     if (isValid != null && !isValid(value)) throw new JsonException();
@@ -182,6 +196,7 @@ internal sealed class EsiClient : IDisposable
                 else
                 {
                     if (_limits.Remaining(id, group, now) is { } delay) throw Cooldown(delay);
+                    if (access == null) throw new EsiException($"Public ESI data returned HTTP {(int)response.StatusCode}.");
                     if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0)
                     {
                         var refreshed = await _access.GetAccessAsync(id, scopes, access.Token, cancellation).ConfigureAwait(false);
@@ -197,9 +212,10 @@ internal sealed class EsiClient : IDisposable
                     };
                 }
 
-                // The next read checks the active grant before reusing this result.
-                Store(key, access.AuthorizationId, response, value, now, cached, fallbackLifetime);
-                return value;
+                // Reopening the map can hit a cached position from before a logged jump.
+                // Only an HTTP response (including revalidation) advances the observation.
+                object result = value is CharacterLocation location ? location with { RequestedAt = requestedAt } : value;
+                return Store(key, authorization, response, result, now, cached, fallbackLifetime);
             }
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
@@ -217,22 +233,24 @@ internal sealed class EsiClient : IDisposable
             throw new EsiException("Character access changed. Check the connection again.");
     }
 
-    private void Store((long Character, string Path) key, Guid authorization, HttpResponseMessage response,
+    private Cached Store((long Character, string Path) key, Guid authorization, HttpResponseMessage response,
         object value, DateTimeOffset now, Cached? previous, TimeSpan fallbackLifetime)
     {
         // A 304 may omit cache metadata. Keep the original lifetime and validators in that case.
         var policy = EsiCachePolicy.Read(response, now, previous?.Lifetime ?? fallbackLifetime);
+        var entry = new Cached(authorization, value, policy?.FreshUntil ?? now, policy?.Lifetime ?? TimeSpan.Zero,
+            response.Headers.ETag ?? previous?.ETag, response.Content.Headers.LastModified ?? previous?.LastModified,
+            key.Character == 0 && policy.HasValue);
         lock (_cache)
         {
             if (policy == null)
             {
                 _cache.Remove(key);
-                return;
+                return entry;
             }
             if (_cache.Count >= 512 && !_cache.ContainsKey(key))
                 _cache.Remove(_cache.MinBy(p => p.Value.FreshUntil).Key);
-            _cache[key] = new(authorization, value, policy.Value.FreshUntil, policy.Value.Lifetime,
-                response.Headers.ETag ?? previous?.ETag, response.Content.Headers.LastModified ?? previous?.LastModified);
+            return _cache[key] = entry;
         }
     }
 

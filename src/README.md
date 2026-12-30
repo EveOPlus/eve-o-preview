@@ -23,6 +23,7 @@ The short `AGENTS.md` files provide discovery and local constraints, while the p
 | [Application and configuration](docs/ai/application-and-configuration.md) | Startup/shutdown, Autofac, presenter/UI contracts, every mediator route, shared settings, profiles and migrations |
 | [UI review and preservation map](docs/ai/ui-review.md) | Source UI/UX audit, legacy control parity, theme and profile identity requirements, module boundaries |
 | [EVE ESI and authorization](docs/ai/esi.md) | Browser PKCE and callback, scope selection, machine-protected SQLite, renewal, skills and training queues, cache and rate limits, adding typed operations |
+| [Hunter map](docs/ai/hunter-map.md) | Floating system map, logged-in pilots, configurable numbers, multi-hunter gate routes, activity ranking and explicit waypoints |
 | [Windows and thumbnails](docs/ai/windows-and-thumbnails.md) | Discovery, DWM/static rendering, overlays, MRU z-order, focus, hotkeys, prediction, CPU affinity, ownership |
 | [Preview rendering](docs/ai/preview-rendering.md) | Portable presentation/graphics contracts, Windows DWM and native composition, compatibility fallback and validation |
 | [Avalonia 12 migration report](docs/ai/avalonia-migration.md) | Production ownership, package audit, matched benchmarks and acceptance gaps |

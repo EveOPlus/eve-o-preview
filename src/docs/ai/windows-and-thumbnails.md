@@ -9,6 +9,7 @@ For the Windows DWM/compatibility backend contracts and native graphics overlay,
 
 | Concern | Source and entry points |
 | --- | --- |
+| Independent system map, map-only menu and hunter tracking | [Hunter map](hunter-map.md) and [HunterMapController](../../Eve-O-Preview/View/Implementation/HunterMapController.cs). Its HWND counts as application focus for preview visibility. It has no client, DWM image, MRU or cycle entry. |
 | Preview lifecycle, visibility policy, switching, cycle order, layout persistence | [ThumbnailManager.cs](../../Eve-O-Preview/Services/Implementation/ThumbnailManager.cs): `UpdateThumbnailsList`, `RefreshThumbnails`, `SetActive`, `CycleNextClient`, `SwitchActiveClient` |
 | Native focus, restore/minimize, capture | [WindowManager.cs](../../Eve-O-Preview/Services/Implementation/WindowManager.cs): `ActivateWindow`, `MakeApiCallsToSetForegroundAndFocus`, `MinimizeWindow`, `GetLiveThumbnail`, `GetStaticThumbnail` |
 | Source transitions and cleanup | [ClientWindowTransitions.cs](../../Eve-O-Preview/Services/Implementation/ClientWindowTransitions.cs) handles asynchronous show state, DWM overrides and ownership checks. |

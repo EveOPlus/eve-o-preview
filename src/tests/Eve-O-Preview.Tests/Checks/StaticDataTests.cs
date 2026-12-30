@@ -137,6 +137,7 @@ public sealed partial class StaticDataTests
     {
         public int Build = 42;
         public bool Broken, Hold;
+        public IReadOnlyDictionary<string, string> MapDatasets;
         public TaskCompletionSource<bool> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -152,11 +153,12 @@ public sealed partial class StaticDataTests
                 void Add(string name, string data) { using var writer = new StreamWriter(zip.CreateEntry(name + ".jsonl").Open(), new UTF8Encoding(false)); writer.Write(data); }
                 Add("_sde", $"{{\"_key\":\"sde\",\"buildNumber\":{Build}}}");
                 Add("futureDataset", """{"_key":"test-key","value":"kept for future features"}""");
-                Add("mapSolarSystems", """
+                if (MapDatasets is null) Add("mapSolarSystems", """
                     {"_key":30000142,"name":{"en":"Jita","zh":"吉他","ru":"Джита"}}
                     {"_key":30002187,"name":{"en":"Amarr","zh":"共享别名"}}
                     {"_key":30000001,"name":{"en":"Other System","zh":"共享别名"}}
                     """);
+                else foreach (var (dataset, rows) in MapDatasets) Add(dataset, rows);
                 Add("factions", """
                     {"_key":500010,"name":{"en":"Guristas Pirates"}}
                     {"_key":500024,"name":{"en":"Drifters"}}

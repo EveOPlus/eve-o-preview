@@ -28,6 +28,10 @@ public sealed class ApplicationPreferences
     // Diagnostic state is session-only; it must never silently carry into ordinary use after restart.
     public bool DiagnosticHotkeyPassthrough { get; private set; }
     public CombatLogSettings CombatLogs { get; private set; } = new();
+    public HunterSettings HunterMap { get; private set; } = new();
+    internal sealed record MapPlacement(int X, int Y, double Width, double Height,
+        bool IconRight = false, bool IconBottom = false);
+    internal MapPlacement HunterMapPlacement { get; private set; }
     public string FilePath => _path;
     public event Action Changed;
 
@@ -58,6 +62,23 @@ public sealed class ApplicationPreferences
                 }
                 if (_settings["ThumbnailMenuOrder"] is JArray order)
                     ThumbnailMenuOrder = ThumbnailMenuActions.Normalize(order.Where(x => x.Type == JTokenType.String).Values<string>());
+                try
+                {
+                    if (_settings[nameof(HunterMap)] is JObject map)
+                    {
+                        // Json.NET would otherwise coerce numeric or boolean entries to pilot names.
+                        foreach (string role in new[] { nameof(HunterSettings.Hunters), nameof(HunterSettings.Followers) })
+                            if (map.GetValue(role, StringComparison.OrdinalIgnoreCase) is JArray names &&
+                                names.Any(item => item.Type != JTokenType.String))
+                                throw new ArgumentException("Invalid hunter map pilot names.");
+                        HunterMap = ValidateMap(map.ToObject<HunterSettings>());
+                    }
+                    if (_settings[nameof(HunterMapPlacement)]?.ToObject<MapPlacement>() is
+                        { Width: >= 320 and <= 8192, Height: >= 230 and <= 8192 } placement)
+                        HunterMapPlacement = placement;
+                }
+                catch (Exception ex) when (ex is JsonException or ArgumentException or OverflowException)
+                { logger.Warning("Invalid hunter map preferences"); }
             }
         }
         catch (Exception ex) { logger.Warning(ex, "Could not read application preferences; using defaults"); }
@@ -237,6 +258,38 @@ public sealed class ApplicationPreferences
         }
         return settings with { Directory = directory, DefaultOverlay = Validate(settings.DefaultOverlay),
             Overlays = new System.Collections.ObjectModel.ReadOnlyDictionary<string, LogOverlayOptions>(overlays) };
+    }
+
+    private static HunterSettings ValidateMap(HunterSettings settings)
+    {
+        if (settings is not { Range: >= 1 and <= 12, Hunters.Count: <= 1000, Followers.Count: <= 1000 }
+            || !Enum.IsDefined(settings.Mode) || !Enum.IsDefined(settings.Metric) || !Enum.IsDefined(settings.Labels)
+            || settings.Hunters.Concat(settings.Followers).Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 100 || x.Any(char.IsControl)))
+            throw new ArgumentException("Invalid hunter map settings.");
+        // Keep the original hunter assignment when a pilot appears in both lists.
+        var names = StringComparer.OrdinalIgnoreCase;
+        var hunters = settings.Hunters.Distinct(names).ToArray();
+        return settings with
+        {
+            Hunters = Array.AsReadOnly(hunters),
+            Followers = Array.AsReadOnly(settings.Followers.Except(hunters, names).ToArray())
+        };
+    }
+
+    // The map controller notifies its own subscribers. Window moves should not
+    // trigger unrelated theme, hotkey and log service refreshes.
+    internal void SetHunterMap(HunterSettings settings)
+    {
+        var next = ValidateMap(settings);
+        Save(nameof(HunterMap), JObject.FromObject(next));
+        HunterMap = next;
+    }
+
+    internal void SetHunterMapPlacement(MapPlacement placement)
+    {
+        if (HunterMapPlacement == placement) return;
+        Save(nameof(HunterMapPlacement), JObject.FromObject(placement));
+        HunterMapPlacement = placement;
     }
 
     private void Save(string key, JToken value)

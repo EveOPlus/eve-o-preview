@@ -16,9 +16,9 @@
     <TargetZone>LocalIntranet</TargetZone>
     <AssemblyOriginatorKeyFile />
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <FileVersion>11.0.0.8</FileVersion>
-    <AssemblyVersion>11.0.0.8</AssemblyVersion>
-    <Version>11.0.0.8</Version>
+    <FileVersion>11.0.0.9</FileVersion>
+    <AssemblyVersion>11.0.0.9</AssemblyVersion>
+    <Version>11.0.0.9</Version>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -57,6 +57,7 @@
     <!-- Windows-only capture and changed-scene glyph rasterization; no UI/window hosting. -->
     <PackageReference Include="System.Drawing.Common" Version="11.0.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.26.0" />
     <!-- Keep IdentityModel's transitive cryptography dependency on the patched runtime line. -->

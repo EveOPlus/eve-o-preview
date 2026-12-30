@@ -8,15 +8,18 @@ namespace EveOPreview.Services.Logs;
 /// The latest observation wins. A log wins ties and survives removal of the ESI source.</summary>
 public sealed class CharacterSystemCache
 {
-    private sealed record Observation(string Name, DateTimeOffset ObservedAt, long? Id);
-    private sealed record KnownSystem(Observation Log, Observation Esi)
+    internal sealed record Observation(string Name, DateTimeOffset ObservedAt, long? Id);
+    internal sealed record KnownSystem(Observation Log, Observation Esi)
     {
         public Observation Current => Esi ?? Log;
     }
     private readonly ConcurrentDictionary<string, KnownSystem> _systems = new(StringComparer.OrdinalIgnoreCase);
     public event Action Changed;
 
-    public string GetSystem(string character) => _systems.TryGetValue(character, out var system) ? system.Current.Name : null;
+    public string GetSystem(string character) => ReadPosition(character)?.Current.Name;
+
+    // Read both sources together. A log can supersede the ESI sample between map refreshes.
+    internal KnownSystem ReadPosition(string character) => _systems.GetValueOrDefault(character);
 
     // The caller timestamps the start of the request. A jump logged during the round trip must win.
     internal bool ObserveEsi(string character, long id, string system, DateTimeOffset observedAt)
@@ -48,7 +51,7 @@ public sealed class CharacterSystemCache
     }
 
     internal (string Name, long Id, DateTimeOffset ObservedAt)? GetFallback(string character) =>
-        _systems.TryGetValue(character, out var system) && system.Esi is { Id: long id } esi
+        ReadPosition(character)?.Esi is { Id: long id } esi
             ? (esi.Name, id, esi.ObservedAt) : null;
 
     public void Observe(string character, string system, DateTimeOffset observedAt) =>

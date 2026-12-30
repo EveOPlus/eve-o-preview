@@ -10,7 +10,7 @@ using Xunit;
 
 namespace EveOPreview.Tests.Checks;
 
-public sealed class EsiClientTests
+public sealed partial class EsiClientTests
 {
     [Theory]
     [InlineData("https://example.org/online")]
@@ -74,6 +74,7 @@ public sealed class EsiClientTests
             return Location("""{"solar_system_id":30000142,"station_id":60003760}""");
         };
         var station = await fixture.Position();
+        Assert.Equal(fixture.Now, station.RequestedAt);
         Assert.Equal(30000142L, station.SolarSystemId);
         Assert.True(station.IsDocked);
         Assert.Equal(60003760L, station.StationId);
@@ -87,6 +88,7 @@ public sealed class EsiClientTests
         fixture.Now = fixture.Now.AddSeconds(1);
         fixture.Reply = _ => Location("""{"solar_system_id":30000144,"structure_id":1000000000001}""");
         var structure = await fixture.Position();
+        Assert.Equal(fixture.Now, structure.RequestedAt);
         Assert.Equal(30000144L, structure.SolarSystemId);
         Assert.True(structure.IsDocked);
         Assert.Null(structure.StationId);
@@ -630,6 +632,7 @@ public sealed class EsiClientTests
     {
         public EsiClient Client { get; }
         public int Sends, Grants, Refreshes;
+        public long LastGrantCharacter;
         public bool Denied;
         public string Token = "mock-access";
         public string ExpectedScope = "esi-location.read_online.v1";
@@ -650,6 +653,7 @@ public sealed class EsiClientTests
             string rejectedAccessToken, CancellationToken cancellation)
         {
             Grants++;
+            LastGrantCharacter = characterId;
             Assert.Equal(ExpectedScope, Assert.Single(requiredScopes));
             if (Denied) throw new EsiException("Access denied.");
             if (rejectedAccessToken != null)

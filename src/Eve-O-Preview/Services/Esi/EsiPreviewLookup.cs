@@ -18,7 +18,7 @@ public interface IImplantWarningSource
 
 /// <summary>Observe authorized EVE clients off the UI thread. The first location establishes a
 /// baseline. Only a docked-to-space transition triggers undock work, regardless of system.</summary>
-internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
+internal sealed partial class EsiPreviewLookup : IImplantWarningSource, IDisposable
 {
     internal readonly record struct Target(string Name, nint Handle, bool System, bool Ship);
 
@@ -119,7 +119,7 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         {
             var name = target.Name;
             long? id = _sessions.FindAuthorizedCharacter(name, _identities?.GetCachedCharacterId(name), scopes);
-            bool needed = ships ? target.Ship && build.HasValue : target.System || _ships.ContainsKey(name)
+            bool needed = ships ? target.Ship && build.HasValue : _mapVisible || target.System || _ships.ContainsKey(name)
                 || (_warn && build.HasValue && id is long pilot && _sessions.CanAccess(pilot, EsiScopes.ReadImplants));
             // Reconnect or Replace can restore a stopped lookup for the same pilot and window.
             // Ordinary token refreshes keep the authorization and the current polling schedule.
@@ -202,7 +202,6 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
 
     private async Task<bool> ReadLocationAsync(string name, Lookup lookup, CancellationToken stop)
     {
-        var observed = DateTimeOffset.UtcNow;
         var location = await _client.GetLocationAsync(lookup.CharacterId, stop).ConfigureAwait(false);
         var id = location.SolarSystemId;
         if (lookup.SystemId != id)
@@ -213,7 +212,7 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         lock (_gate)
         {
             if (stop.IsCancellationRequested) return false;
-            if (_logs.CurrentSystems.ObserveEsi(name, id, lookup.SystemName!, observed)) _logs.RefreshSystemDisplay();
+            if (_logs.CurrentSystems.ObserveEsi(name, id, lookup.SystemName!, location.RequestedAt)) _logs.RefreshSystemDisplay();
             bool undocked = lookup.WasDocked && !location.IsDocked;
             lookup.WasDocked = location.IsDocked;
             return undocked;
@@ -321,6 +320,7 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         if (_identities != null) _identities.Changed -= Refresh;
         lock (_gate)
         {
+            _mapVisible = false;
             SetTargets([]);
             _disposed = true;
         }

@@ -58,6 +58,7 @@ This downloads the project's public root certificate and adds it to the computer
 | Choose which characters have previews | **Clients** |
 | Authorize characters, review permissions or check online status | [**EVE ESI → Auth**](#connect-characters-to-eve-esi) (Light/Dark) |
 | Review or export skills and training queues | [**EVE ESI → Skills**](#skills-and-training-queues) (Light/Dark) |
+| See your pilots on the gate map, find PvP activity or set a waypoint | [**Hunter map**](#hunt-from-the-map) (Light/Dark) |
 | Create thumbnails for other applications | **Clients > Other applications > Add application** (Light/Dark) |
 | Dock thumbnails into reusable screen areas | **Regions** (Light/Dark) |
 | Cycle through EVE login screens | **Switching & hotkeys > Global shortcuts > Cycle login clients** (Light/Dark) |
@@ -146,9 +147,33 @@ Applications must have a main window to preview; background-only processes are n
 
 ## Shared game data
 
-At the bottom of **Overview**, **FC static data** shows the installed build and size. Choose **Download** for the first install or **Update** to check for changes. The **FC static data** links in **EVE ESI** and **Augments → Data setup** open the same controls. Existing downloads work offline. Cancelling an update keeps the previous copy.
+At the bottom of **Overview**, **FC static data** shows the installed build and size. Choose **Download** for the first install or **Update** to check for changes. The **FC static data** links in **Hunter map**, **EVE ESI** and **Augments → Data setup** open the same controls. Existing downloads work offline. Cancelling an update keeps the previous copy.
 
 This database supplies skill names, groups and ranks, ship types, implant sets, solar system names and combat simulation choices. Without it you can still sign in, check training times and export skills and queues. Unknown skills and systems use their numeric IDs. Ship labels and implant alerts require the download.
+
+## Hunt from the map
+
+Open **Hunter map** in Light or Dark. Install [FC static data](#shared-game-data) once, assign at least one **Hunter** for leads and choose **Open map**. Click the crosshair to collapse to a small icon. Click the same spot to restore the map. Drag the icon or the expanded title to move it. The map opens toward available space. Right-click the icon to unpin or close it. Tracking continues while collapsed and stops when you close the map.
+
+**Map numbers** controls what you see beside each system. You can switch the same setting from the map footer. **Rank leads by** controls which destinations get recommended. For example, select **Gate jumps** with **Ratters** to see passing traffic while hunting in active PvE pockets. Choose **Positive deltas only** with **NPC delta** to highlight increases.
+
+**Heat map** scales each region to its highest known value for the selected number, even when that system is offscreen. If the highest NPC delta in a region is +300, +100 glows orange and +300 glows bright red. Lower values appear yellow. Panning and zooming keep the colors stable. Missing or stale reports, zero activity and falling NPC counts produce no heat. Gold rings mark leads independently. Heat starts on. Change it in Hunter map settings or the **•••** menu.
+
+Adjust **System labels** to reduce clutter. Turn off **Show system names** or choose **••• → Hide system names** on the map to keep the numbers and see system names on hover. Turn off **Star parallax** for a still background. These choices, pilot roles and window placement are shared across profiles.
+
+1. **Assign pilot roles.** Use the dropdown in **Pilot roles** or the floating map's **Pilots** panel. **Hunter** finds leads and receives individual and group destinations. **Follower** receives group destinations only. **None** keeps the pilot visible and leaves their route untouched. New pilots start at **None**. Logging out hides the pilot and preserves the role.
+   To locate pilots, enable **Augments → Data setup → Read EVE logs** or grant `esi-location.read_location.v1` in [EVE ESI](#connect-characters-to-eve-esi). Click a name in **Pilots** to center on the last known position. Check the observation age after logging back in.
+2. **Follow your hunters.** Each click on **Follow** centers the next logged-in hunter with a known location, in alphabetical order, then wraps to the first. Click a name in **Pilots** to jump straight to that hunter. New arrivals recenter the map and update **Leads** for all hunters. The map counts permanent gates. After a wormhole exit or filament, scanning resumes from the observed destination.
+3. **Choose a lead.** **Ratters** favors growing NPC kills, **Fights** favors ship losses and **Traffic** favors gate jumps. Start with five jumps or choose 1-12. The default excludes high-sec destinations. Routes can still cross high-sec. Check pod losses and dead ends before committing. These hourly reports can lag. NPC delta (Δ) compares consecutive hours. A dash means data is missing. Confirm activity in EVE with Local and directional scan.
+4. **Inspect the route.** Select a lead for its nearest hunter, next gate and highlighted path. Double-click the lead in the list or on the map to zoom in on its system. Scroll to zoom under the pointer. Drag the chart to pause recentering, choose **Follow** to resume with the next hunter or **Fit** to see all systems. Right-click → **Find system** (Ctrl+F) also searches the detached grid of systems without map coordinates.
+5. **Send a destination.** Right-click a lead or system, or select a system and choose **Waypoint**. The nearest hunter appears first. **Set destination** clears that hunter's existing waypoints. **Append waypoint** keeps them and adds the system at the end.
+6. **Route the group.** Choose **Set destination for all** and review the pilots before confirming. This replaces the route only for logged-in hunters and followers with waypoint access. Use **Reconnect** in [EVE ESI](#connect-characters-to-eve-esi) to add `esi-ui.write_waypoint.v1`.
+
+These commands leave piloting to you. Check each route in EVE, especially after an uncertain response. Access and route preferences can change the path.
+
+**Getting NPC delta on first open.** The map shows EVE's current totals first. If local history lacks the previous hour, the map checks [EVE Ref's public archive](https://data.everef.net/system-kills/history/) for a matching report. The footer identifies the estimate. Hover there for the capture time. The download covers all systems together and sends no pilot names, positions or EVE credentials. Two consecutive local reports take precedence. If the archive has a gap or a system is missing, the map keeps the totals and shows a dash for the missing delta in Leads.
+
+See [how Hunter map ranks systems](src/docs/ai/hunter-map.md) for sources, assumptions and coverage.
 
 ## Connect characters to EVE ESI
 
@@ -157,7 +182,7 @@ Sign-in is optional. Previews, cycling and log-based Augments work without it.
 1. Open **EVE ESI → Auth** in Light or Dark. **Recommended** starts with [30 permissions](src/docs/ai/esi.md#recommended-permissions) for character status, implants, training, hunting, fleets, fittings, assets, mining and structures. These include permission to change fleets, waypoints and saved fittings. Choose **Custom permissions** to review or edit the list, use **Online status only**, or **Select all** for all 75 permissions.
 2. Select **Log in with EVE Online**. The default uses your regular browser session. Enter your password and any verification code only on `https://login.eveonline.com/`. Check the account, choose a character and review the permissions before authorizing.
 3. Choose **Add another character** to keep going with the same permissions. Each character is saved immediately. In a regular window, **EVE account** opens EVE in a separate tab to change accounts. In a private window, **Switch account** opens a fresh private session. **Done** or **End sign-in** finishes the batch.
-4. Search the list by character name or ID. **Permissions** shows the actual grant and renewal details. **Check online status** is available with the online permission. ESI can cache the result for about a minute. This version makes no in-game changes.
+4. Search the list by character name or ID. **Permissions** shows the actual grant and renewal details. **Check online status** is available with the online permission. ESI can cache the result for about a minute. The only in-game change available through ESI is an explicitly requested [waypoint](#hunt-from-the-map).
 
 **Private window** is optional and starts unchecked. Turn it on to keep accounts separate in Edge, Chrome, Firefox, Brave or Vivaldi. Check the private browsing indicator and close each window when finished.
 
@@ -167,7 +192,7 @@ Large custom selections such as **Select all** open an extra page before authori
 
 Under **Previews & layout → Title & highlight → System and ship**, choose **Show system name**, **Show ship type** or both. Together they appear as **Jita · Raven**. The ship label is off by default and requires [static data](#shared-game-data) and the current ship permission included in **Recommended**. An unknown hull leaves the ship label blank.
 
-Eve-O checks location every 10 seconds for authorized clients that need the system label, ship updates or undock warnings. Local and game logs can also provide system changes. With the ship label enabled, Eve-O checks each hull when the client first appears and on undock. Once a minute, it also checks the foreground EVE client for ship changes in space.
+Eve-O checks location every 10 seconds for authorized clients that need the open Hunter map, system label, ship updates or undock warnings. Local and game logs can also provide system changes. With the ship label enabled, Eve-O checks each hull when the client first appears and on undock. Once a minute, it also checks the foreground EVE client for ship changes in space.
 
 Enable **EVE ESI → Alerts → Warn on undock with training or special implants** for a Windows notification when a pilot leaves a station or player structure. Training means at least two standard +4 or +5 attribute implants. A separate warning names special sets such as Amulet or Snake when at least two slots belong to the same family. The first location establishes whether the pilot is docked. A short docking between checks can be missed, and ESI can cache implants for two minutes.
 

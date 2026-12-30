@@ -1,0 +1,76 @@
+# Hunter map
+
+[Player setup](../../../README.md#hunt-from-the-map) · [Static map](static-data.md#hunter-map) · [Pilot locations](combat-logs.md) · [ESI activity and waypoints](esi.md#hunter-map-activity-and-waypoints)
+
+## Hunting decisions
+
+A scout arriving through a random connection needs to decide which gate to take before the rest of the gang catches up. The [EVE University scouting guide](https://wiki.eveuniversity.org/Scouting) describes an advance scout's role, including checking Local and narrowing targets with directional scan. [Needlejack filaments](https://wiki.eveuniversity.org/Needlejack_filaments) can land a gang in a quiet or active system. In [wormhole space](https://wiki.eveuniversity.org/Wormhole_space), Local does not list every pilot, and wormhole connections change. Recompute from the new known system regardless of how the pilot arrived. Never infer a permanent connection from a movement event.
+
+The [solo PvP guide](https://wiki.eveuniversity.org/Solo_PvP), [PvP navigation guidance](https://wiki.eveuniversity.org/PvP) and [hunter discussion on the EVE forums](https://forums.eveonline.com/t/what-is-the-best-way-to-find-a-target/134902) distinguish three useful signals. The modes expose different leads for the same group of pilots.
+
+| Mode | What to check | Limitation |
+| --- | --- | --- |
+| Ratters | A nearby pocket with high or rising NPC kills. Compare its jump count, possible exits and nearby losses. Confirm with Local, anomalies and directional scan on arrival. | NPC kills can come from other activities. A rise in the previous hour cannot establish that a ratter is still there. |
+| Fights | Recent ship losses. Check pod losses and gate choices, then scout the approach. | Ship losses include more than player combat. A fight can be over or a [gate camp](https://wiki.eveuniversity.org/Gate_camps) can still be active. |
+| Traffic | Busy travel corridors and junctions within reach. | Gate jumps count movements. Repeated trips, travelers and large fleets can all raise the total. |
+
+A cyan crosshair marks a hunter's system and a blue ring marks another logged-in pilot. Shared locations show a count. Select a system for its pilots and observation ages. Security colors are turquoise, orange and rose for high, low and null. Violet dashed links cross regions. An amber ring identifies a lead unless a pilot already occupies its marker.
+
+## Choosing the numbers on the map
+
+[DOTLAN's activity maps](https://www.eveonline.com/news/view/community-spotlight-dotlan) and the [EVE University scouting guide](https://wiki.eveuniversity.org/Scouting) illustrate why a scout may want a different measure at different stages of a hunt. [SMT's delta options](https://forums.eveonline.com/t/smt-eve-map-tool/3845?page=13) let pilots focus on increases. [EVE's 2D map playtest feedback](https://forums.eveonline.com/t/mass-test-on-singularity-2d-map-project-discovery-27-sept-to-1-october/498130) includes requests for smaller numbers over a wider area. These informed the controls below.
+
+**Map numbers** in the workspace and the selector in the map footer share one preference. **Match hunting mode** labels leads with NPC delta for Ratters, ship losses for Fights and gate jumps for Traffic. If no deltas are available anywhere, Ratters uses NPC totals for the whole chart. An explicit choice applies to all eligible systems with data. No label mixes units. Missing values leave the name alone. **None** hides activity numbers. The pilot count remains visible.
+
+| Map numbers | Rank leads by | What to look for |
+| --- | --- | --- |
+| NPC delta | Ratters | Use **Positive deltas only** to see just the rises. Inspect exact totals and losses by hovering. |
+| NPC kills | Ratters | Compare large hourly totals with the trend in Leads. |
+| Gate jumps | Ratters | Identify busy approaches to a ratting pocket. |
+| Ship kills or Pod kills | Traffic | Check for losses along busy routes before committing. |
+| Jumps from hunter | Fights | Count gates to the closest hunter within range. |
+| Security status | Any | Check the space along a route, including high-sec transit systems. |
+
+**Heat map** defaults to on and shares one preference between the workspace and map menu. [StarChart](../../Eve-O-Preview.UI/Hunting/StarChart.cs) uses the same numeric value for the label and the glow, even if the label does not fit. Automatic mode covers leads. An explicit metric covers all systems with a value. **None** disables heat. Draw the cached radial gradients beneath the gates, route and markers. Lead ranking stays independent.
+
+`StarChart.UpdateValues` finds each region's peak for the resolved metric across all systems with data, including offscreen systems and non-leads. Distance is available only inside the hunter scan. Panning and zooming reuse those peaks. For positive activity and distance, intensity is `0.4 * value / peak + 0.6 * log(1 + value) / log(1 + peak)`. The linear part separates the busiest systems and the log part keeps high values visible near an outlier. Security scales linearly from -1 to the regional maximum. The glow expands, brightens and changes from yellow through orange to red. Missing or stale reports, falling NPC counts and zero activity produce no heat.
+
+**System labels** can follow the zoom level, stay in hunter range or prioritize leads and pilots. Selected systems, the route and the hovered system retain priority. At intermediate zoom, explicit numbers can fit where names would collide. The universe view favors regions. Changing these options or filtering negative and zero delta labels leaves lead scoring and data refresh untouched.
+
+**Show system names** defaults to on. The workspace checkbox and map menu share this setting. Turning it off hides system names on the chart and in the follow caption at every zoom. The hover panel still identifies the system. Standalone numbers and pilot counts use 14 DIP semibold text with the same marker spacing. Region names, leads and route details stay available. Empty labels draw no plate and add no hit target.
+
+**Star parallax** controls three seeded background layers moving at 4%, 12% and 25% of drag distance. They zoom around the pointer, stay still when idle and never take part in hit testing. The foreground graph, gates and route always share one projection.
+
+## Ranking and age
+
+The workspace and floating Pilots panel share the [role dropdown](../../Eve-O-Preview.UI/Hunting/MapPilotRolePicker.cs). **Hunter** supplies a search origin and accepts individual and group destinations. **Follower** accepts group destinations only. **None** is the default and excludes the pilot from destination commands. All three roles can appear on the map while logged in.
+
+[HuntGraph](../../Eve-O-Preview.UI/Hunting/HunterMap.cs) runs a multi-source breadth-first search from the known systems of running hunters. Distances count stargates, including gates across region boundaries. The default radius is five jumps and the allowed range is one through twelve. The high-sec option filters destinations only. The path can pass through high-sec, restricted gates or systems on the pilot's avoid list. Dynamic wormholes, filaments, player bridges and standings are absent. A system without gates remains searchable and cannot be a waypoint here.
+
+Each **Follow** click advances from the current hunter in the alphabetical order of **Pilots**, wrapping at the end. Only logged-in hunters with a location on the map participate. Hunters in the same system still have separate turns. A single hunter recenters, and with none available the button opens **Pilots**. Clicking a hunter by name selects that pilot directly. Manual panning pauses recentering. New landings still recenter the map while following.
+
+Every reachable destination gets one shortest route. The followed hunter has first priority for equal distances, followed by other hunters in observation order. Switching hunters recalculates that priority. Hunter origins are excluded from leads. A single click in Leads frames the route. Double-clicking a lead in the list or on the chart centers a close-up on that destination and preserves the selected route. The nearest hunter and next hop in the selection describe the highlighted route. A different pilot chosen in the waypoint menu may be farther away or disconnected.
+
+The ranking weights are design choices, with no measured catch probability. The **Leads** list shows up to 30 results. Each mode requires a positive corresponding total. Let `L(n) = ln(1 + n)`. Ratters uses `L(NPC) + 1.3 L(max(Δ, 0)) - 0.6 L(max(-Δ, 0))`. A missing delta contributes no adjustment. Fights uses `L(ship losses)` and Traffic uses `L(jumps)`. Divide the positive signal by `1 + 0.18 × (jumps to reach - 1)`. This gives nearby systems an advantage and limits the effect of very large totals. Ties favor fewer jumps, then lower system ID. Pod losses and dead ends are visible risk indicators, independent of score.
+
+The [public ESI feeds](esi.md#hunter-map-activity-and-waypoints) are separate hourly reports. The footer shows the relevant UTC timestamp and age. Its tooltip shows both timestamps. [ESI caching guidance](https://developers.eveonline.com/docs/services/esi/best-practices/) determines refresh timing. Changing the radius, pilot or mode does not request a new report. The graph stays usable offline. A missing report, a timestamp over 90 minutes old or more than five minutes in the future pauses recommendations for that signal.
+
+### NPC delta on opening
+
+[DOTLAN stores historical activity](https://evemaps.dotlan.net/blog/2009/08/25/colorized-maps-2/). [SMT's maintainer](https://forums.eveonline.com/t/smt-eve-map-tool/3845?page=13) describes comparing hourly NPC kills. [SMT 1.50](https://github.com/Slazanger/SMT/blob/SMT_150/EVEData/EveManager.cs#L3952-L4021) downloads DOTLAN's precomputed differences separately from ESI totals. The mapping of system IDs to differences does not identify the comparison windows.
+
+EVE-O uses the stored ESI comparison when available. On first use or after a gap, it displays current totals immediately and looks for a previous snapshot in [EVE Ref's public system-kill archive](https://data.everef.net/system-kills/history/). EVE Ref [timestamps collection](https://github.com/autonomouslogic/eve-ref/blob/c68a4fe279f0b2852dbc55ccc83e9d31249b671d/src/main/java/com/autonomouslogic/everef/cli/ScrapeSystemStats.java#L22-L33). The previous report's precise ESI refresh time is unavailable. The footer identifies EVE Ref estimates and its tooltip gives the UTC collection time. The signed comparison updates the map labels and ranking together.
+
+A system needs a row in both reports. Missing data leaves a dash and no ranking adjustment. A repeated snapshot of identical NPC totals cannot establish a comparison. Fresh cached estimates survive reopening. The next consecutive local report takes precedence. Closing the map cancels the lookup and stops collection.
+
+## Lifetime and verification
+
+Click the [crosshair](../../Eve-O-Preview.UI/Hunting/HunterMapView.Icon.cs) to shrink the same window to a 38 × 38 DIP button. Dragging the button moves it without expanding. Right-click it for show, pin and close actions. The controller computes the expanded bounds from the button's screen position and the monitor work area. The header can move to the bottom and the icon to the right to stay under the pointer. If necessary, the map reduces its size to fit. Closing saves expanded dimensions and the corner. While collapsed, location and activity checks continue, drawing and graph updates pause and the view retains the selected panel, route and zoom. Restoring applies any new hunter positions.
+
+- [HunterMapPage](../../Eve-O-Preview.UI/Hunting/HunterMapPage.cs) registers a modern workspace module. [HunterMapController](../../Eve-O-Preview/View/Implementation/HunterMapController.cs) owns the single resizable, initially nonactivating Avalonia tool window. The user can interact with it and focus search. It uses its own menu, pinning and close action, independent of client preview visibility, capture, hotkeys, DWM overlays, regions and Robin. A profile change leaves the map open. Switching to Legacy or shutting down closes it.
+- [HunterMapView](../../Eve-O-Preview.UI/Hunting/HunterMapView.cs) and [StarChart](../../Eve-O-Preview.UI/Hunting/StarChart.cs) use portable snapshots. The controller reads in-memory pilot positions once per second while open. Timestamps alone refresh the view at most every 30 seconds. The [location feed](../../Eve-O-Preview/Services/Esi/EsiPreviewLookup.Map.cs) gives newer real logs precedence over cached observations and shares authorized location checks with previews. Named windows indicate a running client. A previous log position can predate login. Check the age and confirm the actual system.
+- Right-clicking a lead opens the [waypoint menu](../../Eve-O-Preview.UI/Hunting/HunterMapView.Waypoints.cs) for that row without changing the selected route or zoom. The nearest hunter appears first. With more than two hunters, each name opens its own actions. **Set destination** replaces that hunter's waypoints. **Append waypoint** preserves the route.
+- **Set destination for all** lists running hunters and followers with waypoint access. Escape, Cancel or collapsing the map dismisses confirmation without sending. The controller rechecks each confirmed name, ID, role and grant against the current roster. New logins cannot join the request. Clearing a role excludes the pilot even if the confirmation was already open. ESI acknowledgement confirms receipt. Verify the resulting routes in EVE.
+- [Graph tests](../../tests/Eve-O-Preview.Tests/Checks/HuntGraphTests.cs) and [host tests](../../tests/Eve-O-Preview.Tests/Checks/HunterMapHostTests.cs) cover disconnected graphs, overlaps, stale reports, preference recovery and the real window with synthetic HTTP on a private desktop. [Headless smoke](../../tests/Eve-O-Preview.UI.Smoke/Program.HunterMap.cs) simulates a wormhole exit, controls, pointer gestures, search and waypoint selection. Set `EVE_O_SMOKE_ONLY_MAP=1` for focused renders. Optionally point `EVE_O_SMOKE_STAR_MAP` to a serialized full `StarMap` with the Delve and Thera systems used by the fixture. Pilot names and activity are synthetic in both cases.
+- [Metric tests](../../tests/Eve-O-Preview.Tests/Checks/MapMetricTests.cs) cover independent chart values, stale reports and ranking. The smoke harness compares rendered pixels for heat intensity and color, offscreen regional peaks, independent scales across region borders, metric changes, label visibility and parallax. It checks click versus drag, double-click zoom, hunter cycling, restoring the route, workspace controls and the footer menu. It also scrolls Leads in both wide and compact layouts and verifies that the hovered scrollbar stays clear of every card. Host tests cover logout, interrupted history downloads, real window bounds and simulated monitor scaling.
+- Live acceptance still requires observing real game and Local logs across a wormhole exit and filament, checking location timing and character switches, confirming a deliberately requested waypoint in the intended client and checking window placement across physical mixed-DPI displays.
