@@ -21,7 +21,8 @@ The short `AGENTS.md` files provide discovery and local constraints, while the p
 | [Reported bugs and investigation leads](docs/ai/reported-bugs.md) | Tracked fixed/partial defects, completed checklist, evidence and remaining validation |
 | [Future feature backlog](docs/ai/feature-backlog.md) | Twenty unimplemented, partial or exploratory ideas with current-code checks and acceptance criteria |
 | [Application and configuration](docs/ai/application-and-configuration.md) | Startup/shutdown, Autofac, presenter/UI contracts, every mediator route, shared settings, profiles and migrations |
-| [UI review and preservation map](docs/ai/ui-review.md) | Source UI/UX audit, legacy control parity, theme and profile identity requirements, future DPS/ESI boundaries |
+| [UI review and preservation map](docs/ai/ui-review.md) | Source UI/UX audit, legacy control parity, theme and profile identity requirements, module boundaries |
+| [EVE ESI and authorization](docs/ai/esi.md) | Browser PKCE and callback, scope selection, machine-protected SQLite, renewal, skills and training queues, cache and rate limits, adding typed operations |
 | [Windows and thumbnails](docs/ai/windows-and-thumbnails.md) | Discovery, DWM/static rendering, overlays, MRU z-order, focus, hotkeys, prediction, CPU affinity, ownership |
 | [Preview rendering](docs/ai/preview-rendering.md) | Portable presentation/graphics contracts, Windows DWM and native composition, compatibility fallback and validation |
 | [Avalonia 12 migration report](docs/ai/avalonia-migration.md) | Production ownership, package audit, matched benchmarks and acceptance gaps |
@@ -70,6 +71,8 @@ Paths below are relative to `src/`. Search the symbol as well as the filename: n
 | --- | --- | --- |
 | Startup, second instance, tray exit | `Program.Main`, `GetInstanceToken` | `MainFormPresenter.Activate/Close`, `StartStopServiceHandler` |
 | Workspace layout, themes, field labels | `Eve-O-Preview.UI`, `WorkspaceView`, `SettingCatalog` | `WorkspaceContract`, `ApplicationPreferences`, UI review |
+| EVE ESI, character connections, ship, location or undock alerts | `EsiView`, `IWorkspaceEsi`, `EsiWorkspace` | `EveSso`, `LoopbackLogin`, `EsiSessions`, `EsiStore`, `EsiClient`, `EsiPreviewLookup`, [ESI framework](docs/ai/esi.md) |
+| [Skills and training queues](docs/ai/esi.md#skills-and-training-queues) | `EsiView.Training`, `EsiView.Skills` | `EsiTrainingQueue`, `EsiSkillCatalog`, `EsiWorkspace`, `EsiClient` |
 | Setting does not save or reload | `WindowsWorkspaceBackend`, `MainFormPresenter.SaveApplicationSettingsAsync` | `ThumbnailConfiguration`, `ConfigurationStorage`, corresponding handler |
 | Profile switching/migration | `ProfileManager`, `ConfigurationStorage.Load` | `ChangeSelectedProfileHandler`, `SelectedProfileChangedNotificationHandler`, `GlobalEvents` |
 | Screen regions, client docking and Undock | `RegionsView`, `WindowsWorkspaceBackend.Regions`, `ThumbnailRegionWindow` | `ThumbnailManager.Regions`, profile `ThumbnailRegions` / `ClientRegionAssignments`, [Regions](docs/ai/windows-and-thumbnails.md#regions) |

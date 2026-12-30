@@ -30,8 +30,12 @@ Opted-in cycle groups join `GetCachedCharacterUserId(fullTitle)` with
 proof of which character the user will select: the saved group order determines
 the slot, and an already named client takes precedence. Unavailable/ambiguous
 process matches are omitted. No ESI call or command-line read occurs during cycling.
-Public API lookup uses only the character name. `POST https://esi.evetech.net/universe/ids` receives a JSON name array, a
-versioned application user agent and `X-Compatibility-Date: 2026-09-07`. Only an
+Public API lookup uses only the character name. `POST https://esi.evetech.net/universe/ids`
+receives a JSON name array with no bearer token.
+[EsiHttp](../../Eve-O-Preview/Services/Esi/EsiHttp.cs) pins
+`X-Compatibility-Date: 2026-11-19` and identifies Eve-O Preview Plus with
+the host assembly version and source URL. The SSO, portrait and static data
+clients use the same user agent. Only an
 exact, case-insensitive name match in the response's **characters** category is
 accepted. Corporation, item and other IDs must never be used as character IDs.
 See the [official ESI operation](https://developers.eveonline.com/api-explorer#/operations/PostUniverseIds).
@@ -45,8 +49,11 @@ EVE process to be running. A changed process association invalidates an in-fligh
 account result. A new PID can retry a previously unavailable user ID immediately.
 
 Failures retain previous IDs. Missing names retry after twelve hours. Other
-lookup/read failures use an hour backoff; ESI failures also respect `Retry-After`
-and `X-Esi-Error-Limit-Reset`. Repeated discovery polls do not perform repeated
+lookup/read failures default to an hour of backoff. Public ESI requests respect
+`Retry-After` and share the global 420 and low error budget cooldown with
+[authenticated ESI reads](../../Eve-O-Preview/Services/Esi/EsiClient.cs).
+Route-specific rate limits keep public and per-character traffic separate.
+Repeated discovery polls do not perform repeated
 command-line or API reads. A failed disk write leaves the in-memory map usable.
 
 ## Launch-token boundary
@@ -63,10 +70,11 @@ command-line and decoding buffers are cleared. Raw command lines, JWTs, other
 claims and reader exception details are never returned, logged or persisted.
 Expired launch-token metadata remains readable for long-running clients.
 
-This is a local account association, not verified authentication: decoding does
-not validate a JWT signature. Never use the cached user ID to authorize requests,
-log in, or infer ownership rights. ESI requests and image downloads are public and
-receive no launch token. Test fixtures contain synthetic claims only.
+This local account association does not validate a JWT signature. Never use the
+cached user ID to authorize requests, log in, or infer ownership rights. Name
+lookups and image downloads are public and receive no launch token. Authenticated
+reads require a separate EVE SSO authorization linked by character ID. Test
+fixtures contain synthetic claims only.
 
 ## Portrait cache and UI
 
@@ -75,7 +83,8 @@ reuses the existing `Cache/Portraits/<characterId>.jpg` disk cache and in-memory
 bytes. Requests use `https://images.evetech.net/characters/<id>/portrait?size=128`.
 See the [image-server contract](https://developers.eveonline.com/docs/services/image-server/).
 Fresh images last seven days. Stale images remain visible during a deduplicated
-refresh; failed downloads retain the previous image with a one-hour retry delay.
+refresh. Failed downloads retain the previous image for at least one hour before
+retrying and respect any longer server-specified delay.
 `PortraitChanged` notifies the backend when replacement bytes become available.
 
 The portable contracts are `IWorkspaceCharacterProvider`,
@@ -89,7 +98,7 @@ Loading does not change row dimensions or disable client/order controls.
 
 `CharacterIdentityTests` exercises synthetic JWT parsing, non-character ESI
 matches, deduplication, persistent derived fields, offline-first resolution,
-weekly account changes, error backoff and changed-process rejection.
+weekly account changes, shared ESI error limits, backoff and changed-process rejection.
 `CharacterPortraitCacheTests` covers disk reuse, concurrent downloads, weekly
 refresh and failed-image fallback. The headless smoke harness captures portraits
 in Clients and normal/expanded cycle order for both modern themes and compact

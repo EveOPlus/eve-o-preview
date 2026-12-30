@@ -324,7 +324,7 @@ public sealed partial class WorkspaceView
     private Control PreviewToggle(string key, string label)
     {
         var toggle = new CheckBox { Name = "setting-" + key, Content = L(label), IsChecked = bool.TryParse(DraftValue(key), out var enabled) && enabled, FontSize = 12 };
-        AutomationProperties.SetName(toggle, SettingCatalog.Find(key)?.Label ?? label);
+        AutomationProperties.SetName(toggle, L(SettingCatalog.Find(key)?.Label ?? label));
         toggle.IsCheckedChanged += (_, _) => StagePreviewSetting(key, (toggle.IsChecked == true).ToString());
         return toggle;
     }

@@ -5,6 +5,7 @@ using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
 using EveOPreview.Configuration.Implementation;
+using EveOPreview.Services.Esi;
 using EveOPreview.UI;
 using Serilog;
 
@@ -74,7 +75,18 @@ public sealed class CharacterPortraitCache : IWorkspacePortraitProvider, IWorksp
     {
         try
         {
-            var bytes = await _client.GetByteArrayAsync($"https://images.evetech.net/characters/{id.ToString(CultureInfo.InvariantCulture)}/portrait?size=128").ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"https://images.evetech.net/characters/{id.ToString(CultureInfo.InvariantCulture)}/portrait?size=128");
+            request.Headers.UserAgent.ParseAdd(EsiHttp.UserAgent);
+            using var response = await _client.SendAsync(request).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var retry = EsiHttp.RetryAfter(response, now);
+                _retryAfter[id] = retry > TimeSpan.FromHours(1) ? (now + retry.Value).UtcDateTime : now.UtcDateTime.AddHours(1);
+                return null;
+            }
+            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             if (!IsJpeg(bytes)) throw new InvalidDataException("Portrait response was not a complete JPEG.");
             _memory[id] = (bytes, DateTime.UtcNow + RefreshInterval);
             _retryAfter.TryRemove(id, out _);

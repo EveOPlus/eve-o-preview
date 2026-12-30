@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Services;
+using EveOPreview.Services.Esi;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Tests.Infrastructure;
 using Xunit;
@@ -57,11 +58,14 @@ public sealed class CharacterIdentityTests
     {
         using var fixture = new Fixture();
         var reply = new TaskCompletionSource<HttpResponseMessage>();
-        fixture.Handler.Reply = _ => reply.Task;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Handler.Reply = _ => { started.TrySetResult(); return reply.Task; };
         using var cache = fixture.Create();
         cache.ObserveProcesses([Client("EVE \u2014 Test Pilot", 42)]);
         var first = cache.GetCharacterAsync("EVE \u2013 Test Pilot");
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         var second = cache.GetCharacterAsync("EVE - Test Pilot");
+        Assert.Same(first, second);
         reply.SetResult(Ok("{\"characters\":[{\"name\":\"Test Pilot\",\"id\":90000001}],\"corporations\":[{\"name\":\"Test Pilot\",\"id\":80000001}]}"));
         Assert.Equal(90000001L, (await first).CharacterId);
         Assert.Equal(12345678L, (await second).EveUserId);
@@ -72,7 +76,8 @@ public sealed class CharacterIdentityTests
         Assert.Equal("[\"Test Pilot\"]", fixture.Handler.Body);
         Assert.Equal("https://esi.evetech.net/universe/ids", fixture.Handler.Uri);
         Assert.False(fixture.Handler.HasAuthorization);
-        Assert.Equal("2026-09-07", fixture.Handler.CompatibilityDate);
+        Assert.Equal(EsiHttp.CompatibilityDate, fixture.Handler.CompatibilityDate);
+        Assert.Equal(EsiHttp.UserAgent, fixture.Handler.UserAgent);
         using var saved = JsonDocument.Parse(File.ReadAllText(fixture.Path));
         Assert.Equal(new[] { "Name", "CharacterId", "EveUserId", "CharacterCheckedAt", "UserCheckedAt" },
             saved.RootElement[0].EnumerateObject().Select(p => p.Name));
@@ -115,20 +120,33 @@ public sealed class CharacterIdentityTests
         using var cache = fixture.Create();
         await cache.GetCharacterAsync("EVE - Test Pilot");
         fixture.Now = fixture.Now.AddDays(8);
-        var requested = new TaskCompletionSource();
-        fixture.Handler.Reply = _ =>
-        {
-            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
-            response.Headers.RetryAfter = new(System.TimeSpan.FromHours(4));
-            requested.TrySetResult();
-            return Task.FromResult(response);
-        };
+        var response = new RateLimitedResponse();
+        response.Headers.RetryAfter = new(TimeSpan.FromHours(4));
+        fixture.Handler.Reply = _ => Task.FromResult<HttpResponseMessage>(response);
         Assert.Equal(90000001L, (await cache.GetCharacterAsync("EVE - Test Pilot")).CharacterId);
-        await requested.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        // Wait for the background refresh to consume the headers. A second lookup can
+        // legitimately be in flight before the first HTTP response has arrived.
+        await response.Consumed.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        fixture.Now = fixture.Now.AddHours(3);
         await cache.GetCharacterAsync("EVE - Another Pilot"); // Queued work observes the global cooldown.
         Assert.Equal(2, fixture.Handler.Requests);
         Assert.Equal(90000001L, cache.KnownCharacters["Test Pilot"].CharacterId);
         Assert.Null((await cache.GetCharacterAsync("EVE - Another Pilot")).CharacterId);
+    }
+
+    [Fact]
+    public async Task PublicLookupSharesTheGlobalEsiErrorBudgetAndWaitsUntilReset()
+    {
+        using var fixture = new Fixture();
+        using var cache = fixture.Create();
+        using var response = new HttpResponseMessage((HttpStatusCode)420);
+        response.Headers.Add("X-ESI-Error-Limit-Reset", "45");
+        fixture.Limits.Observe(42, "char-location", response, fixture.Now);
+        Assert.Null((await cache.GetCharacterAsync("EVE - Test Pilot")).CharacterId);
+        Assert.Equal(0, fixture.Handler.Requests);
+        fixture.Now = fixture.Now.AddSeconds(45);
+        Assert.Equal(90000001L, (await cache.GetCharacterAsync("EVE - Test Pilot")).CharacterId);
+        Assert.Equal(1, fixture.Handler.Requests);
     }
 
     [Fact]
@@ -218,15 +236,26 @@ public sealed class CharacterIdentityTests
     }
     private static IProcessInfo Client(string title, int pid) => new TestProcessInfo(pid, title);
     private static HttpResponseMessage Ok(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    private sealed class RateLimitedResponse() : HttpResponseMessage(HttpStatusCode.TooManyRequests)
+    {
+        public TaskCompletionSource Consumed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) Consumed.TrySetResult();
+        }
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, Task<HttpResponseMessage>> Reply = _ => Task.FromResult(Ok("{\"characters\":[{\"name\":\"Test Pilot\",\"id\":90000001}]}"));
-        public int Requests; public string Uri, Body, CompatibilityDate; public bool HasAuthorization;
+        public int Requests; public string Uri, Body, CompatibilityDate, UserAgent; public bool HasAuthorization;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Interlocked.Increment(ref Requests);
             Uri = request.RequestUri.AbsoluteUri; Body = await request.Content.ReadAsStringAsync(token);
             HasAuthorization = request.Headers.Authorization is not null;
+            UserAgent = request.Headers.UserAgent.ToString();
             CompatibilityDate = request.Headers.GetValues("X-Compatibility-Date").Single();
             return await Reply(request);
         }
@@ -236,6 +265,7 @@ public sealed class CharacterIdentityTests
         public string Root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "EveOIdentity-" + Guid.NewGuid().ToString("N"));
         public string Path => System.IO.Path.Combine(Root, "Characters.json");
         public Handler Handler = new();
+        public EsiRateLimits Limits = new();
         public DateTimeOffset Now = new(2026, 9, 8, 0, 0, 0, TimeSpan.Zero);
         public int UserReads; public long? UserId = 12345678;
         private readonly Serilog.Core.Logger _logger = new Serilog.LoggerConfiguration().CreateLogger();
@@ -245,7 +275,7 @@ public sealed class CharacterIdentityTests
         {
             Interlocked.Increment(ref UserReads);
             return UserId is long userId ? EveClientUserIdReader.ExtractUserId("ExeFile.exe /ssoToken=" + Token($"{{\"sub\":\"USER:EVE:{userId}\",\"exp\":1,\"extra\":\"never retain\"}}")) : null;
-        }, _logger, () => Now);
+        }, _logger, () => Now, Limits);
         public void Dispose() { _client.Dispose(); _logger.Dispose(); Directory.Delete(Root, true); }
     }
 }

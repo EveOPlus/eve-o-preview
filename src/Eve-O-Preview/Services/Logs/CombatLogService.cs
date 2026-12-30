@@ -59,6 +59,31 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
     public event Action<ParsedLogEntry>? LogEvent;
     public event Func<CombatSimulation, Task<CommandResult>>? SimulationRequested;
     public CharacterSystemCache CurrentSystems { get; }
+    private readonly ConcurrentDictionary<string, string> _ships = new(StringComparer.OrdinalIgnoreCase);
+    internal event Action? ShipTypeChanged;
+
+    public string? GetKnownShipType(string character) => _ships.GetValueOrDefault(character);
+
+    // Ship labels are ephemeral. A hull change only invalidates the overlay,
+    // without waking the log reader or creating combat history.
+    internal void SetShipType(string character, string? type)
+    {
+        if (type == null)
+        {
+            if (!_ships.TryRemove(character, out _)) return;
+        }
+        else
+        {
+            if (_ships.GetValueOrDefault(character) == type) return;
+            _ships[character] = type;
+        }
+        ShipTypeChanged?.Invoke();
+    }
+
+    private readonly TaskCompletionSource _firstSnapshot = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task FirstSnapshot => _firstSnapshot.Task;
+    internal string? FindSystemName(long id) => _catalog.FindSystemName(id);
+    internal void RefreshSystemDisplay() => Wake();
 
     public Task<CommandResult> SimulateLogEventAsync(CombatSimulation simulation)
     {
@@ -100,6 +125,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
     }
 
     public CombatLogSettings ReadLogSettings() => _preferences.CombatLogs;
+    public string? GetKnownSystem(string character) => CurrentSystems.GetSystem(character);
     public CombatLogSnapshot ReadLogs() => Volatile.Read(ref _snapshot);
     public Task<CommandResult> SaveLogSettingsAsync(CombatLogSettings settings)
     {
@@ -434,10 +460,22 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
                     IncomingDamageStartedAt = pulse.AnyStarted, PlayerDamageStartedAt = pulse.PlayerStarted };
             }).ToArray() };
         }
-        if (!ReferenceEquals(store, _simulationStore)) _lastRealSnapshot = snapshot;
-        foreach (var character in snapshot.Characters)
+        bool real = !ReferenceEquals(store, _simulationStore);
+        CharacterCombatSnapshot[]? projected = null;
+        for (int i = 0; i < snapshot.Characters.Count; i++)
+        {
+            var character = snapshot.Characters[i];
             if (character.SolarSystem is not null && character.LocationObservedAt is { } observed)
-                CurrentSystems.Observe(character.Name, character.SolarSystem, observed);
+                CurrentSystems.Observe(character.Name, character.SolarSystem, observed, character.SolarSystemId);
+            // The cache exposes only newer ESI observations. Keep the underlying log, activity and simulation untouched.
+            if (!real || CurrentSystems.GetFallback(character.Name) is not { } system ||
+                (character.SolarSystem == system.Name && character.SolarSystemId == system.Id)) continue;
+            projected ??= snapshot.Characters.ToArray();
+            projected[i] = character with
+                { SolarSystem = system.Name, SolarSystemId = system.Id, LocationObservedAt = system.ObservedAt };
+        }
+        if (projected != null) snapshot = snapshot with { Characters = projected };
+        if (real) _lastRealSnapshot = snapshot;
         Volatile.Write(ref _snapshot, snapshot); _lastPublish = Stopwatch.GetTimestamp(); Notify();
         bool live = _settings.Enabled && _running && (snapshot.Characters.Any(x => x.Categories.Any(c => c.Dps.Incoming > 0 || c.Dps.Outgoing > 0))
             || snapshot.Characters.Any(x => x.RepairRates.Any(r => r.PerSecond.Incoming > 0 || r.PerSecond.Outgoing > 0))
@@ -454,6 +492,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
     }
     private void Notify()
     {
+        _firstSnapshot.TrySetResult();
         if (_disposed) return;
         try { LogsChanged?.Invoke(); }
         catch (Exception ex) { _logger.Warning("Log presentation subscriber failed ({ErrorType})", ex.GetType().Name); }
@@ -475,7 +514,7 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
         _disposed = true; _preferences.Changed -= ConfigurationChanged;
         if (_characters is not null) _characters.Changed -= Wake;
         if (_catalog.StaticData is not null) _catalog.StaticData.DataReplaced -= StaticDataChanged;
-        _stop.Cancel(); _wake.Writer.TryComplete();
+        _stop.Cancel(); _firstSnapshot.TrySetCanceled(); _wake.Writer.TryComplete();
         // The worker owns DB/handles and closes them in finally. Never join it on
         // the Windows shutdown/UI path; uncommitted work replays from durable cursors.
     }

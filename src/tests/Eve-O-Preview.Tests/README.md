@@ -23,6 +23,14 @@ The project uses xUnit v3 with the Visual Studio test adapter. The `xunit.v3.mtp
 package keeps `dotnet test` in VSTest mode and supports the custom private-desktop
 entry point. The suite covers the following behaviors:
 
+- [EVE ESI](../../docs/ai/esi.md#validation) checks run without accounts. They
+  exercise a temporary loopback listener, synthetic signed tokens, Windows
+  machine DPAPI, SQLite, explicit replacement, concurrent refresh, cache, rate
+  limits, periodic locations, hull names, undock detection, implant sets and
+  the Windows notification payload. [Skills checks](../../docs/ai/esi.md#skills-and-training-queues)
+  cover independent grants, the bundled catalogue, queue order, time and
+  remaining skill points. Production composition opens the module on the
+  private desktop without starting SSO.
 - Augments checks cover complete shared log reads, duplicate delivery, rollover,
   storage migration/restart, activity counters, simulation isolation, static-data
   import/cancellation, compatibility with older preferences, damage filtering,

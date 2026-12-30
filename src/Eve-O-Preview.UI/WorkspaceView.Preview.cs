@@ -122,11 +122,14 @@ public sealed partial class WorkspaceView
     {
         if (_disposed || _previewSurfaces.Count == 0) return;
         var settings = PreviewSettings();
-        if (_theme.Legacy) settings["ShowCurrentSolarSystem"] = "False";
-        else if (_backend is IWorkspaceCombatLogs logs)
+        if (_theme.Legacy) settings["ShowCurrentSolarSystem"] = settings["ShowCurrentShipType"] = "False";
+        bool showSystem = bool.TryParse(settings.GetValueOrDefault("ShowCurrentSolarSystem"), out var system) && system;
+        bool showShip = bool.TryParse(settings.GetValueOrDefault("ShowCurrentShipType"), out var ship) && ship;
+        if ((showSystem || showShip) && _backend is IWorkspaceCombatLogs logs)
         {
             var name = EveClientTitle.CharacterName(_previewCharacter);
-            settings["SolarSystemSample"] = logs.ReadLogs().Characters.FirstOrDefault(x => x.Name == name)?.SolarSystem ?? "Jita";
+            if (showSystem) settings["SolarSystemSample"] = (name == null ? null : logs.GetKnownSystem(name)) ?? "Jita";
+            if (showShip) settings["ShipTypeSample"] = (name == null ? null : logs.GetKnownShipType(name)) ?? "Raven";
         }
         try
         {
@@ -136,7 +139,7 @@ public sealed partial class WorkspaceView
             if (!_theme.Legacy && _pageId == "Previews")
             {
                 double height = _previewNarrow ? 40 : 96;
-                if (bool.TryParse(settings.GetValueOrDefault("ShowCurrentSolarSystem"), out var showSystem) && showSystem)
+                if (showSystem || showShip)
                 {
                     double.TryParse(settings.GetValueOrDefault("TitleFontSize"), CultureInfo.InvariantCulture, out var titleSize);
                     double.TryParse(settings.GetValueOrDefault("SolarSystemFontSize"), CultureInfo.InvariantCulture, out var systemSize);
@@ -363,7 +366,9 @@ public sealed partial class WorkspaceView
             var scene = new OverlayScene { Title = title, ShowTitle = Enabled("ShowThumbnailOverlays"), CycleSkipped = skipped,
                 TitlePosition = Enum.TryParse<OverlayPosition>(settings.GetValueOrDefault("TitlePosition"), out var position) ? position : OverlayPosition.TopLeft,
                 Font = new(family.Name, fontSize, OffsetX: (int)Number("TitleFontOffsetLeft", 0), OffsetY: (int)Number("TitleFontOffsetTop", 0)),
-                Subtitle = Enabled("ShowCurrentSolarSystem") ? settings.GetValueOrDefault("SolarSystemSample", "Jita") : "",
+                Subtitle = CombatOverlayFormatter.Subtitle(
+                    Enabled("ShowCurrentSolarSystem") ? settings.GetValueOrDefault("SolarSystemSample", "Jita") : null,
+                    Enabled("ShowCurrentShipType") ? settings.GetValueOrDefault("ShipTypeSample", "Raven") : null),
                 SubtitlePlacement = Enum.TryParse<SubtitlePlacement>(settings.GetValueOrDefault("SolarSystemPlacement"), out var placement) ? placement : SubtitlePlacement.Below,
                 SubtitleFontSize = Number("SolarSystemFontSize", 0) > 0 ? (float)Number("SolarSystemFontSize", 0) : null };
             var systemBrush = ColorBrush("SolarSystemColor", "#D4E8FF");
@@ -395,7 +400,7 @@ public sealed partial class WorkspaceView
                     context.DrawGeometry(ColorBrush("TitleFontForeColor", "#FFFFFF"), null, geometry);
                 }
             }
-            if (Enabled("ShowCurrentSolarSystem"))
+            if (scene.Subtitle.Length > 0)
             {
                 if (subtitleText.BuildGeometry(new Point(layout.SubtitleX, layout.SubtitleY)) is { } geometry)
                 {

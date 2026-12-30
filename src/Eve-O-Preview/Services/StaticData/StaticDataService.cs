@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Configuration.Implementation;
+using EveOPreview.Services.Esi;
 using EveOPreview.UI;
 using Serilog;
 
@@ -44,7 +45,7 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
         _root = Path.GetFullPath(root); _logger = logger;
         _http = handler is null ? new HttpClient() : new HttpClient(handler);
         _http.Timeout = Timeout.InfiniteTimeSpan;
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("EVE-O-Preview/10.0 static-data");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd(EsiHttp.UserAgent);
         try
         {
             string path = Path.Combine(_root, "current.json");

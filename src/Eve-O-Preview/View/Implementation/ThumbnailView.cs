@@ -671,8 +671,8 @@ public abstract partial class ThumbnailView : Window, IThumbnailView, IDisposabl
 
     public void SetOverlayStats(IReadOnlyList<OverlayStat> stats) => _overlay.SetStats(stats);
     public void SetOverlayStats(IReadOnlyList<OverlayStat> stats, OverlayStatsStyle style) => _overlay.SetStats(stats, style);
-    public void SetSystemName(string system, uint color, SubtitlePlacement placement = SubtitlePlacement.Below, float? fontSize = null)
-        => _overlay.SetSubtitle(system, color, placement, fontSize);
+    public void SetSubtitle(string text, uint color, SubtitlePlacement placement = SubtitlePlacement.Below, float? fontSize = null)
+        => _overlay.SetSubtitle(text, color, placement, fontSize);
     public void SetDamageTitleColor(uint? color) => _overlay.SetTitleColor(color);
     public void SetDamageFlash(uint? titleColor, uint? tint, double intensity = 1) => _overlay.SetDamageFlash(titleColor, tint, intensity);
     public void SetTitlePosition(OverlayPosition position) => _overlay.SetTitlePosition(position);

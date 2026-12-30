@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Services.Logs;
+using EveOPreview.Services.Esi;
 using EveOPreview.Services.StaticData;
 using EveOPreview.UI;
 using EveOPreview.Configuration.Implementation;
@@ -139,6 +140,8 @@ public sealed partial class StaticDataTests
         public TaskCompletionSource<bool> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            Assert.Equal(EsiHttp.UserAgent, request.Headers.UserAgent.ToString());
+            Assert.Null(request.Headers.Authorization);
             if (request.RequestUri.AbsolutePath.EndsWith("latest.jsonl", StringComparison.Ordinal))
                 return new(HttpStatusCode.OK) { Content = new StringContent($"{{\"_key\":\"sde\",\"buildNumber\":{Build}}}\n") };
             if (Hold) { Started.TrySetResult(true); await Task.Delay(Timeout.Infinite, token); }

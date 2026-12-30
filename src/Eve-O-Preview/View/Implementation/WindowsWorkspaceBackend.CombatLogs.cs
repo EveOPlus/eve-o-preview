@@ -20,6 +20,8 @@ public sealed partial class WindowsWorkspaceBackend
         ?? Task.FromResult(CombatSimulationCatalog.Unavailable("Static data service unavailable."));
     private readonly IWorkspaceCombatLogs _combatLogs;
     public CombatLogSettings ReadLogSettings() => _combatLogs?.ReadLogSettings() ?? new();
+    public string GetKnownSystem(string character) => _combatLogs?.GetKnownSystem(character);
+    public string GetKnownShipType(string character) => _combatLogs?.GetKnownShipType(character);
     public CombatLogSnapshot ReadLogs() => _combatLogs?.ReadLogs()
         ?? new("Log service unavailable", "", DateTimeOffset.UtcNow, 10, [], []);
     public event Action LogsChanged

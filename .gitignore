@@ -7,6 +7,9 @@ src/.vs/
 *.suo
 *.user
 *.DotSettings
+Esi.sqlite
+Esi.sqlite-*
+Esi.sqlite.lock
 /src/Eve-O-Preview/.vs
 temp/**
 src/packages/**

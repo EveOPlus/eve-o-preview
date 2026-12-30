@@ -16,9 +16,9 @@
     <TargetZone>LocalIntranet</TargetZone>
     <AssemblyOriginatorKeyFile />
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <FileVersion>11.0.0.6</FileVersion>
-    <AssemblyVersion>11.0.0.6</AssemblyVersion>
-    <Version>11.0.0.6</Version>
+    <FileVersion>11.0.0.7</FileVersion>
+    <AssemblyVersion>11.0.0.7</AssemblyVersion>
+    <Version>11.0.0.7</Version>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -58,6 +58,10 @@
     <PackageReference Include="System.Drawing.Common" Version="11.0.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.26.0" />
+    <!-- Keep IdentityModel's transitive cryptography dependency on the patched runtime line. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
     <!-- Keep the native engine current independently of the SQLitePCLRaw bundle minimum. -->
     <PackageReference Include="SQLite" Version="3.55.0" />
     <PackageReference Include="Serilog" Version="4.4.2" />
@@ -89,4 +93,40 @@
   <ItemGroup Label="EmbeddedResource items now included by globbing that were not in the original project file">
     <EmbeddedResource Remove="AboutBox.resx" />
   </ItemGroup>
+
+  <!-- F5 needs the native library. The solution's ordinary Robin build produces a
+       managed DLL with the same name, so keep the AOT build and restore isolated. -->
+  <PropertyGroup>
+    <BuildDebugRobin Condition="'$(BuildDebugRobin)' == ''">$(BuildingInsideVisualStudio)</BuildDebugRobin>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <_RobinNativeDll Include="$(IntermediateOutputPath)Robin\publish\Eve-O-Preview.Robin.dll" />
+    <_RobinDebugDll Include="$(TargetDir)Eve-O-Preview.Robin.dll" />
+    <!-- Keep explicit Clean working without an intervening CLI build deleting the IDE's files. -->
+    <FileWrites Include="$(IntermediateOutputPath)Robin.inputs;@(_RobinNativeDll);@(_RobinDebugDll)"
+                Condition="'$(BuildDebugRobin)' == 'true' or Exists('$(IntermediateOutputPath)Robin.inputs')" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug' and '$(BuildDebugRobin)' == 'true'">
+    <_RobinInput Include="..\Eve-O-Preview.Robin\**\*.cs" Exclude="..\Eve-O-Preview.Robin\bin\**;..\Eve-O-Preview.Robin\obj\**" />
+    <_RobinInput Include="..\Eve-O-Preview.Robin\Eve-O-Preview.Robin.csproj;..\..\global.json;$(MSBuildProjectFullPath)" />
+    <UpToDateCheckInput Include="@(_RobinInput)" Set="Robin" />
+    <UpToDateCheckOutput Include="@(_RobinNativeDll)" Set="Robin" />
+    <UpToDateCheckBuilt Include="@(_RobinDebugDll)" Original="@(_RobinNativeDll)" />
+  </ItemGroup>
+
+  <Target Name="CollectDebugRobinInputs">
+    <!-- A removed source file also invalidates the native build. -->
+    <WriteLinesToFile File="$(IntermediateOutputPath)Robin.inputs" Lines="@(_RobinInput)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+  <Target Name="CompileDebugRobin" DependsOnTargets="CollectDebugRobinInputs"
+          Inputs="@(_RobinInput);$(IntermediateOutputPath)Robin.inputs" Outputs="@(_RobinNativeDll)">
+    <Message Importance="high" Text="Building Robin (win-x64 NativeAOT) for the Debug host..." />
+    <Exec Command="dotnet publish &quot;..\Eve-O-Preview.Robin\Eve-O-Preview.Robin.csproj&quot; -c Release -r win-x64 -p:PublishAot=true --artifacts-path &quot;$(IntermediateOutputPath)Robin&quot; -o &quot;$(IntermediateOutputPath)Robin\publish&quot;" />
+    <!-- The SDK can reuse its binary for a project-only edit. Mark the inputs processed. -->
+    <Touch Files="@(_RobinNativeDll)" />
+  </Target>
+  <Target Name="CopyDebugRobin" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="CompileDebugRobin"
+          Condition="'@(_RobinInput)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="@(_RobinNativeDll)" DestinationFiles="@(_RobinDebugDll)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

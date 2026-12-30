@@ -123,7 +123,9 @@ public sealed partial class CombatLogView
             int.TryParse(title.GetValueOrDefault("TitleFontOffsetLeft", "8"), out var titleX);
             int.TryParse(title.GetValueOrDefault("TitleFontOffsetTop", "8"), out var titleY);
             preview.SetScene(new OverlayScene { Title = L("Appearance preview"),
-                TitlePosition = options.TitlePosition, Subtitle = options.SolarSystem ? "Jita" : "",
+                TitlePosition = options.TitlePosition,
+                Subtitle = CombatOverlayFormatter.Subtitle(options.SolarSystem ? "Jita" : null,
+                    options.ShipType ? title.GetValueOrDefault("ShipTypeSample", "Raven") : null),
                 SubtitlePlacement = options.SystemPlacement, SubtitleFontSize = options.SystemFontSize,
                 SubtitleColor = CombatOverlayFormatter.Color(options.GetAppearance().SystemColor),
                 Font = new(title.GetValueOrDefault("TitleFontName", "Consolas"), Size: Math.Clamp(titleSize, 1, 200), Style: style,

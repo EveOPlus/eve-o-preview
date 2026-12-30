@@ -108,6 +108,7 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
         var values = _settings.ToDictionary(x => x.Key, x => Format(x.Value.Read()));
         var system = ReadLogSettings().DefaultOverlay;
         values["ShowCurrentSolarSystem"] = Format(system.SolarSystem);
+        values["ShowCurrentShipType"] = Format(system.ShipType);
         values["SolarSystemColor"] = system.GetAppearance().SystemColor;
         values["SolarSystemPlacement"] = system.SystemPlacement.ToString();
         values["TitlePosition"] = system.TitlePosition.ToString();
@@ -359,8 +360,9 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
                 ? "Windows hotkeys enabled."
                 : "Global input enabled.");
         }
-        bool solarSystem = key is "ShowCurrentSolarSystem" or "SolarSystemColor" or "SolarSystemPlacement" or "SolarSystemFontSize" or "TitlePosition";
-        if (!_settings.TryGetValue(key, out var binding) && !solarSystem) return CommandResult.Error("This setting is not available.");
+        bool titleLayout = key is "ShowCurrentSolarSystem" or "ShowCurrentShipType" or "SolarSystemColor"
+            or "SolarSystemPlacement" or "SolarSystemFontSize" or "TitlePosition";
+        if (!_settings.TryGetValue(key, out var binding) && !titleLayout) return CommandResult.Error("This setting is not available.");
         var definition = SettingCatalog.Find(key);
         if (definition == null) return CommandResult.Error("This setting has no validation rule.");
         if (key == "ThumbnailWidth") definition = definition with { Minimum = MinimumThumbnailSize.Width, Maximum = MaximumThumbnailSize.Width };
@@ -369,12 +371,13 @@ public sealed partial class WindowsWorkspaceBackend : IWorkspaceBackend, IWorksp
         if (error != null) return CommandResult.Error(error);
         if (definition.Kind == SettingKind.Toggle && !bool.TryParse(value, out _)) return CommandResult.Error("Choose on or off.");
         if (definition.Kind == SettingKind.Choice && definition.Options?.Contains(value) != true) return CommandResult.Error("Choose an available option.");
-        if (solarSystem)
+        if (titleLayout)
         {
             var settings = ReadLogSettings();
             LogOverlayOptions Edit(LogOverlayOptions options) => key switch
             {
                 "ShowCurrentSolarSystem" => options with { SolarSystem = bool.Parse(value) },
+                "ShowCurrentShipType" => options with { ShipType = bool.Parse(value) },
                 "TitlePosition" => options with { TitlePosition = Enum.Parse<OverlayPosition>(value) },
                 "SolarSystemPlacement" => options with { SystemPlacement = Enum.Parse<SubtitlePlacement>(value) },
                 "SolarSystemFontSize" => options with { SystemFontSize = Number(value) == 0 ? null : (float)Number(value) },

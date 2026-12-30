@@ -1,6 +1,6 @@
 # UI review and modernization acceptance map
 
-This is a source review of the Windows UI on 2026-09-07, prepared for the Light, Dark and Legacy redesign. It inventories the starting behavior rather than claiming that every behavior has been exercised on a live EVE session. The implementation notes for the new shell should be read alongside this preservation map. Future DPS and ESI entries describe extension requirements, not implemented integrations.
+This source review inventories the Windows UI for the Light, Dark and Legacy redesign. Read the implementation notes for the new shell alongside this preservation map. See [Augments](combat-logs.md) and [EVE ESI](esi.md) for current module behavior and validation limits.
 
 The implementation uses the [portable Avalonia workspace and Windows adapter](application-and-configuration.md). Light and Dark share task-based navigation. Legacy recreates the original compact window and control positions. The [recorded validation](build-and-test.md#ui-modernization-validation-recorded-2026-09-07) distinguishes the initial rendering checks from the follow-up usability corrections. The acceptance map below remains broader than those checks; it does not imply that live EVE, Linux or every accessibility scenario was tested.
 
@@ -110,17 +110,17 @@ Keep portable shell state, navigation and commands separate from Windows `HWND`,
 
 ## Future DPS and ESI extension requirements
 
-Implement integrations in modern themes only. Characters/ESI remains hidden; `Dps` now registers the real [Augments module](combat-logs.md), with separate overview, thumbnail augments and data setup tabs. That guide supersedes the earlier DPS planning row below for implemented behavior. Reserved IDs and module registration remain in the code; follow [the module handoff](../../Eve-O-Preview.UI/AGENTS.md#future-workspace-modules). Legacy placeholder code does not authorize adding features to Legacy.
+Modern themes register [EVE ESI](esi.md) as `Characters` and [Augments](combat-logs.md) as `Dps`. Keep extensions modern-only and follow [the module handoff](../../Eve-O-Preview.UI/AGENTS.md#future-workspace-modules).
 
 | Extension | UI model to leave room for | Implementation boundary for a later feature |
 | --- | --- | --- |
-| Character hub | Running/offline identity, display name, connection state, per-character actions and configurable detail pages | Keep runtime window identity, persisted title identity and future EVE character ID distinct. Character rename/logout must not orphan associations. |
-| ESI connections | Per-character Connect/Reconnect/Disconnect, granted data access, expired/revoked/error/loading state and last sync | Define required scopes from actual features. Auth/token storage and refresh belong in host services, not theme assets, page state or ordinary profile JSON. Never fabricate connected accounts or show a working login control before implementation. |
+| Character hub | Running/offline identity, display name, connection state, per-character actions and configurable detail pages | Keep runtime window identity, persisted title identity and verified EVE character ID distinct. Character rename/logout must not orphan associations. |
+| EVE ESI | Auth manages sign-ins, grants, status, reconnect, replacement and local removal. Alerts includes implant warnings on undock. Clicking an active queue countdown opens that pilot's [Skills](esi.md#skills-and-training-queues) catalogue and read-only queue. | Check skills and queue permissions independently. Keep credentials and renewal in the host. Preserve filters, pilot selection, drafts and disclosure state across background changes. |
 | DPS overview | Select characters/data source, overview name, displayed measures, grouping, time window, reset behavior and overlay/display placement | Define what DPS means and available event sources before choosing a UI. Live logs, cached history and ESI data must not be treated as interchangeable; do not promise real-time damage from an unimplemented API. |
 | Dashboard widgets | Discoverable add/configure/remove flow; empty/loading/stale/error states; per-profile layouts | Use extension metadata and stable routes so future modules do not require a new top-level tab for every option. Keep high-frequency telemetry away from discovery, DWM refresh and synchronous UI save paths. |
 | Capability-aware settings | Explain availability per operating system and active backend | Frontend should consume capability/state descriptions. Windows-only controls may remain visible with a reason when unavailable; avoid silently changing what an identical setting means on another OS. |
 
-These are design seams for the user's future ideas, not authorization to perform ESI authentication, collect account tokens, or implement speculative game-log metrics now. Existing backlog items [FEAT-014 through FEAT-017](feature-backlog.md) provide related scope context.
+See [FEAT-014 through FEAT-017](feature-backlog.md) for remaining feature ideas and scope.
 
 ## Validation acceptance
 

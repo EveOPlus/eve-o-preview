@@ -191,7 +191,7 @@ internal static partial class Program
                     Require(results.Contains("Use compatibility capture") && results.Contains("Title font family"),
                         "Legacy search must retain its capture and font controls.");
                     foreach (var key in new[] { "PreserveClientPositionOnLogout", "PreserveThumbnailPositionOnLogout",
-                        "PreviewOverlayRenderer", "HotkeyInputMethod", "GlobalHotkeyTrigger", "ShowCurrentSolarSystem",
+                        "PreviewOverlayRenderer", "HotkeyInputMethod", "GlobalHotkeyTrigger", "ShowCurrentSolarSystem", "ShowCurrentShipType",
                         "SolarSystemColor", "SolarSystemPlacement", "SolarSystemFontSize", "TitlePosition" })
                         Require(!results.Contains(SettingCatalog.Find(key)!.Label), $"Legacy search exposed the modern setting {key}.");
                 }
@@ -332,6 +332,7 @@ internal static partial class Program
             renders += CheckCharacterPortraits(output);
             renders += CheckCombatLogs(output);
             renders += CheckRegions(output);
+            renders += CheckEsi(output);
             if (args.Length == 4) renders += CheckInstalledWeaponChoices(output, args[3]);
             Console.WriteLine($"PASS: {renders} production UI renders; three distinct themes; keyboard-accessible navigation; input validation; draft retention; advanced setting command; settings search; compact scrollable layouts.");
             Console.WriteLine("Screenshots: " + output);

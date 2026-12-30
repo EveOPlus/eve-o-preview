@@ -107,7 +107,8 @@ namespace EveOPreview.Services
             : this(mediator, configuration, processMonitor, windowManager, factory, hotkeys, hookService, globalEvents, logger, combatLogs, preferences, null) { }
 
         public ThumbnailManager(IMediator mediator, IThumbnailConfiguration configuration, IProcessMonitor processMonitor, IWindowManager windowManager, IThumbnailViewFactory factory, IHotkeyService hotkeys, IHookService hookService, IGlobalEvents globalEvents, ILogger logger,
-            Logs.CombatLogService combatLogs = null, ApplicationPreferences preferences = null, CharacterIdentityCache identities = null)
+            Logs.CombatLogService combatLogs = null, ApplicationPreferences preferences = null, CharacterIdentityCache identities = null,
+            Esi.EsiPreviewLookup previewLookup = null)
         {
             this._mediator = mediator;
             this._processMonitor = processMonitor;
@@ -123,7 +124,7 @@ namespace EveOPreview.Services
             _hookService = hookService;
             _globalEvents = globalEvents;
             _logger = logger;
-            InitializeCombatLogs(combatLogs, preferences);
+            InitializeCombatLogs(combatLogs, preferences, previewLookup);
 
             _logger.Verbose("ThumbnailManager: Constructor initializing. RefreshPeriod={RefreshPeriod}ms, ThumbnailSize={Width}x{Height}", 
                 configuration.ThumbnailRefreshPeriod, configuration.ThumbnailSize.Width, configuration.ThumbnailSize.Height);
@@ -213,6 +214,7 @@ namespace EveOPreview.Services
             _appliedThumbnailSize = _configuration.ThumbnailSize;
             UpdateThumbnailTitleFont();
             _refreshThumbnailZOrder = true;
+            RefreshPreviewTargets();
             RefreshThumbnails();
         }
 
@@ -565,6 +567,7 @@ namespace EveOPreview.Services
             _stopTask = null;
             _stopped = false;
             _combatLogs?.Start();
+            RefreshPreviewTargets();
             if (_foregroundObserver == null)
             {
                 try { _foregroundObserver = new ForegroundWindowObserver(ForegroundWindowChanged, _logger); }
@@ -593,6 +596,7 @@ namespace EveOPreview.Services
             InvalidateThumbnailUndo();
             ClearThumbnailSelection();
             _stopped = true;
+            RefreshPreviewTargets();
             CancelPendingSelection();
             if (_windowManager is WindowManager windows) windows.ResetTransitions();
             _cancelRegionEdit?.Invoke();
@@ -734,6 +738,7 @@ namespace EveOPreview.Services
                 }
             }
 
+            if (viewsAdded.Count > 0 || viewsRemoved.Count > 0) RefreshPreviewTargets();
             if (loginLayoutChanged) await SaveLayoutChanges();
             if ((viewsAdded.Count > 0) || (viewsRemoved.Count > 0))
             {

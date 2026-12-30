@@ -37,6 +37,8 @@ public class HookService : IHookService
 {
     private const int PipeTimeoutMs = 1000;
     private const int MaxMutedIds = 1024;
+    private const string RobinFileName = "Eve-O-Preview.Robin.dll";
+    private readonly Lock _robinCopyLock = new();
     private readonly IThumbnailConfiguration _configuration;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<IntPtr, SemaphoreSlim> _pipeGates = new();
@@ -152,7 +154,7 @@ public class HookService : IHookService
                 var audio = _configuration.AudioMuteSettings;
                 if (!_configuration.FpsLimiterSettings.IsEnabled && !audio.MuteJumpGateTunnel &&
                     !audio.MuteLocationBanner && audio.CustomMutedEventIds.Count == 0) return;
-                await Task.Run(() => Inject(process)).ConfigureAwait(false);
+                if (!await Task.Run(() => TryInject(process)).ConfigureAwait(false)) return;
                 bool ready = false;
                 for (int i = 0; i < 20 && !_stopping; i++)
                 {
@@ -172,24 +174,42 @@ public class HookService : IHookService
         catch (Exception ex) { _logger.Error(ex, "Robin initialization failed for PID {Pid}", process.ProcessId); }
     }
         
-    private void Inject(IProcessInfo info)
+    internal string PrepareRobinLibrary(string hostExecutable, string tempRoot)
+    {
+        // Match ProfileManager: single-file extraction can redirect AppContext.BaseDirectory into Temp.
+        string source = Path.Combine(Path.GetDirectoryName(hostExecutable), RobinFileName);
+        if (!File.Exists(source))
+        {
+            _logger.Error("Native Robin DLL missing or inaccessible at {RobinPath}. Cannot start FPS limiting or audio muting.", source);
+            return null;
+        }
+        // Loaded modules outlive the host. Load a versioned copy so installation files remain replaceable.
+        string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source)));
+        string directory = Path.Combine(tempRoot, "Eve-O Preview", "Robin", hash);
+        string path = Path.Combine(directory, RobinFileName);
+        // Repeated F5 runs and concurrent clients normally share this copy. Avoid a
+        // first-chance IOException in the debugger for every cache hit.
+        lock (_robinCopyLock)
+        {
+            if (!File.Exists(path))
+            {
+                Directory.CreateDirectory(directory);
+                try { File.Copy(source, path, overwrite: false); return path; }
+                catch (IOException) when (File.Exists(path)) { } // Another host won the race. Verify its copy below.
+            }
+        }
+        if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) != hash)
+            throw new IOException($"Cached Robin DLL does not match the host copy: {path}");
+        return path;
+    }
+
+    private bool TryInject(IProcessInfo info)
     {
         using var process = Process.GetProcessById(info.ProcessId);
         if (!process.ProcessName.Equals("ExeFile", StringComparison.OrdinalIgnoreCase) || process.HasExited || process.MainWindowHandle != info.MainWindowHandle)
             throw new InvalidOperationException("The target client changed before injection.");
-        // Match ProfileManager: single-file extraction can redirect AppContext.BaseDirectory into Temp.
-        string source = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath), "Eve-O-Preview.Robin.dll");
-        if (!File.Exists(source)) throw new FileNotFoundException("Publish the native Robin DLL beside the host executable.", source);
-        // Loaded modules outlive the host. Load a versioned copy so installation files remain replaceable.
-        string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(source)));
-        string directory = Path.Combine(Path.GetTempPath(), "Eve-O Preview", "Robin", hash);
-        Directory.CreateDirectory(directory);
-        string path = Path.Combine(directory, "Eve-O-Preview.Robin.dll");
-        try { File.Copy(source, path, overwrite: false); }
-        catch (IOException) when (File.Exists(path))
-        {
-            if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) != hash) throw;
-        }
+        string path = PrepareRobinLibrary(Environment.ProcessPath, Path.GetTempPath());
+        if (path == null) return false;
         // Use only the rights needed to load the DLL and start its exported initializer.
         IntPtr target = KernelNativeMethods.OpenProcess(0x043A, false, info.ProcessId);
         if (target == IntPtr.Zero) throw new Win32Exception();
@@ -198,7 +218,23 @@ public class HookService : IHookService
         try
         {
             process.Refresh();
-            var loaded = process.Modules.Cast<ProcessModule>().FirstOrDefault(m => string.Equals(m.ModuleName, "Eve-O-Preview.Robin.dll", StringComparison.OrdinalIgnoreCase));
+            var loaded = process.Modules.Cast<ProcessModule>().FirstOrDefault(m => string.Equals(m.ModuleName, RobinFileName, StringComparison.OrdinalIgnoreCase));
+            // Validate the actual client copy when present, otherwise check the candidate
+            // before the client loads it. Map only the image without starting a runtime.
+            string selectedPath = loaded?.FileName ?? path;
+            localModule = KernelNativeMethods.LoadLibraryEx(selectedPath, IntPtr.Zero, 1);
+            if (localModule == IntPtr.Zero) throw new Win32Exception();
+            IntPtr initialize = KernelNativeMethods.GetProcAddress(localModule, "Initialize");
+            if (initialize == IntPtr.Zero)
+            {
+                if (loaded != null && !string.Equals(selectedPath, path, StringComparison.OrdinalIgnoreCase))
+                    _logger.Error("EVE PID {Pid} already has Robin {LoadedPath} without the native Initialize export. Restart this EVE client to use {CurrentPath}.",
+                        info.ProcessId, selectedPath, path);
+                else
+                    _logger.Error("Robin {RobinPath} has no native Initialize export for EVE PID {Pid}. Rebuild the host with win-x64 NativeAOT Robin.",
+                        selectedPath, info.ProcessId);
+                return false;
+            }
             if (loaded == null)
             {
                 byte[] bytes = Encoding.Unicode.GetBytes(path + "\0");
@@ -214,11 +250,6 @@ public class HookService : IHookService
                 loaded = process.Modules.Cast<ProcessModule>().FirstOrDefault(m => string.Equals(m.FileName, path, StringComparison.OrdinalIgnoreCase));
                 if (loaded == null) throw new IOException("The native DLL did not load in the target.");
             }
-            // Map just the PE image for export offsets: don't initialize another NativeAOT runtime in the host.
-            localModule = KernelNativeMethods.LoadLibraryEx(loaded.FileName, IntPtr.Zero, 1);
-            if (localModule == IntPtr.Zero) throw new Win32Exception();
-            IntPtr initialize = KernelNativeMethods.GetProcAddress(localModule, "Initialize");
-            if (initialize == IntPtr.Zero) throw new IOException("The DLL has no native Initialize export.");
             IntPtr remoteInitialize = loaded.BaseAddress + (int)(initialize.ToInt64() - localModule.ToInt64());
             initThread = KernelNativeMethods.CreateRemoteThread(target, IntPtr.Zero, 0, remoteInitialize, IntPtr.Zero, 0, IntPtr.Zero);
             if (initThread == IntPtr.Zero) throw new Win32Exception();
@@ -248,6 +279,7 @@ public class HookService : IHookService
             if (loaderThread != IntPtr.Zero) KernelNativeMethods.CloseHandle(loaderThread);
             if (target != IntPtr.Zero) KernelNativeMethods.CloseHandle(target);
         }
+        return true;
     }
 
     public async Task<bool> UpdateMutedAudioAsync(IntPtr handle)

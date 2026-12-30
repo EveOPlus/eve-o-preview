@@ -52,15 +52,15 @@ RGB sliders/numbers, hex entry and a shared 24-colour palette. Selection edits
 the caller's existing draft; each page retains its Apply/Save action.
 `WorkspaceApp` loads the matching Avalonia colour-control theme once.
 
-**Previews & layout → Title & highlight → Current solar system** controls system
-visibility, colour, position relative to the title and a separate font size (or
-**Use title size**). These fields use the normal preview drafts and Apply/Reset
-controls. `WindowsWorkspaceBackend` maps the `ShowCurrentSolarSystem` and
-`SolarSystem*` keys to the existing global log preferences through
-`SaveLogSettingsAsync`, including clients with combat overrides. They do not
-change gameplay profiles or DPS appearance. The sample shows the selected
-character's known system, or Jita as an illustrative fallback. Legacy excludes
-these controls and the system sample.
+**Previews & layout → Title & highlight → System and ship** controls system
+and ship type visibility independently. They share a colour, position relative
+to the title and a font size (or **Use title size**). These fields use the
+normal preview drafts and Apply/Reset controls. `WindowsWorkspaceBackend` maps
+`ShowCurrentSolarSystem` (default on), `ShowCurrentShipType` (default off) and
+`SolarSystem*` to global log preferences through `SaveLogSettingsAsync`, including
+clients with combat overrides. Gameplay profiles and DPS appearance are unchanged.
+The sample uses the selected character's known values with Jita and Raven as
+examples for missing fields. Legacy excludes these controls and the subtitle.
 
 Light and Dark also expose **Appearance → Language** through
 [WorkspaceView.Localization](../../Eve-O-Preview.UI/WorkspaceView.Localization.cs).
@@ -106,7 +106,7 @@ About provides adjacent **Documentation** and **Discord** buttons. The `document
 
 `IWorkspacePortraitProvider` keeps image retrieval behind the platform adapter. The singleton [CharacterPortraitCache](../../Eve-O-Preview/Services/Implementation/CharacterPortraitCache.cs) requests 128-pixel JPEG portraits from FC and stores `Cache/Portraits/<characterId>.jpg` under the directory already resolved for `ApplicationPreferences.FilePath`. It therefore shares the portable/installed fallback policy without adding a configuration file. Fresh images are reused for seven days; stale images are returned immediately while a deduplicated background refresh runs. Replacement is atomic, failed refreshes retain the previous image, and retry backoff is one hour. Portrait bytes are also reused in memory. A slow image request never blocks the settings UI.
 
-Modern Clients and cycle order now use the shared character identity map to resolve names through public ESI and reuse this portrait cache. Discovery obtains missing EVE user IDs from a running client's launch-token subject, retaining only derived IDs; no launch token is saved or sent to ESI. See [character identities and portraits](character-identities.md) for persistence, weekly refresh, reader boundaries and tests. ESI authentication remains separate future work. The production app does not bundle a portrait; the image under the smoke test's `Fixtures` directory is only a controlled test response.
+Modern Clients and cycle order use the shared character identity map to resolve names through public ESI and reuse this portrait cache. Discovery obtains missing EVE user IDs from a running client's launch-token subject, retaining only derived IDs. No launch token is saved or sent to ESI. See [character identities and portraits](character-identities.md) for persistence, weekly refresh, reader boundaries and tests. [ESI sign-in](esi.md) uses independent browser consent per character. The smoke test portrait in `Fixtures` is only a controlled test response.
 
 ### Character order and temporary skips
 
@@ -122,9 +122,11 @@ The profile's `CycleSkipIndicatorStyle` and `CycleSkipIndicatorColor` customize 
 
 A future Linux host can implement the workspace backend contract and reuse the UI. It still needs discovery, activation, capture, hotkey, tray, affinity and native-feature implementations or explicit capability gaps. The current host, its `net11.0-windows` target, DWM and Robin remain Windows-specific. Do not describe the app as supporting Linux because the UI library builds without Windows types.
 
-Characters/ESI remains hidden. `WorkspaceModules.ReservedIds` retains `Characters` and `Dps`; the Windows host registers the implemented `Dps` module as **Augments** through `CombatLogView.CreateModule`. Without a registered module, reserved navigation returns to Overview (General in Legacy). Legacy rejects both modules. See [combat logs](combat-logs.md) for automatic/manual folder selection, ingestion/storage, shared and per-client settings, alpha/DPS/repair/location graphics, incoming-name flashes and simulation through the production event path with temporary statistics.
+The host registers **EVE ESI** (`Characters`) through `EsiView.CreateModule` and **Augments** (`Dps`) through `CombatLogView.CreateModule`. Without a registered module, reserved navigation returns to Overview (General in Legacy). Legacy rejects both modules. See [combat logs](combat-logs.md) for ingestion, graphics and simulation.
 
-Future integrations must distinguish window titles, runtime window identity and EVE character IDs. ESI authentication/token storage remains unimplemented; damage/log interpretation belongs to the host's `CombatLogService`. The [module handoff](../../Eve-O-Preview.UI/AGENTS.md#future-workspace-modules) names the registration/lifecycle route. See the [extension requirements](ui-review.md#future-dps-and-esi-extension-requirements) before adding other integrations.
+[ESI connections](esi.md) span profiles and use a separate protected SQLite file beside global settings. **Auth** manages permissions and connections. An active queue countdown opens that pilot's **Skills** tab. **Alerts** stores the opt-in global `WarnOnTrainingImplants` preference for [tray notifications](esi.md#implant-warnings). **Skills** displays the [catalogue and read-only queue](esi.md#skills-and-training-queues). The selected tab, pilot and filters live in `EsiView.Choices` for the module lifetime. Keep these choices and fetched training data out of profile JSON.
+
+Future integrations must distinguish window titles, runtime window identity, EVE user IDs and verified character IDs. Damage/log interpretation belongs to the host's `CombatLogService`. See the [module handoff](../../Eve-O-Preview.UI/AGENTS.md#future-workspace-modules) and [extension requirements](ui-review.md#future-dps-and-esi-extension-requirements).
 
 
 ## Composition and lifecycle
@@ -143,6 +145,7 @@ The UI project reference is excluded from Costura embedding and follows normal c
 | --- | --- |
 | Singleton instances | Logger, Windows `IGlobalPointerInput`, Avalonia `IClassicDesktopStyleApplicationLifetime` |
 | Singleton low-level services | `WindowManager`, `HookService`, `ProcessMonitor`, `CpuAffinityService` |
+| Singleton ESI services | `EveSso` as `IEveSso`, `EsiStore`, `EsiSessions` as itself and `IEsiAccessProvider`, `EsiClient`, `EsiShipTypeNames`, `EsiPreviewLookup` as itself and `IImplantWarningSource`, `EsiWorkspace` as `IWorkspaceEsi` |
 | Singleton configuration/events | `ProfileManager`, `ConfigurationStorage`, `AppConfig`, `ThumbnailConfiguration`, `ApplicationPreferences`, `CharacterPortraitCache`, `GlobalEvents` |
 | Singleton application objects | `ThumbnailManager`, `ThumbnailViewFactory`, `ThumbnailDescription`, concrete `MainFormPresenter`, `ApplicationController` |
 | Views | Per dependency `StaticThumbnailView`/`LiveThumbnailView`; singleton `WorkspaceWindow` as itself and `IMainFormView` |

@@ -61,6 +61,12 @@ public sealed partial class WorkspaceBackendTests
         Assert.Equal("#55BBDD", settings.DefaultOverlay.GetAppearance().SystemColor);
         Assert.Equal(perClient with { SolarSystem = false, SystemColor = "#55BBDD" }, settings.Overlays["EVE - Pilot One"]);
         Assert.Equal("false", fixture.Backend.Read().Settings["ShowCurrentSolarSystem"]);
+        Assert.Equal("false", fixture.Backend.Read().Settings["ShowCurrentShipType"]);
+        Assert.False((await fixture.Execute("setting", "ShowCurrentShipType", "invalid")).Success);
+        Assert.True((await fixture.Execute("setting", "ShowCurrentShipType", "true")).Success);
+        Assert.Equal("true", fixture.Backend.Read().Settings["ShowCurrentShipType"]);
+        Assert.All(settings.Overlays.Values.Append(settings.DefaultOverlay), options =>
+        { Assert.True(options.ShipType); Assert.False(options.SolarSystem); });
         Assert.Equal("#55BBDD", fixture.Backend.Read().Settings["SolarSystemColor"]);
         Assert.False((await fixture.Execute("setting", "SolarSystemColor", "invalid")).Success);
         Assert.False((await fixture.Execute("setting", "ShowCurrentSolarSystem", "invalid")).Success);

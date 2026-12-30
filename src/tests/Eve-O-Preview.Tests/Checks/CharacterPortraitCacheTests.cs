@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Configuration.Implementation;
+using EveOPreview.Services.Esi;
 using EveOPreview.Services.Implementation;
 using Serilog;
 using Xunit;
@@ -29,6 +30,7 @@ public sealed class CharacterPortraitCacheTests
         Assert.Equal(fixture.Jpeg, await second);
         Assert.Equal(1, fixture.Handler.Count);
         Assert.Equal("https://images.evetech.net/characters/95465272/portrait?size=128", fixture.Handler.LastUri);
+        Assert.Equal(EsiHttp.UserAgent, fixture.Handler.UserAgent);
         Assert.Equal(fixture.Jpeg, File.ReadAllBytes(Path.Combine(fixture.Root, "95465272.jpg")));
         Assert.Equal(fixture.Jpeg, await fixture.CreateCache().GetCharacterPortraitAsync(95465272));
         Assert.Equal(1, fixture.Handler.Count);
@@ -87,11 +89,12 @@ public sealed class CharacterPortraitCacheTests
     {
         public Func<HttpRequestMessage, Task<HttpResponseMessage>> Reply { get; set; }
         public int Count;
-        public string LastUri;
+        public string LastUri, UserAgent;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Count);
             LastUri = request.RequestUri.AbsoluteUri;
+            UserAgent = request.Headers.UserAgent.ToString();
             return Reply(request);
         }
     }

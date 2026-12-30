@@ -8,7 +8,7 @@ Keep an eye on your EVE characters and switch between them with a click or a hot
 
 *This guide follows the current source; an older release may have the previous interface. Check your release notes when updating.*
 
-[Quick start](#start-here) | [Find a setting](#find-what-you-need) | [Cycling](#cycle-through-your-fleet) | [Themes](#themes-and-right-click-menus) | [Backups](#profiles-backups-and-updates) | [Troubleshooting](#troubleshooting-and-help)
+[Quick start](#start-here) | [Find a setting](#find-what-you-need) | [EVE ESI](#connect-characters-to-eve-esi) | [Cycling](#cycle-through-your-fleet) | [Themes](#themes-and-right-click-menus) | [Backups](#profiles-backups-and-updates) | [Troubleshooting](#troubleshooting-and-help)
 
 ## Start here
 
@@ -56,6 +56,8 @@ This downloads the project's public root certificate and adds it to the computer
 | --- | --- |
 | See my fleet at a glance | **Overview** |
 | Choose which characters have previews | **Clients** |
+| Authorize characters, review permissions or check online status | [**EVE ESI → Auth**](#connect-characters-to-eve-esi) (Light/Dark) |
+| Review or export skills and training queues | [**EVE ESI → Skills**](#skills-and-training-queues) (Light/Dark) |
 | Create thumbnails for other applications | **Clients > Other applications > Add application** (Light/Dark) |
 | Dock thumbnails into reusable screen areas | **Regions** (Light/Dark) |
 | Cycle through EVE login screens | **Switching & hotkeys > Global shortcuts > Cycle login clients** (Light/Dark) |
@@ -141,6 +143,49 @@ In Light or Dark, open **Clients > Other applications > Add application**. Click
 All running instances of that executable receive thumbnails, labelled by process name and process ID (PID). The application selection is saved in the active profile. Instance positions and visibility use the current PID, so they do not carry over when an application restarts with a different PID. Use **Remove** to stop its previews.
 
 Applications must have a main window to preview; background-only processes are not listed. EVE clients are discovered automatically. FPS limiting, audio muting, CPU placement and thumbnail augments apply only to EVE clients, identified by their executable (`exefile.exe`).
+
+## Connect characters to EVE ESI
+
+Sign-in is optional. Previews, cycling and log-based Augments work without it.
+
+1. Open **EVE ESI → Auth** in Light or Dark. **Recommended** starts with [30 permissions](src/docs/ai/esi.md#recommended-permissions) for character status, implants, training, hunting, fleets, fittings, assets, mining and structures. These include permission to change fleets, waypoints and saved fittings. Choose **Custom permissions** to review or edit the list, use **Online status only**, or **Select all** for all 75 permissions.
+2. Select **Log in with EVE Online**. The default uses your regular browser session. Enter your password and any verification code only on `https://login.eveonline.com/`. Check the account, choose a character and review the permissions before authorizing.
+3. Choose **Add another character** to keep going with the same permissions. Each character is saved immediately. In a regular window, **EVE account** opens EVE in a separate tab to change accounts. In a private window, **Switch account** opens a fresh private session. **Done** or **End sign-in** finishes the batch.
+4. Search the list by character name or ID. **Permissions** shows the actual grant and renewal details. **Check online status** is available with the online permission. ESI can cache the result for about a minute. This version makes no in-game changes.
+
+**Private window** is optional and starts unchecked. Turn it on to keep accounts separate in Edge, Chrome, Firefox, Brave or Vivaldi. Check the private browsing indicator and close each window when finished.
+
+Large custom selections such as **Select all** open an extra page before authorization. Use **1. Sign in to EVE**, complete verification, check **Logged in as**, then close just the EVE tab with **Ctrl+W**. Return to **2. Choose character**. You only select the character once.
+
+**Already connected** offers **Replace** to save the new permissions for that character without signing in again. **Choose another character** keeps the existing connection.
+
+Under **Previews & layout → Title & highlight → System and ship**, choose **Show system name**, **Show ship type** or both. Together they appear as **Jita · Raven**. The ship label is off by default and needs the current ship permission included in **Recommended**. It shows the hull type. Unknown values stay blank.
+
+Eve-O checks location every 10 seconds for authorized clients that need the system label, ship updates or undock warnings. Local and game logs can also provide system changes. With the ship label enabled, Eve-O checks each hull when the client first appears and on undock. Once a minute, it also checks the foreground EVE client for ship changes in space.
+
+Enable **EVE ESI → Alerts → Warn on undock with training or special implants** for a Windows notification when a pilot leaves a station or player structure. Training means at least two standard +4 or +5 attribute implants. A separate warning names special sets such as Amulet or Snake when at least two slots belong to the same family. The first location establishes whether the pilot is docked. A short docking between checks can be missed, and ESI can cache implants for two minutes.
+
+Warnings are off by default and require both location and implant access. For an existing character missing either, use **Reconnect** and include `esi-location.read_location.v1` and `esi-clones.read_implants.v1`.
+
+Connections apply across gameplay profiles and renew automatically. **Reconnect** starts with that character's existing permissions. Use it to change the selection or recover revoked access. **Disconnect** forgets the character in this database, including other sessions sharing it. To revoke access at EVE, remove the grant from [EVE's authorized applications](https://developers.eveonline.com/authorized-apps). Review older grants there as well when reducing permissions.
+
+**Protect the folder.** Refresh credentials are encrypted for this Windows machine in `Esi.sqlite` next to the global settings. Any account on this PC that can read the database can decrypt the credentials. Only give trusted accounts access to that folder and its backups. Shared test sessions need the same writable portable directory. Each user's Local AppData location is separate. Profile JSON exports contain no tokens. Sign in again on a different computer.
+
+### Skills and training queues
+
+On **Auth**, click the time remaining beside a character to open **Skills** for that pilot. The countdown runs to the end of the entire queue. It appears only when training is active and ESI reports a usable end time. For an empty or paused queue, open **EVE ESI → Skills** directly and choose the character.
+
+Pick a group or search across groups by skill name or ID. Filter for trained, untrained or queued skills. Hover over a skill to see its trained level, active level and skill points. The queue is read-only. Make changes in EVE Online.
+
+While visible, **Auth** checks eligible characters every five minutes and **Skills** checks the selected pilot every minute. The countdown updates locally between checks. **Refresh** can return cached data. Completed levels may take until your next EVE login to appear in the catalogue.
+
+**Recommended** includes both permissions. If a character is missing skills or the queue, use **Auth → Reconnect** and enable `esi-skills.read_skills.v1` for skills or `esi-skills.read_skillqueue.v1` for the queue. You can grant either independently.
+
+**Export** saves the selected pilot's skills and current training queue. **Export all** combines connected pilots in one [JSON file](src/docs/ai/esi.md#skills-json-export), even when they are offline. In **Save As**, choose a location outside the app's Profiles folder.
+
+Both actions include skill point totals and every skill ESI reports, including injected skills at level zero. Search and filters have no effect. Each skill includes its ID, trained and active levels, points, and its name and group when known. Eve-O skips pilots whose skills it cannot read. If every pilot is skipped, the destination stays untouched.
+
+The queue keeps paused training and excludes completed levels. An empty `TrainingQueue` array (`[]`) means nothing remains. If queue access is missing or the queue request fails, Eve-O still saves the skills, sets `TrainingQueue` to `null` and names the affected pilots.
 
 ## Thumbnail augments
 
@@ -317,10 +362,12 @@ Select **Save character settings** to apply, or **Discard character edits** to u
 | A setting did not save | Look for Apply, validation feedback or Retry; confirm the active profile |
 | The application asks for a runtime | Install the [.NET 11 Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) |
 | Settings disappeared after moving or updating | Check both the portable and Local AppData storage locations above |
+| Windows cannot open EVE sign-in port 37268 | For error 10048, finish any other EVE-O sign-in on this PC. For 10013, Windows may have reserved the port or another app may have exclusive access. Report the code and app version if it persists. |
+| EVE shows the wrong account | Leave the picker without authorizing. Choose **End sign-in**, check **Private window** and start again. If already in private mode, **Restart sign-in** opens a fresh private window. Check the account and character before approving. |
+| EVE says the login session expired | Choose **Restart sign-in** in **EVE ESI → Auth**, then **1. Sign in to EVE**. Complete verification on EVE. When EVE shows **Logged in as**, check the username and close just that tab with **Ctrl+W**. Select **2. Choose character** on the recovery page. Earlier connections stay saved. |
+| Sign-in finishes but the character needs attention | Check folder permissions and system time. Use **Reconnect** if the authorization was revoked or the database came from another PC. |
 
 For help, [pop into Discord and say hi](https://discord.gg/HzQHBtTEcB). To [report a bug](https://github.com/EveOPlus/eve-o-preview/issues), include the version from **Help & about**, steps to reproduce, theme, number of clients and relevant display settings. The included **Launch Eve-O Preview with Verbose Logging.cmd** can collect more detail. Review logs before sharing them because they can contain character names and local paths.
-
-ESI character login is not available yet. Log-based combat statistics, simulation and thumbnail configuration are available in Augments.
 
 ## Say thanks in New Eden
 
@@ -347,3 +394,5 @@ Maintained by **Aura Asuna**. Created by **StinkRay**, with thanks to previous m
 Copyright © 2026 Aura Asuna. Distributed under [GNU GPLv3](src/Eve-O-Preview/LICENSE.txt), without warranty. Commits prior to `b8b25d9` may still be used under MIT; subsequent commits are provided under GPLv3.
 
 EVE Online and its associated names, logos, artwork and characters are the intellectual property of Fenris Creations (FC). EVE-O Preview is an independent project and is not affiliated with or endorsed by Fenris Creations (FC). All other trademarks belong to their respective owners.
+
+The [official EVE SSO button](https://developers.eveonline.com/docs/services/sso/#log-in-with-eve-online-buttons) retains the [developer license](https://developers.eveonline.com/license-agreement) notice. © 2014 CCP hf. All rights reserved. "EVE", "EVE Online", "CCP", and all related logos and images are trademarks or registered trademarks of CCP hf.

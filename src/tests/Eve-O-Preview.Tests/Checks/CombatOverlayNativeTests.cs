@@ -254,6 +254,25 @@ public sealed class CombatOverlayNativeTests(ITestOutputHelper output)
                 Assert.Empty(Scene().Stats); Assert.Empty(SecondScene().Stats);
                 Assert.Empty(logs.ReadLogs().RecentEntries);
                 Assert.Equal("Jita", Scene().Subtitle); Assert.Equal("Jita", logs.CurrentSystems.GetSystem("Simulation Pilot"));
+                // A ship change updates just that pilot's subtitle even with simulation and logging off.
+                int beforeShipUpdates = registrations;
+                var original = preferences.CombatLogs.DefaultOverlay;
+                preferences.SetCombatLogs(preferences.CombatLogs with { DefaultOverlay = original with { ShipType = true } });
+                TestAvalonia.Pump();
+                Assert.Equal("Jita", Scene().Subtitle);
+                logs.SetShipType("Simulation Pilot", "Raven");
+                TestAvalonia.PumpUntil(() => Scene().Subtitle == "Jita · Raven");
+                Assert.Equal("Amarr", SecondScene().Subtitle);
+                logs.SetShipType("Simulation Pilot", "Drake");
+                TestAvalonia.PumpUntil(() => Scene().Subtitle == "Jita · Drake");
+                preferences.SetCombatLogs(preferences.CombatLogs with { DefaultOverlay = original with { SolarSystem = false, ShipType = true } });
+                TestAvalonia.PumpUntil(() => Scene().Subtitle == "Drake");
+                Assert.Empty(SecondScene().Subtitle);
+                logs.SetShipType("Simulation Pilot", null);
+                TestAvalonia.PumpUntil(() => Scene().Subtitle == "");
+                preferences.SetCombatLogs(preferences.CombatLogs with { DefaultOverlay = original });
+                TestAvalonia.PumpUntil(() => Scene().Subtitle == "Jita");
+                Assert.Equal(beforeShipUpdates, registrations);
                 Assert.False(File.Exists(Path.Combine(root, "logs.db"))); // Simulation never starts storage while logs are disabled.
                 Assert.Equal(client.Handle, GetActiveWindow()); Assert.Equal(foreground, GetForegroundWindow());
                 // A view still holding the Spanish OS title must receive the same saved

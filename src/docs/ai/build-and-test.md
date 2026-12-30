@@ -27,6 +27,32 @@ takes priority over an optional SDK extracted into the ignored root `.dotnet`
 folder. For a local-only SDK, set `$env:DOTNET_ROOT = (Resolve-Path ..\.dotnet).Path`
 from `src` before starting framework-dependent executables and test workers.
 
+## Visual Studio 2026 debugging
+
+Open `EVE-O-Preview.sln`, set **Eve-O-Preview** as the startup project, select
+**Debug | Any CPU** and press **F5** or **Ctrl+F5**. The host runs as x64.
+Install **Desktop development with C++** with the x64 tools and Windows SDK
+for Robin's native build. No separate publish step is needed.
+
+The [host project](../../Eve-O-Preview/Eve-O-Preview.csproj) builds Robin as a
+Release win-x64 NativeAOT shared library while the host stays in Debug.
+`CompileDebugRobin` runs the SDK's native publish step for Robin alone under
+the host's intermediate directory. `CopyDebugRobin` puts only the native
+`Eve-O-Preview.Robin.dll` beside `bin/net11.0-windows/EVE-O Preview.exe`.
+The solution's ordinary Robin build produces a managed DLL with the same name.
+Keep its output and restore separate from the native build.
+
+Visual Studio tracks Robin sources and project inputs even when building only
+the startup project. A Robin edit triggers native compilation, a missing app
+copy is restored from the intermediate output, and unchanged builds reuse it.
+If native compilation fails, fix the build error before launching. For a client
+that already loaded Robin, [restart that client](robin.md#injection-and-ownership-lifecycle)
+to test a new binary. Restarting the host alone reuses the loaded module.
+
+Command-line Debug builds and tests keep the managed-only default. Add
+`-p:BuildDebugRobin=true` to the app build below to exercise the same native
+step. Release builds and the release packager are independent.
+
 ## Routine commands
 
 ```powershell
@@ -87,6 +113,7 @@ Read the [test README](../../tests/Eve-O-Preview.Tests/README.md),
 | Area | Current coverage |
 | --- | --- |
 | Workspace/configuration | Production Autofac graph, all three themes, preferences, profile clone/rename/load rollback, JSON import/export with temporary files and simulated pickers, draft guards, resize persistence, localization, fractional font/outline rendering and grouped Apply. |
+| [ESI](esi.md#validation) | Synthetic signed tokens, loopback HTTP, scoped consent, machine DPAPI and SQLite, independent session objects, rotation, cache, rate limits, skills, queue timing, location and ship refresh, implant warnings and modern workspace integration. Real consent, training updates, EVE undocks, Windows notification delivery and separate Windows accounts need live validation. |
 | Lifetime | Visible startup, minimize and close to tray, restore without restarting services, Exit, overlapping stop/save, blocked diagnostics, query/cancel/confirmed session messages through workspace and Avalonia message HWND. No actual Windows shutdown. |
 | Thumbnail/input | Nonactivation, immediate focus requests, MRU/z-order recovery, menu order/palettes/second click, live/static views, individual/group resize, shared aspect lock, single-client ratio reset, profile size persistence, hover, resize/move snap/breakaway, synthetic DPI transitions and retained DWM relationships. |
 | Graphics | Historical glyph reference pixels, border geometry, retained resources, alerts, changed-scene uploads, fallback and injected device-loss recovery. Interactive readback separately verifies compositor order/opacity. |
@@ -176,7 +203,8 @@ $validation.ExitCode
 ```
 
 `--validate-workspace` resolves the production graph against an isolated temporary
-profile, checks the native tray adapter and opens, renders and closes the workspace.
+profile, checks the native tray adapter and renders the workspace and EVE ESI
+page with bundled SSO artwork. It does not launch a browser.
 `--validate-desktop` runs the Avalonia loop with isolated settings, theme captures,
 SQLite and owned synthetic source/live/static previews. It checks normal startup
 state and, when Explorer is present, tray registration via `Shell_NotifyIconGetRect`.
@@ -187,9 +215,9 @@ or injects games or changes personal profiles. Use `Start-Process -Wait` for Win
 because direct PowerShell invocation can return before validation finishes.
 
 Inspect resolved dependencies and the fresh package; development output with loose
-DLLs is not standalone validation. Robin remains an adjacent native DLL with the
-same loading/IPC ABI. A managed app build does not produce it. Follow the
-[Robin guide](robin.md) when its native toolchain/rebuild is needed.
+DLLs is not standalone validation. Standalone app publishing leaves the adjacent
+native Robin DLL to a separate [Robin build](robin.md#build-and-process-boundary).
+The [Visual Studio Debug build](#visual-studio-2026-debugging) stages it automatically.
 
 The manifest declares PerMonitorV2, asInvoker and uiAccess=false. Startup -v/--verbose
 writes rolling logs relative to the working directory, with daily/10MiB rollover

@@ -265,14 +265,24 @@ namespace EveOPreview.Configuration.Implementation
             return _profiles.CreateProfile(name, json);
         }
 
-        public Task ExportProfileAsync(string path)
+        internal static string JsonExportPath(string path, IProfileManager profiles, ApplicationPreferences preferences)
         {
             path = Path.GetFullPath(path);
             ProfileFileName(path);
-            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_profiles.ProfileRootDirectory));
-            if (path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || (_preferences != null && path.Equals(Path.GetFullPath(_preferences.FilePath), StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException("Invalid profile export destination.");
+            if (profiles != null)
+            {
+                string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(profiles.ProfileRootDirectory));
+                if (path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Invalid export destination.");
+            }
+            if (preferences != null && path.Equals(Path.GetFullPath(preferences.FilePath), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Invalid export destination.");
+            return path;
+        }
+
+        public Task ExportProfileAsync(string path)
+        {
+            path = JsonExportPath(path, _profiles, _preferences);
 
             // Snapshot on the owner thread, including a fresh Default and live layout changes.
             // A slow destination must not hold up ordinary saves or the workspace.

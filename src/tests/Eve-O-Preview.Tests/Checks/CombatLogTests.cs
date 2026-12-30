@@ -394,6 +394,87 @@ public sealed class CombatLogTests
     }
 
     [Fact]
+    public void EsiLocationsAdvanceWithoutDuplicateNotificationsAndRestoreNewestLog()
+    {
+        var systems = new CharacterSystemCache();
+        systems.Observe("Pilot One", "Jita", Now, 30000142);
+        int changes = 0;
+        systems.Changed += () => changes++;
+        Assert.True(systems.ObserveEsi("PILOT ONE", 30002187, "Amarr", Now.AddSeconds(10)));
+        Assert.False(systems.ObserveEsi("Pilot One", 30002187, "Amarr", Now.AddSeconds(20)));
+        Assert.Equal(Now.AddSeconds(20), systems.GetFallback("Pilot One")?.ObservedAt);
+        Assert.False(systems.ObserveEsi("Pilot One", 30000142, "Jita", Now.AddSeconds(15)));
+        systems.Observe("Pilot One", "Dodixie", Now.AddSeconds(12));
+        systems.Observe("Pilot One", "Jita", Now.AddSeconds(4));
+        Assert.Equal("Amarr", systems.GetSystem("Pilot One"));
+        Assert.Equal(1, changes);
+        Assert.True(systems.ForgetFallback("pilot one"));
+        Assert.Equal("Dodixie", systems.GetSystem("Pilot One"));
+        Assert.False(systems.ForgetFallback("Pilot One"));
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public void LogDuringLocationRequestWinsAndLaterEsiCanUpdateItAgain()
+    {
+        var systems = new CharacterSystemCache();
+        Assert.True(systems.ObserveEsi("Pilot", 30000142, "Jita", Now));
+        var started = Now.AddSeconds(10);
+        var jumped = started.AddSeconds(1);
+        systems.Observe("Pilot", "Amarr", jumped, 30002187);
+        Assert.False(systems.ObserveEsi("Pilot", 30000142, "Jita", started));
+        Assert.False(systems.ObserveEsi("Pilot", 30000142, "Jita", jumped));
+        Assert.Null(systems.GetFallback("Pilot"));
+        Assert.Equal("Amarr", systems.GetSystem("Pilot"));
+        Assert.False(systems.ObserveEsi("Pilot", 30002187, "Amarr", jumped.AddSeconds(10)));
+        Assert.True(systems.ObserveEsi("Pilot", 30000142, "Jita", jumped.AddSeconds(20)));
+        Assert.True(systems.ForgetFallback("Pilot"));
+        Assert.Equal("Amarr", systems.GetSystem("Pilot"));
+        Assert.True(systems.ObserveEsi("Other", 30000142, "Jita", Now));
+        Assert.True(systems.ForgetFallback("Other"));
+        Assert.Null(systems.GetSystem("Other"));
+    }
+
+    [Fact]
+    public async Task EsiOverridesOlderDisplayedLocationWithoutChangingStoredLogOrJumpCounts()
+    {
+        using var folder = new TempFolder();
+        using var logger = new LoggerConfiguration().CreateLogger();
+        string path = Path.Combine(folder.Path, "combat.db");
+        var header = new LogHeader("Pilot One", "Local");
+        var entry = EveLogParser.Parse("[ 2026.09.13 12:00:00 ] EVE System > Channel changed to Local : Jita",
+            header, true, Catalog(), new HashSet<string>());
+        using (var store = new CombatLogStore(path, Now))
+            store.Commit(new("local", new("source", 0, 100, "utf-8", ""), header), [new(0, entry)]);
+
+        var preferences = new ApplicationPreferences(Path.Combine(folder.Path, "settings.json"), logger);
+        preferences.SetCombatLogs(new() { Enabled = false, Directory = folder.Path });
+        var observed = Now.AddSeconds(10);
+        var service = new CombatLogService(preferences, null, logger, path, Catalog(), () => observed);
+        try
+        {
+            await WaitFor(service, snapshot => snapshot.Characters.Any(c => c.SolarSystem == "Jita"));
+            var original = Assert.Single(service.ReadLogs().Characters);
+            Assert.True(service.CurrentSystems.ObserveEsi("Pilot One", 30002187, "Amarr", observed));
+            service.RefreshSystemDisplay();
+            await WaitFor(service, snapshot => snapshot.Characters.Any(c => c.SolarSystem == "Amarr"));
+            var current = Assert.Single(service.ReadLogs().Characters);
+            Assert.Equal(30002187L, current.SolarSystemId);
+            Assert.Equal(observed, current.LocationObservedAt);
+            Assert.Equal(original.Activity.SystemChanges, current.Activity.SystemChanges);
+            Assert.Equal(original.Activity.UniqueSystems, current.Activity.UniqueSystems);
+            Assert.True(service.CurrentSystems.ForgetFallback("Pilot One"));
+            service.RefreshSystemDisplay();
+            await WaitFor(service, snapshot => snapshot.Characters.Any(c => c.SolarSystem == "Jita"));
+            Assert.Equal(Now, Assert.Single(service.ReadLogs().Characters).LocationObservedAt);
+        }
+        finally { service.Dispose(); await service.Completion.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken); }
+        using var reopened = new CombatLogStore(path, observed);
+        var saved = Assert.Single(reopened.Snapshot(observed, 10, "", "", new Dictionary<string, long?>()).Characters);
+        Assert.Equal("Jita", saved.SolarSystem);
+    }
+
+    [Fact]
     public void AutomaticFolderUsesRedirectedDocumentsThenConventionalFallback()
     {
         using var folder = new TempFolder();
@@ -565,8 +646,8 @@ public sealed class CombatLogTests
         var preferences = new ApplicationPreferences(path, logger);
         var appearance = CombatAppearance.Preset("Classic") with { IncomingColor = "#FF0000" };
         var options = new LogOverlayOptions(true, true, true) { Advanced = true, CustomAppearance = appearance, Repairs = true, DamageEvents = true,
-            SystemColor = "#55BBDD", SystemPlacement = SubtitlePlacement.Right, SystemFontSize = 19 };
-        preferences.SetCombatLogs(new() { Enabled = true, DefaultOverlay = options, Overlays = new Dictionary<string, LogOverlayOptions> { ["EVE - Pilot One"] = options with { FontSize = 20 } } });
+            SystemColor = "#55BBDD", SystemPlacement = SubtitlePlacement.Right, SystemFontSize = 19, ShipType = true };
+        preferences.SetCombatLogs(new() { Enabled = true, DefaultOverlay = options, Overlays = new Dictionary<string, LogOverlayOptions> { ["EVE - Pilot One"] = options with { FontSize = 20, ShipType = false } } });
         preferences.SetTheme("Light");
         var loaded = new ApplicationPreferences(path, logger);
         Assert.True(loaded.CombatLogs.Enabled); Assert.Equal(20, loaded.CombatLogs.Overlays["EVE - Pilot One"].FontSize);
@@ -574,6 +655,8 @@ public sealed class CombatLogTests
         Assert.Equal("#55BBDD", loaded.CombatLogs.DefaultOverlay.GetAppearance().SystemColor);
         Assert.Equal(SubtitlePlacement.Right, loaded.CombatLogs.DefaultOverlay.SystemPlacement);
         Assert.Equal(19f, loaded.CombatLogs.DefaultOverlay.SystemFontSize);
+        Assert.True(loaded.CombatLogs.DefaultOverlay.ShipType);
+        Assert.False(loaded.CombatLogs.Overlays["EVE - Pilot One"].ShipType);
         Assert.Throws<ArgumentException>(() => loaded.SetCombatLogs(loaded.CombatLogs with { DefaultOverlay = options with { SystemFontSize = float.NaN } }));
         Assert.Equal("#55BBDD", (loaded.CombatLogs.DefaultOverlay with { Advanced = false, Preset = "Minimal" }).GetAppearance().SystemColor);
         Assert.Throws<ArgumentException>(() => loaded.SetCombatLogs(loaded.CombatLogs with { DefaultOverlay = options with { SystemColor = "invalid" } }));

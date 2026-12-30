@@ -295,6 +295,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
             nav.Children.Add(Text("WORKSPACE", 9, _theme.Muted, true, margin: new Thickness(12, 0, 0, 10)));
             AddNav(nav, "Overview", "Overview", "overview");
             AddNav(nav, "Clients", "Clients", "clients");
+            if (_modules.FirstOrDefault(module => module.Id == "Characters") is { } characters)
+                AddNav(nav, characters.Id, characters.Title, "character");
             AddNav(nav, "Previews", "Previews & layout", "preview");
             if (_modules.FirstOrDefault(module => module.Id == "Dps") is { } augments)
                 AddNav(nav, augments.Id, augments.Title, "chart");
@@ -557,7 +559,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         var block = new StackPanel { Spacing = 5, Margin = new Thickness(0, 0, 0, 4) };
         if (eyebrow is not null) block.Children.Add(Text(eyebrow.ToUpperInvariant(), 10, _theme.Accent, true));
         block.Children.Add(Text(title, 24, _theme.Text, true));
-        block.Children.Add(Text(description, 13, _theme.Muted));
+        if (description.Length > 0) block.Children.Add(Text(description, 13, _theme.Muted));
         _page.Children.Add(block);
     }
 

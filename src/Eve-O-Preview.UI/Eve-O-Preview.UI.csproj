@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <Version>11.0.0.6</Version>
+    <Version>11.0.0.7</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -10,6 +10,7 @@
     <ProjectReference Include="..\Eve-O-Preview.Preview\Eve-O-Preview.Preview.csproj" />
     <EmbeddedResource Include="Localization/*.json" WithCulture="false" LogicalName="EveOPreview.UI.Localization.%(Filename)%(Extension)" />
     <AvaloniaResource Include="Assets/EvePartner.png" />
+    <AvaloniaResource Include="Assets/eve-sso-login-black-large.png" />
     <AvaloniaResource Include="Assets/EveOPreviewSilver.png" />
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.2.2" />

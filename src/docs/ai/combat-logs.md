@@ -36,11 +36,11 @@ ID remains `Dps` for compatibility with the reserved workspace extension route.
    preset styling and retains saved Advanced colours/symbols. Changing presets
    resets the appearance as before. Hiding alpha preserves the icon preference.
    Location and repair visibility are independent. **Previews & layout → Title &
-   highlight → Current solar system** owns system visibility, colour, relative
-   placement and size, applying edits to the defaults and existing per-client
+   highlight → System and ship** owns independent system and hull visibility,
+   shared colour, relative placement and size. Edits apply to defaults and per-client
    entries without changing their combat customisations. Below the title and
    inherited title size remain the defaults; no placeholder is drawn until known.
-   Combat theme/mode changes retain system appearance. Nullable `SystemColor`
+   Combat theme changes retain subtitle appearance. Nullable `SystemColor`
    preserves older appearance colours until edited; nullable `SystemFontSize`
    inherits the title size. These settings retain the existing global log-settings
    persistence route behind the preview editor's normal draft/Apply controls.
@@ -259,10 +259,13 @@ flowchart LR
   augments and future audible/animated alerts. Ending the run disposes the copy,
   restores real snapshots and restores any still-current real transient event.
 - `CharacterSystemCache` is a shared singleton independent of combat totals.
-  `Observe` accepts a character, system name and observation time; `GetSystem`
-  returns the latest name. Old replay cannot regress it. Log snapshots seed it,
-  reset/disabled ingestion does not erase it, and future ESI can use the same
-  update path. Its change event updates thumbnails without requiring combat.
+  `Observe` records the most recent log system. `ObserveEsi` accepts a newer
+  [location observation](esi.md#location-and-undocking) from a live authorized
+  character. A log wins timestamp ties and returns when ESI tracking ends.
+  Resetting totals and disabling ingestion preserve system knowledge. The
+  service projects ESI locations onto existing real rows only. They never enter
+  simulation, log history or travel totals. The optional hull label lives only
+  in memory and emits `ShipTypeChanged` when it changes.
 - `ThumbnailManager.CombatLogs` coalesces events onto its owning dispatcher and
   updates retained stats. Its finite expiry timer never reads EVE files. The
   worker clock also schedules the Local-tail fallback described below.
@@ -334,9 +337,9 @@ for NPC missiles, fixed-damage modules, alias ambiguity and evidence metadata.
 
 ### Future ESI ammunition cache
 
-FEAT-020 in the [feature backlog](feature-backlog.md) records a future investigation
-after authenticated ESI integration: determine whether ESI can identify currently
-loaded ammunition, then cache confirmed values until a reload message invalidates
+FEAT-020 in the [feature backlog](feature-backlog.md) asks whether the
+[authenticated ESI client](esi.md) could identify currently loaded ammunition
+and cache confirmed values until a reload message invalidates
 them. A live reload check produced `Loading the Projectile Ammo into the Projectile
 Weapon`, which supplies a refresh trigger but no exact ammo name. Verify endpoint
 coverage, module association, response freshness and cache/rate limits before
@@ -388,7 +391,7 @@ startup using isolated configuration.
 
 The opt-in live harness uses real EVE windows/logs with isolated application
 settings and history. Its simulated events exercise production notifications,
-temporary overview totals, system subtitles, damage/repair icons, blinking and
+temporary overview totals, system and ship subtitles, damage/repair icons, blinking and
 font overrides. Check that Stop/expiry restores real totals, simulation entries
 are never persisted, and focus/DWM registrations remain unchanged. Simulated
 combat does not establish live gameplay or client disk-flush latency.
@@ -439,7 +442,7 @@ Acceptance criteria:
 6. Use a binary NPC/Player breakdown, matching known NPC names and treating other
    targets as Player. Keep that classification policy distinct from ID resolution.
 7. Modern workspace provides real totals, source breakdown, status and settings;
-   per-title overlay choices include incoming/outgoing DPS and last-known system.
+   per-title overlay choices include incoming/outgoing DPS, last-known system and optional hull type.
    Telemetry changes only retained graphics, not DWM lifetime, z-order or focus.
 8. Automated checks exercise synthetic concurrent writes, restart, rotation,
    partial entries, classification, timestamp ordering, settings and actual UI

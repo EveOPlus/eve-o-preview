@@ -8,6 +8,10 @@ public sealed record CombatOverlayEvent(ParsedLogEntry Entry, bool Simulated = f
 /// <summary>Pure presentation, shared by the settings preview and real thumbnail.</summary>
 public static class CombatOverlayFormatter
 {
+    public static string Subtitle(string? system, string? shipType) =>
+        string.IsNullOrWhiteSpace(system) ? shipType ?? "" :
+        string.IsNullOrWhiteSpace(shipType) ? system : $"{system} · {shipType}";
+
     /// <summary>Show every enabled appearance item together, independently of the selected simulation scenario.</summary>
     public static IReadOnlyList<OverlayStat> AppearanceSample(CombatSimulation request, CombatSimulationCatalog catalog,
         LogOverlayOptions options, int windowSeconds)

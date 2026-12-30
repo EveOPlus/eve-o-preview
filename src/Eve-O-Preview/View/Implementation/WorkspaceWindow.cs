@@ -13,6 +13,7 @@ using EveOPreview.Configuration.Interface;
 using EveOPreview.Configuration.Model;
 using EveOPreview.Mediator.Messages;
 using EveOPreview.UI;
+using EveOPreview.Services.Esi;
 using EveOPreview.Services.Interop;
 using MediatR;
 using Serilog;
@@ -28,6 +29,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     private readonly WorkspaceView _workspace;
     private readonly ApplicationPreferences _preferences;
     private readonly WindowsSessionLifetime _windowsSession;
+    private readonly IImplantWarningSource _implantWarnings;
     private Action _exitApplication;
     private bool _refreshPending, _applyingTitleBarTheme, _started, _disposed, _sessionEnding;
     private bool? _legacyLayout;
@@ -42,7 +44,8 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         IConfigurationStorage storage, IThumbnailConfiguration configuration, IProfileManager profiles,
         ApplicationPreferences preferences, IWorkspacePortraitProvider portraits, IWorkspacePreviewCapture previewCapture = null,
         EveOPreview.Services.Implementation.CharacterIdentityCache characters = null,
-        EveOPreview.Services.IThumbnailManager thumbnails = null, IWorkspaceCombatLogs combatLogs = null, IWorkspaceStaticData staticData = null)
+        EveOPreview.Services.IThumbnailManager thumbnails = null, IWorkspaceCombatLogs combatLogs = null,
+        IWorkspaceStaticData staticData = null, IWorkspaceEsi esi = null, IImplantWarningSource implantWarnings = null)
     {
         _lifetime = lifetime;
         _preferences = preferences;
@@ -50,10 +53,14 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = LoadIcon();
         Backend = new WindowsWorkspaceBackend(this, this, mediator, storage, configuration, profiles, preferences, logger, portraits, previewCapture, characters, thumbnails, combatLogs, staticData);
-        _workspace = new WorkspaceView(Backend, combatLogs is null
-            ? new[] { RegionsView.CreateModule() } : new[] { CombatLogView.CreateModule(), RegionsView.CreateModule() });
+        var modules = new List<WorkspaceModule> { RegionsView.CreateModule() };
+        if (combatLogs != null) modules.Add(CombatLogView.CreateModule());
+        if (esi != null) modules.Add(EsiView.CreateModule(esi));
+        _workspace = new WorkspaceView(Backend, modules);
         Content = _workspace;
         _windowsSession = new WindowsSessionLifetime(EndWindowsSession, logger);
+        _implantWarnings = implantWarnings;
+        if (_implantWarnings != null) _implantWarnings.ImplantWarning += ReportImplants;
         var menu = new NativeMenu();
         AddMenu(menu, "Open EVE-O Preview", RestoreWorkspace);
         AddMenu(menu, "Hide / show previews", () => ToggleHideAllActiveClients?.Invoke());
@@ -97,6 +104,13 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
         };
         Closed += (_, _) => Dispose();
     }
+
+    private void ReportImplants(string character, bool training, string[] specialSets) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_disposed && !_sessionEnding && _preferences.WarnOnTrainingImplants && _preferences.Theme != "Legacy")
+                ImplantNotification.Show(SessionMessageWindow, _preferences.UiLanguage, character, training, specialSets);
+        });
 
     private static WindowIcon LoadIcon()
     {
@@ -216,6 +230,7 @@ public sealed class WorkspaceWindow : Window, IMainFormView, IAsyncSettingsView,
     {
         if (_disposed) return;
         _disposed = true;
+        if (_implantWarnings != null) _implantWarnings.ImplantWarning -= ReportImplants;
         if (Avalonia.Application.Current is { } app) TrayIcon.GetIcons(app)?.Remove(_tray);
         _tray?.Dispose();
         _windowsSession?.Dispose();

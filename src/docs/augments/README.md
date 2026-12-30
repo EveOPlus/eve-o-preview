@@ -1,6 +1,6 @@
 # Thumbnail augments
 
-Augments adds damage, repairs and the current solar system to EVE-O Preview
+Augments adds damage, repairs, the current system and the ship type to EVE-O Preview
 thumbnails. It is available in the Light and Dark themes. These graphics appear
 on thumbnails; they do not cover the EVE client window.
 
@@ -53,12 +53,20 @@ Simple mode provides three themes:
 | Damage colours | Alpha + DPS | Text follows the identified damage type, with damage icons |
 | Minimal | DPS only | Compact display; damage icons appear if alpha is enabled |
 
-The known system name appears below the character name by default. Configure it
-under **Previews & layout → Title & highlight → Current solar system**. Choose
-Below, Above, Left or Right relative to the title, a separate font size or **Use
-title size**, and its colour. Apply changes to update all thumbnails. Combat
-theme changes preserve these settings. Nothing appears on a live thumbnail until
-its system is known; the settings sample uses Jita when no system is available.
+The known system name appears below the character name by default. Under
+**Previews & layout → Title & highlight → System and ship**, enable **Show ship
+type** to see the hull alone or beside the system, for example **Jita · Raven**.
+Choose Below, Above, Left or Right relative to the title, a separate font size
+or **Use title size**, and a shared colour. Apply changes to update all
+thumbnails. Combat theme changes preserve these settings. The sample can show
+Jita and Raven as examples. Live thumbnails omit missing values.
+
+[Connect the character](../../../README.md#connect-characters-to-eve-esi) to use
+ESI with log reading on or off. Location checks run every 10 seconds. The ship
+label needs the current ship grant. It refreshes on initial display, on a
+detected undock and once a minute for the foreground EVE client. Local and game
+logs can supply system changes without ESI.
+
 Repairs have a separate visibility setting; shield repairs are blue and armour
 repairs are bronze in the defaults.
 
@@ -126,8 +134,8 @@ colours; **Apply changes** saves those drafts.
 ## Position and order
 
 - **Previews & layout → Title & highlight → Title position** places the character
-  title and its system name at any of the nine thumbnail positions. Apply the
-  change with the other title settings. The system's Below/Above/Left/Right
+  title and its subtitle at any of the nine thumbnail positions. Apply the
+  change with the other title settings. The subtitle's Below/Above/Left/Right
   setting remains relative to the title. The compact sample pans to the selected
   position while editing; scroll within it to inspect the rest of the thumbnail.
 - **Thumbnail augments → Advanced → Position & order** places the DPS block at
@@ -135,7 +143,7 @@ colours; **Apply changes** saves those drafts.
   damage and repairs. Incoming and outgoing repairs have separate fixed rows
   when enabled, so one direction cannot replace the other. Hidden DPS
   rows keep their space, so starting or stopping fire does not move other rows.
-- When title and DPS use the same position, the title/system block appears first
+- When title and DPS use the same position, the title/subtitle block appears first
   and DPS follows beneath it. The blocks never draw on top of each other.
   Horizontal offsets adjust each block from its selected edge or centre; vertical
   offsets adjust the block position. When stacked, the DPS vertical offset controls
@@ -228,7 +236,7 @@ expire before a single-repair sample appears. At the default 10-second window,
 a 20-second run shows single then combined repairs; a longer run repeats the cycle.
 One source keeps the ordinary repair cadence. The appearance preview above the simulator always shows all enabled items
 together: both damage directions and alpha values, all three repair types with
-IN/OUT prefixes, and the title/system text. It respects appearance visibility
+IN/OUT prefixes, and the title/subtitle text. It respects appearance visibility
 settings and is independent of the selected simulation scenario.
 
 Repair overlays show **HP repaired per second**, using the same rolling window as

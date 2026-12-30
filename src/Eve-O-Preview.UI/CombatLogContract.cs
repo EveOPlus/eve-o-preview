@@ -132,6 +132,7 @@ public sealed record LogOverlayOptions(bool Incoming = true, bool Outgoing = tru
     public CombatAppearance? CustomAppearance { get; init; }
     // Separate from combat themes; null keeps older saved appearance colours.
     public string? SystemColor { get; init; }
+    public bool ShipType { get; init; }
     public SubtitlePlacement SystemPlacement { get; init; }
     public float? SystemFontSize { get; init; }
     public string? FontFamily { get; init; }
@@ -259,6 +260,9 @@ public interface IWorkspaceCombatLogs
 {
     CombatLogSettings ReadLogSettings();
     CombatLogSnapshot ReadLogs();
+    string? GetKnownSystem(string character) => ReadLogs().Characters.FirstOrDefault(c =>
+        string.Equals(c.Name, character, StringComparison.OrdinalIgnoreCase))?.SolarSystem;
+    string? GetKnownShipType(string character) => null;
     event Action? LogsChanged;
     Task<CommandResult> SaveLogSettingsAsync(CombatLogSettings settings);
     Task<CommandResult> ResetCombatAsync();

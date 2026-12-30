@@ -1,9 +1,11 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.IO.Pipes;
 using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Configuration;
+using EveOPreview.Configuration.Implementation;
 using EveOPreview.Services;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Tests.Infrastructure;
@@ -15,6 +17,45 @@ namespace EveOPreview.Tests.Checks;
 
 public sealed class PipeLifecycleTests
 {
+    [Fact]
+    public void RobinUsesTheHostCopyAndVerifiesCachedFilesAcrossRebuilds()
+    {
+        var folder = Directory.CreateTempSubdirectory("RobinTest-");
+        try
+        {
+            string host = Path.Combine(folder.FullName, "EVE-O Preview.exe");
+            string source = Path.Combine(folder.FullName, "Eve-O-Preview.Robin.dll");
+            string cache = Path.Combine(folder.FullName, "Temp");
+            Serilog.Events.LogEvent diagnostic = null;
+            var sink = Stub.Create<Serilog.Core.ILogEventSink>((_, args) =>
+            {
+                diagnostic = (Serilog.Events.LogEvent)args[0];
+                return null;
+            });
+            using var logger = new LoggerConfiguration().WriteTo.Sink(sink).CreateLogger();
+            var hooks = new HookService(new ThumbnailConfiguration(), logger);
+            Assert.Null(hooks.PrepareRobinLibrary(host, cache));
+            Assert.Equal(source, Assert.IsType<Serilog.Events.ScalarValue>(diagnostic.Properties["RobinPath"]).Value);
+            Assert.False(Directory.Exists(cache));
+
+            File.WriteAllText(source, "first");
+            string first = hooks.PrepareRobinLibrary(host, cache);
+            Assert.Equal("first", File.ReadAllText(first));
+            Assert.Equal(first, hooks.PrepareRobinLibrary(host, cache));
+            File.WriteAllText(source, "second");
+            string second = hooks.PrepareRobinLibrary(host, cache);
+            Assert.NotEqual(first, second);
+            Assert.Equal("first", File.ReadAllText(first));
+            Assert.Equal("second", File.ReadAllText(second));
+
+            File.WriteAllText(second, "corrupt");
+            Assert.Throws<IOException>(() => hooks.PrepareRobinLibrary(host, cache));
+            File.Delete(source);
+            Assert.Null(hooks.PrepareRobinLibrary(host, cache));
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task ReadyPipeReceivesFocusAndPredictionBeforeTheCallerReturns()
     {

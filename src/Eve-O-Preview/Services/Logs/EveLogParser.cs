@@ -33,6 +33,37 @@ public sealed class EveLogCatalog
     public long? FindTypeId(string name) => FindItem(name) is { Id: > 0 } item ? item.Id : null;
     public long? FindSystem(string name) => StaticData?.Build is not null ? StaticData.FindSystem(name)
         : Systems.TryGetValue(name, out long id) ? id : null;
+
+    /// <summary>Display a known system ID even when the optional full SDE is unavailable.</summary>
+    public string? FindSystemName(long id)
+    {
+        if (id <= 0) return null;
+        try
+        {
+            using var record = StaticData?.ReadRecord("mapSolarSystems", id.ToString(CultureInfo.InvariantCulture));
+            if (record is not null && record.RootElement.TryGetProperty("_key", out var key) && key.TryGetInt64(out long system)
+                && system == id && record.RootElement.TryGetProperty("name", out var names)
+                && names.TryGetProperty("en", out var english) && english.GetString() is { } name
+                && !string.IsNullOrWhiteSpace(name)) return name;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or Microsoft.Data.Sqlite.SqliteException
+            or InvalidOperationException or InvalidCastException or ArgumentOutOfRangeException or OverflowException)
+        {
+            // A damaged optional record should not hide the system ID or prevent an offline lookup.
+        }
+
+        // Embedded aliases have no language tags. Avoid a second index for occasional lookups,
+        // and never pick between multiple possible English names by dictionary order.
+        string? result = null;
+        foreach (var (alias, systemId) in Systems)
+        {
+            if (systemId != id || string.IsNullOrWhiteSpace(alias) || alias.Any(c => c is < ' ' or > '~')) continue;
+            if (result is not null) return null;
+            result = alias;
+        }
+        return result;
+    }
+
     public static EveLogCatalog Load(StaticDataService? staticData = null)
     {
         using Stream stream = typeof(EveLogCatalog).Assembly.GetManifestResourceStream("EveOPreview.Resources.LogCatalog.json")

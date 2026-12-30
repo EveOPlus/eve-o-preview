@@ -21,6 +21,7 @@ public sealed class ApplicationPreferences
     private JObject _settings = new();
     public string Theme { get; private set; } = "Dark";
     public string UiLanguage { get; private set; } = "auto";
+    public bool WarnOnTrainingImplants { get; private set; }
     public IReadOnlyList<string> ThumbnailMenuOrder { get; private set; } = ThumbnailMenuActions.DefaultOrder;
     public string ThumbnailMenuTheme { get; private set; } = ThumbnailMenuThemes.FollowApp;
     public string PreviewOverlayRenderer { get; private set; } = "NativeComposition";
@@ -42,6 +43,8 @@ public sealed class ApplicationPreferences
             {
                 _settings = JObject.Parse(File.ReadAllText(path));
                 UiLanguage = WorkspaceLocalization.NormalizePreference(_settings.Value<string>("UiLanguage"));
+                WarnOnTrainingImplants = _settings[nameof(WarnOnTrainingImplants)]?.Type == JTokenType.Boolean
+                    && _settings.Value<bool>(nameof(WarnOnTrainingImplants));
                 var savedTheme = _settings.Value<string>("Theme");
                 if (SettingsVersion >= ExplicitThemeSelectionVersion && IsKnownTheme(savedTheme)) Theme = savedTheme;
                 var menuTheme = _settings.Value<string>("ThumbnailMenuTheme");
@@ -112,6 +115,14 @@ public sealed class ApplicationPreferences
     {
         if (DiagnosticHotkeyPassthrough == enabled) return;
         DiagnosticHotkeyPassthrough = enabled;
+        Changed?.Invoke();
+    }
+
+    public void SetTrainingWarning(bool enabled)
+    {
+        if (WarnOnTrainingImplants == enabled) return;
+        Save(nameof(WarnOnTrainingImplants), enabled);
+        WarnOnTrainingImplants = enabled;
         Changed?.Invoke();
     }
 

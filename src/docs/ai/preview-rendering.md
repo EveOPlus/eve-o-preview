@@ -15,14 +15,16 @@ Native and portable drawing consume the same geometry, without an SVG runtime
 or file reads on frame callbacks. Scene equality includes stats and their style,
 so unchanged updates retain native assets. Alpha/repair expiry uses a finite
 manager timer; log ingestion never enters the compositor or Robin. `OverlayScene.Subtitle`
-holds the plain system name relative to the title, separate from combat rows.
+holds the enabled, known system and ship type relative to the title, separate
+from combat rows. `CombatOverlayFormatter.Subtitle` joins both with a middle dot
+(`Jita · Raven`) and omits the separator when only one value is available.
 `SubtitlePlacement` supports Below (default), Above, Left and Right;
 `SubtitleFontSize` optionally overrides title size. `OverlayScene.TitleLayout`
 positions the combined block at the title offsets using renderer-measured widths.
 Native measurement, drawing and portable previews share that layout. Horizontal
-neighbours do not wrap. System changes invalidate the native title asset; changing
+neighbours do not wrap. Subtitle changes invalidate the native title asset. Changing
 graphics renderer preserves the size and placement. Compatibility graphics draws
-all title/system and stat assets through the same rasterizer. The former
+all title/subtitle and stat assets through the same rasterizer. The former
 `OutlinedLabel` survives only as a test reference for glyph size, colour, outline
 and offset parity.
 The native title asset includes the subtitle in both rasterization and equality;
@@ -53,7 +55,7 @@ blend the title colour and rasterize the wash at the current strength. Only acti
 `CombatLogSettings.FlashOpacityPercent` sets the tint's maximum alpha before this
 intensity is applied, at 0–100% (default 20%). Zero suppresses the wash, and title
 blending remains independent. Fade is the default; explicit Blink choices survive.
-`OverlayLayout.Arrange` positions measured title/system and stats blocks at nine
+`OverlayLayout.Arrange` positions measured title/subtitle and stats blocks at nine
 anchors and stacks matching anchors. Native asset cropping happens after layout,
 so splitting title and stats surfaces cannot remove their collision reservation.
 

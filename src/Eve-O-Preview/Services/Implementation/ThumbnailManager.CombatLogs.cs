@@ -15,6 +15,7 @@ namespace EveOPreview.Services;
 sealed partial class ThumbnailManager
 {
     private CombatLogService _combatLogs;
+    private Esi.EsiPreviewLookup _previewLookup;
     private ApplicationPreferences _logPreferences;
     private Dispatcher _logDispatcher;
     private int _logRefreshQueued;
@@ -26,13 +27,15 @@ sealed partial class ThumbnailManager
     private readonly Dictionary<string, (CombatOverlayEvent Event, DateTimeOffset Until)> _realCombatEvents = new(StringComparer.OrdinalIgnoreCase);
     private int _restoreRealCombat;
 
-    private void InitializeCombatLogs(CombatLogService logs, ApplicationPreferences preferences)
+    private void InitializeCombatLogs(CombatLogService logs, ApplicationPreferences preferences, Esi.EsiPreviewLookup previewLookup)
     {
+        _previewLookup = previewLookup;
         _combatLogs = logs; _logPreferences = preferences; _logDispatcher = Dispatcher.UIThread;
         if (logs is not null)
         {
             logs.LogsChanged += QueueCombatOverlays; logs.CombatEvent += ReceiveCombatEvent; logs.SimulationRequested += SimulateCombatEvent;
             logs.CurrentSystems.Changed += QueueCombatOverlays;
+            logs.ShipTypeChanged += QueueCombatOverlays;
             logs.SimulationEnded += RestoreRealCombat;
             _combatExpiry = new DispatcherTimer(DispatcherPriority.Background);
             _combatExpiry.Tick += (_, _) =>
@@ -42,7 +45,41 @@ sealed partial class ThumbnailManager
                 else ApplyDamageFlashes();
             };
         }
-        if (preferences is not null) preferences.Changed += QueueCombatOverlays;
+        if (preferences is not null) preferences.Changed += OverlayPreferencesChanged;
+    }
+
+    private void OverlayPreferencesChanged()
+    {
+        QueueCombatOverlays();
+        if (_previewLookup != null && !_stopped)
+            _logDispatcher.Post(RefreshPreviewTargets, DispatcherPriority.Background);
+    }
+
+    // Only topology, display settings and start/stop change the set of clients.
+    // Never schedule network work from painting, damage ticks or focus switching.
+    private void RefreshPreviewTargets()
+    {
+        if (_previewLookup == null) return;
+        if (_stopped || _logPreferences?.Theme == "Legacy" || _combatLogs == null || _thumbnailViews == null)
+        {
+            _previewLookup.SetTargets([]);
+            return;
+        }
+        var settings = _combatLogs.ReadLogSettings();
+        bool warn = _logPreferences?.WarnOnTrainingImplants == true;
+        var clients = new List<Esi.EsiPreviewLookup.Target>();
+        foreach (var view in _thumbnailViews.Values)
+        {
+            var title = EveClientTitle.Normalize(view.Title);
+            if (EveClientTitle.CharacterName(title) is not { } name) continue;
+            var options = settings.Overlays.GetValueOrDefault(title) ?? settings.DefaultOverlay;
+            if (!options.SolarSystem && !options.ShipType && !warn) continue;
+            var process = _processMonitor.LookupCachedProcessByWindowHandle(view.Id);
+            if (process?.IsEveClient != true ||
+                !string.Equals(name, EveClientTitle.CharacterName(process.PreviewTitle), StringComparison.OrdinalIgnoreCase)) continue;
+            clients.Add(new(name, view.Id, options.SolarSystem, options.ShipType));
+        }
+        _previewLookup.SetTargets(clients, warn);
     }
 
     private void QueueCombatOverlays()
@@ -138,8 +175,11 @@ sealed partial class ThumbnailManager
         bool available = !_stopped && _logPreferences?.Theme != "Legacy"
             && _processMonitor.LookupCachedProcessByWindowHandle(view.Id)?.IsEveClient == true;
         ApplyDamageFlash(thumbnail, character, settings, DateTimeOffset.UtcNow, available && receiving);
-        thumbnail.SetSystemName(available && options.SolarSystem && name is not null ? _combatLogs.CurrentSystems.GetSystem(name) ?? "" : "",
-            CombatOverlayFormatter.Color(appearance.SystemColor), options.SystemPlacement, options.SystemFontSize);
+        string subtitle = available && name != null ? CombatOverlayFormatter.Subtitle(
+            options.SolarSystem ? _combatLogs.GetKnownSystem(name) : null,
+            options.ShipType ? _combatLogs.GetKnownShipType(name) : null) : "";
+        thumbnail.SetSubtitle(subtitle, CombatOverlayFormatter.Color(appearance.SystemColor),
+            options.SystemPlacement, options.SystemFontSize);
         if (available && receiving && name is not null)
         {
             CombatOverlayEvent Active(string lane) => _combatEvents.TryGetValue(title + "\0" + lane, out var active)
@@ -157,10 +197,11 @@ sealed partial class ThumbnailManager
             _combatLogs.LogsChanged -= QueueCombatOverlays; _combatLogs.CombatEvent -= ReceiveCombatEvent;
             _combatLogs.SimulationRequested -= SimulateCombatEvent;
             _combatLogs.CurrentSystems.Changed -= QueueCombatOverlays;
+            _combatLogs.ShipTypeChanged -= QueueCombatOverlays;
             _combatLogs.SimulationEnded -= RestoreRealCombat;
         }
         _combatExpiry?.Stop(); _pendingCombat.Clear(); _combatEvents.Clear(); _pendingRealCombat.Clear(); _realCombatEvents.Clear();
-        if (_logPreferences is not null) _logPreferences.Changed -= QueueCombatOverlays;
+        if (_logPreferences is not null) _logPreferences.Changed -= OverlayPreferencesChanged;
     }
 
     private void ReceiveCombatEvent(CombatOverlayEvent notification)

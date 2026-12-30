@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Configuration.Implementation;
+using EveOPreview.Services.Esi;
 using EveOPreview.UI;
 using Serilog;
 
@@ -20,7 +21,8 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
 {
     public sealed record KnownCharacter(string Name, long? CharacterId, long? EveUserId,
         DateTimeOffset? CharacterCheckedAt, DateTimeOffset? UserCheckedAt);
-    private static readonly HttpClient SharedClient = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient SharedClient = EsiHttp.CreateClient();
+    private readonly EsiRateLimits _limits;
     private static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
     private readonly object _gate = new();
     private readonly Dictionary<string, KnownCharacter> _known = new(StringComparer.OrdinalIgnoreCase);
@@ -45,6 +47,11 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
     {
         var name = CharacterName(fullTitle);
         lock (_gate) return name is not null && _known.TryGetValue(name, out var character) ? character.EveUserId : null;
+    }
+
+    internal long? GetCachedCharacterId(string name)
+    {
+        lock (_gate) return _known.TryGetValue(name, out var character) ? character.CharacterId : null;
     }
 
     private Task<long?> ReadProcessAccountAsync(int pid)
@@ -101,14 +108,19 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
 
     public CharacterIdentityCache(ApplicationPreferences preferences, EveClientUserIdReader reader, ILogger logger)
         : this(Path.Combine(Path.GetDirectoryName(preferences.FilePath), "Cache", "Characters.json"), SharedClient,
-            reader.Read, logger, () => DateTimeOffset.UtcNow)
+            reader.Read, logger, () => DateTimeOffset.UtcNow, EsiHttp.Limits)
     {
         _timer = new Timer(_ => RefreshKnown(), null, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
     }
 
     public CharacterIdentityCache(string path, HttpClient client, Func<int, string, long?> readUserId,
         ILogger logger, Func<DateTimeOffset> now)
+        : this(path, client, readUserId, logger, now, new EsiRateLimits()) { }
+
+    internal CharacterIdentityCache(string path, HttpClient client, Func<int, string, long?> readUserId,
+        ILogger logger, Func<DateTimeOffset> now, EsiRateLimits limits)
     {
+        _limits = limits;
         FilePath = Path.GetFullPath(path); _client = client; _readUserId = readUserId; _logger = logger; _now = now;
         try
         {
@@ -171,6 +183,9 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
                 if (_known.Count >= 5000) return Task.FromResult<WorkspaceCharacter>(null);
                 _known[name] = entry = new(name, null, null, null, null);
             }
+            // Refresh reserves its retry windows before waiting on HTTP. A second caller
+            // with no usable identity must still join that work while those windows are set.
+            if (!entry.CharacterId.HasValue && _work.TryGetValue(name, out var pending)) return pending.Value;
             var now = _now();
             bool characterDue = (entry.CharacterCheckedAt is null || now - entry.CharacterCheckedAt >= Lifetime)
                 && _characterRetry.GetValueOrDefault(name) <= now && _esiRetry <= now;
@@ -246,11 +261,22 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://esi.evetech.net/universe/ids");
-            request.Headers.TryAddWithoutValidation("X-Compatibility-Date", "2026-09-07");
-            request.Headers.UserAgent.ParseAdd("EVE-O-Preview/" + typeof(CharacterIdentityCache).Assembly.GetName().Version);
+            const string group = "universe-ids";
+            var now = _now();
+            if (_limits.Remaining(0, group, now) is { } remaining)
+            {
+                lock (_gate)
+                {
+                    _esiRetry = Max(_esiRetry, now + remaining);
+                    _characterRetry[name] = _esiRetry;
+                }
+                return null;
+            }
+            using var request = EsiHttp.CreateRequest(HttpMethod.Post, "/universe/ids");
             request.Content = new StringContent(JsonSerializer.Serialize(new[] { name }), Encoding.UTF8, "application/json");
-            using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _stop.Token).ConfigureAwait(false);
+            using var response = await _client.SendAsync(request, _stop.Token).ConfigureAwait(false);
+            now = _now();
+            _limits.Observe(0, group, response, now);
             if (!response.IsSuccessStatusCode)
             {
                 lock (_gate)
@@ -258,10 +284,9 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
                     if ((int)response.StatusCode == 404) _characterRetry[name] = _now().AddHours(12);
                     else
                     {
-                        var retry = response.Headers.RetryAfter?.Date ?? _now() + (response.Headers.RetryAfter?.Delta ?? TimeSpan.FromHours(1));
-                        if (response.Headers.TryGetValues("X-Esi-Error-Limit-Reset", out var values)
-                            && int.TryParse(values.FirstOrDefault(), out int seconds)) retry = Max(retry, _now().AddSeconds(Math.Clamp(seconds, 1, 86400)));
-                        _esiRetry = Max(_now().AddMinutes(1), retry);
+                        var retry = now + (EsiHttp.RetryAfter(response, now) ?? TimeSpan.FromHours(1));
+                        if (_limits.Remaining(0, group, now) is { } delay) retry = Max(retry, now + delay);
+                        _esiRetry = Max(_esiRetry, Max(now.AddMinutes(1), retry));
                     }
                 }
                 return null;
@@ -278,7 +303,7 @@ public sealed class CharacterIdentityCache : IWorkspaceCharacterProvider, IDispo
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException)
         {
-            lock (_gate) _esiRetry = _now().AddHours(1);
+            lock (_gate) _esiRetry = Max(_esiRetry, _now().AddHours(1));
             _logger.Debug("Public character lookup unavailable; retaining cached identities.");
         }
         return null;

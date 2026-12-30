@@ -243,7 +243,8 @@ internal static partial class Program
             FindControl<Expander>(view, "logs-overlay-exceptions").IsExpanded = false; Flush();
             var mode = FindControl<ComboBox>(view, "logs-overlay-mode"); mode.SelectedItem = "Simple"; Flush();
             Require(!view.GetVisualDescendants().Any(x => x.Name == "logs-incoming-color"), "Simple mode must hide advanced colour settings.");
-            Require(backend.Settings.DefaultOverlay.SolarSystem, "Simple defaults must show the system name.");
+            Require(backend.Settings.DefaultOverlay is { SolarSystem: true, ShipType: false },
+                "The system name should be on by default and ship type should be opt-in.");
             Click(view, "logs-simulate");
             Require(backend.Simulations.Last() is { AllVisibleThumbnails: true, Randomize: true, DurationSeconds: 20 },
                 "Default simulation must reach the live host for all visible thumbnails with a timed sequence.");
@@ -457,8 +458,14 @@ internal static partial class Program
             Require(backend.Simulations.Last() is { RepairSourceCount: 6, MixedRepairTypes: true, BothRepairDirections: true },
                 "Multi-source mixed repairs must reach the host.");
             var repairPreview = view.GetVisualDescendants().OfType<EveOPreview.UI.Previews.AvaloniaPreviewOverlay>().Single();
-            var canvas = typeof(EveOPreview.UI.Previews.AvaloniaPreviewOverlay).GetField("_sceneCanvas", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(repairPreview)!;
-            OverlayScene PreviewScene() => (OverlayScene)canvas.GetType().GetField("_scene", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(canvas)!;
+            OverlayScene PreviewScene()
+            {
+                var preview = view.GetVisualDescendants().OfType<EveOPreview.UI.Previews.AvaloniaPreviewOverlay>().Single();
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var canvas = preview.GetType().GetField("_sceneCanvas", flags)!.GetValue(preview)!;
+                return (OverlayScene)canvas.GetType().GetField("_scene", flags)!.GetValue(canvas)!;
+            }
+            Require(PreviewScene().Subtitle == "Jita", "The default simulation subtitle should show the system alone.");
             Require(PreviewScene().Stats.Select(x => x.Label).SequenceEqual(new[] { "In DPS", "Out DPS", "IN", "OUT" })
                 && PreviewScene().Stats.All(x => x.Visible), "The appearance preview must show all enabled rows even for a selected repair event.");
             Require(PreviewScene().Stats.Skip(2).All(x => x.Suffix!.Segments().Count() == 3), "Every repair type must appear in the appearance preview.");
@@ -560,15 +567,24 @@ internal static partial class Program
             var savedColor = backend.Settings.DefaultOverlay.GetAppearance().SystemColor;
             string nextColor = theme == "Dark" ? "#55BBDD" : "#AABB55";
             systemColor.Text = nextColor; Flush();
-            Require(backend.Settings.DefaultOverlay.GetAppearance().SystemColor == savedColor && view.HasUnappliedEdits,
-                "Solar system colour must use the title editor's draft workflow.");
+            FindControl<CheckBox>(view, "setting-ShowCurrentShipType").IsChecked = true; Flush();
+            Require(!backend.Settings.DefaultOverlay.ShipType && backend.Settings.DefaultOverlay.GetAppearance().SystemColor == savedColor
+                && view.HasUnappliedEdits, "Ship type and text colour should remain drafts until Apply.");
             view.Navigate("Clients"); view.NavigatePreviewTab("Titles"); Flush();
-            Require(FindControl<TextBox>(view, "setting-SolarSystemColor").Text == nextColor, "Solar system drafts must survive navigation.");
+            Require(FindControl<TextBox>(view, "setting-SolarSystemColor").Text == nextColor &&
+                FindControl<CheckBox>(view, "setting-ShowCurrentShipType").IsChecked == true, "Subtitle drafts must survive navigation.");
+            Require(backend.ShipSampleCharacter == "Aura Asuna", "The preview should look up the selected character's cached ship type.");
             FindControl<CheckBox>(view, "setting-ShowCurrentSolarSystem").IsChecked = false; Flush();
             Click(view, "apply-preview-settings"); Flush();
-            Require(!backend.Settings.DefaultOverlay.SolarSystem && backend.Settings.DefaultOverlay.GetAppearance().SystemColor == nextColor
-                && backend.Settings.Overlays.Values.All(x => !x.SolarSystem && x.GetAppearance().SystemColor == nextColor),
-                "Layout settings must apply solar system appearance to all thumbnails.");
+            Require(backend.Settings.Overlays.Values.Append(backend.Settings.DefaultOverlay)
+                .All(x => !x.SolarSystem && x.ShipType && x.GetAppearance().SystemColor == nextColor),
+                "Ship type alone should apply to every thumbnail with the selected colour.");
+            FindControl<Control>(view, "preview-solar-system").BringIntoView(); Flush();
+            Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-ship-type-only.png")); renders++;
+            view.Navigate("Dps"); Flush();
+            FindControl<TabControl>(view, "logs-tabs").SelectedIndex = 1; Flush();
+            Require(PreviewScene().Subtitle == "Raven", "Ship type alone should have no extra separator.");
+            view.NavigatePreviewTab("Titles"); Flush();
             FindControl<CheckBox>(view, "setting-ShowCurrentSolarSystem").IsChecked = true; Flush();
             FindControl<CheckBox>(view, "solar-system-use-title-size").IsChecked = false; Flush();
             FindControl<NumericUpDown>(view, "setting-SolarSystemFontSize").Value = 20; Flush();
@@ -589,12 +605,24 @@ internal static partial class Program
             FindControl<Control>(view, "preview-solar-system").BringIntoView(); Flush();
             Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-solar-system-settings.png")); renders++;
             view.Navigate("Dps"); Flush();
+            FindControl<TabControl>(view, "logs-tabs").SelectedIndex = 1; Flush();
+            Require(PreviewScene().Subtitle == "Jita · Raven" && PreviewScene().SubtitlePlacement == backend.Settings.DefaultOverlay.SystemPlacement
+                && PreviewScene().SubtitleColor == CombatOverlayFormatter.Color(nextColor), "The simulator should combine both labels with the shared style.");
+            FindControl<TextBox>(view, "search-settings").Text = "current ship"; Flush();
+            FindControl<ToggleSwitch>(view, "setting-ShowCurrentShipType").IsChecked = false; Flush();
+            Require(backend.Settings.Overlays.Values.Append(backend.Settings.DefaultOverlay).All(x => x.SolarSystem && !x.ShipType),
+                "Turning off the ship type from search must keep system names visible.");
+            view.Navigate("Dps"); Flush();
         }
         foreach (var language in WorkspaceLocalization.Languages)
         {
             backend.ExecuteAsync(new("language", Value: language.Code)).GetAwaiter().GetResult(); Flush();
             view.Navigate("Dps"); Flush();
             var localized = new WorkspaceLocalization(language.Code);
+            FindControl<TextBox>(view, "search-settings").Text = localized.Get("Show ship type"); Flush();
+            Click(view, "search-open-title-editor"); Flush();
+            Require(FindControl<CheckBox>(view, "setting-ShowCurrentShipType").Content as string == localized.Get("Show ship type"),
+                "A localized ship type search should open the title editor in " + language.Code);
             foreach (var (term, section, tabIndex) in new[] { (localized.Get("Repairs"), "thumbnail-augments", 1), (localized.Get("Read EVE logs"), "data-setup", 2) })
             {
                 FindControl<TextBox>(view, "search-settings").Text = term; Flush();
@@ -686,16 +714,18 @@ internal static partial class Program
         {
             var snapshot = _inner.Read();
             return snapshot with { Clients = [..snapshot.Clients, new("EVE \u2014 Orion Voss", true)], Settings = new Dictionary<string, string>(snapshot.Settings)
-            { ["ShowCurrentSolarSystem"] = Settings.DefaultOverlay.SolarSystem.ToString(), ["SolarSystemColor"] = Settings.DefaultOverlay.GetAppearance().SystemColor,
+            { ["ShowCurrentSolarSystem"] = Settings.DefaultOverlay.SolarSystem.ToString(), ["ShowCurrentShipType"] = Settings.DefaultOverlay.ShipType.ToString(),
+                ["SolarSystemColor"] = Settings.DefaultOverlay.GetAppearance().SystemColor,
                 ["TitlePosition"] = Settings.DefaultOverlay.TitlePosition.ToString(), ["SolarSystemPlacement"] = Settings.DefaultOverlay.SystemPlacement.ToString(), ["SolarSystemFontSize"] = (Settings.DefaultOverlay.SystemFontSize ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture) } };
         }
         public Task<CommandResult> ExecuteAsync(WorkspaceCommand command)
         {
-            if (command is { Action: "setting", Target: "ShowCurrentSolarSystem" or "SolarSystemColor" or "SolarSystemPlacement" or "SolarSystemFontSize" or "TitlePosition" })
+            if (command is { Action: "setting", Target: "ShowCurrentSolarSystem" or "ShowCurrentShipType" or "SolarSystemColor" or "SolarSystemPlacement" or "SolarSystemFontSize" or "TitlePosition" })
             {
                 LogOverlayOptions Edit(LogOverlayOptions options) => command.Target switch
                 {
                     "ShowCurrentSolarSystem" => options with { SolarSystem = bool.Parse(command.Value) },
+                    "ShowCurrentShipType" => options with { ShipType = bool.Parse(command.Value) },
                     "TitlePosition" => options with { TitlePosition = Enum.Parse<OverlayPosition>(command.Value) },
                     "SolarSystemPlacement" => options with { SystemPlacement = Enum.Parse<SubtitlePlacement>(command.Value) },
                     "SolarSystemFontSize" => options with { SystemFontSize = command.Value == "0" ? null : float.Parse(command.Value, System.Globalization.CultureInfo.InvariantCulture) },
@@ -707,6 +737,12 @@ internal static partial class Program
             return _inner.ExecuteAsync(command);
         }
         public CombatLogSettings ReadLogSettings() => Settings;
+        public string? ShipSampleCharacter { get; private set; }
+        public string? GetKnownShipType(string character)
+        {
+            ShipSampleCharacter = character;
+            return character == "Aura Asuna" ? "Drake" : null;
+        }
         public List<CharacterCombatSnapshot> ExtraCharacters { get; } = new();
         public CombatLogSnapshot ReadLogs() { var data = ReadBase(); return data with { Characters = data.Characters.Concat(ExtraCharacters).ToArray() }; }
         private CombatLogSnapshot ReadBase() => new(Status, "C:\\Sample\\EVE\\logs", _since, Settings.WindowSeconds,

@@ -24,6 +24,6 @@ public interface IWorkspaceLiveModule
 
 public static class WorkspaceModules
 {
-    // Planned modules intentionally have no credential, network or simulated data operations.
+    // The shell guards these routes in Legacy and when the host omits the corresponding capability.
     public static IReadOnlyList<string> ReservedIds { get; } = new[] { "Characters", "Dps" };
 }

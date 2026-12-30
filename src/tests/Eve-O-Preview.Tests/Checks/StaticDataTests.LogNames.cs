@@ -16,6 +16,56 @@ namespace EveOPreview.Tests.Checks;
 public sealed partial class StaticDataTests
 {
     [Fact]
+    public void SystemNameLookupUsesOnlyUnambiguousPrintableAliasesWithoutAnExport()
+    {
+        var embedded = EveLogCatalog.Load();
+        Assert.Equal("Jita", embedded.FindSystemName(30000142));
+        Assert.Equal("Amarr", embedded.FindSystemName(30002187));
+        Assert.Equal("Dodixie", embedded.FindSystemName(30002659));
+        var catalog = new EveLogCatalog { Systems = new()
+        {
+            ["吉他"] = 1, ["Jita"] = 1, ["Джита"] = 1,
+            ["First alias"] = 2, ["Second alias"] = 2, ["共享别名"] = 3, ["Invalid"] = 0
+        } };
+        Assert.Equal("Jita", catalog.FindSystemName(1));
+        Assert.Null(catalog.FindSystemName(2));
+        Assert.Null(catalog.FindSystemName(3));
+        Assert.Null(catalog.FindSystemName(4));
+        Assert.Null(catalog.FindSystemName(0));
+    }
+
+    [Fact]
+    public async Task SystemDisplayNamePrefersCurrentEnglishRecordAndSurvivesMissingOrUnreadableData()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "eve-system-names-" + Guid.NewGuid().ToString("N"));
+        using var logger = new LoggerConfiguration().CreateLogger();
+        try
+        {
+            using var service = new StaticDataService(root, logger, new ExportHandler());
+            var catalog = new EveLogCatalog { StaticData = service, Systems = new()
+            {
+                ["Previous name"] = 30000142, ["吉他"] = 30000142, ["Dodixie"] = 30002659
+            } };
+            Assert.Equal("Previous name", catalog.FindSystemName(30000142));
+            Assert.True((await service.UpdateStaticDataAsync()).Success);
+            Assert.Equal("Jita", catalog.FindSystemName(30000142));
+            Assert.Equal("Amarr", catalog.FindSystemName(30002187));
+            Assert.Equal("Dodixie", catalog.FindSystemName(30002659));
+            Assert.Null(catalog.FindSystemName(long.MaxValue));
+
+            string path = Assert.Single(Directory.GetFiles(root, "sde-*.sqlite"));
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+            db.Open();
+            using var damage = db.CreateCommand();
+            damage.CommandText = "UPDATE records SET length=1 WHERE dataset='mapSolarSystems' AND key='30000142'";
+            Assert.Equal(1, damage.ExecuteNonQuery());
+            Assert.Equal("Previous name", catalog.FindSystemName(30000142));
+            Assert.Equal("Amarr", catalog.FindSystemName(30002187));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task FullSdeResolvesLocalizedSystemsAndTypesWithoutHintTranslationAndUpgradesOffline()
     {
         string root = Path.Combine(Path.GetTempPath(), "eve-log-names-" + Guid.NewGuid().ToString("N"));

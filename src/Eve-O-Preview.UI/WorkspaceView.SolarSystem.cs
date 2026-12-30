@@ -24,8 +24,10 @@ public sealed partial class WorkspaceView
     private Control BuildSolarSystemEditor()
     {
         var panel = new StackPanel { Name = "preview-solar-system", Spacing = 10 };
-        panel.Children.Add(Text("Current solar system", 13, _theme.Text, true));
-        panel.Children.Add(PreviewToggle("ShowCurrentSolarSystem", "Show system name"));
+        panel.Children.Add(Text("System and ship", 13, _theme.Text, true));
+        var system = PreviewToggle("ShowCurrentSolarSystem", "Show system name");
+        system.Margin = new Thickness(0, 0, 16, 0);
+        panel.Children.Add(new WrapPanel { Children = { system, PreviewToggle("ShowCurrentShipType", "Show ship type") } });
         var placement = new ComboBox
         {
             Name = "setting-SolarSystemPlacement", ItemsSource = SettingCatalog.Find("SolarSystemPlacement")!.Options,
@@ -53,7 +55,7 @@ public sealed partial class WorkspaceView
         };
         panel.Children.Add(inherit);
         panel.Children.Add(LabeledPreviewField("SolarSystemFontSize", "Font size (pixels)", size));
-        panel.Children.Add(ColorField("SolarSystemColor", "Solar system text"));
+        panel.Children.Add(ColorField("SolarSystemColor", "Text colour"));
         return panel;
     }
 }

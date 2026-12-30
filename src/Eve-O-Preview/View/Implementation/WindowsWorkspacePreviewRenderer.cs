@@ -76,7 +76,8 @@ public sealed class WindowsWorkspacePreviewRenderer : IWorkspacePreviewRenderer
                 graphics.DrawImage(source, imageBounds);
             }
 
-            if (Enabled("ShowThumbnailOverlays", true) || request.CycleSkipped || Enabled("ShowCurrentSolarSystem", false))
+            if (Enabled("ShowThumbnailOverlays", true) || request.CycleSkipped ||
+                Enabled("ShowCurrentSolarSystem", false) || Enabled("ShowCurrentShipType", false))
             {
                 if (!Enum.TryParse<FontStyle>(Value("TitleFontStyle", "Regular"), out var style) || ((int)style & ~15) != 0)
                     throw new ArgumentException("Choose a valid title style before previewing.");
@@ -88,7 +89,9 @@ public sealed class WindowsWorkspacePreviewRenderer : IWorkspacePreviewRenderer
                     {
                         Title = EveClientTitle.CharacterName(request.Title) ?? request.Title,
                         ShowTitle = Enabled("ShowThumbnailOverlays", true),
-                        Subtitle = Enabled("ShowCurrentSolarSystem", false) ? Value("SolarSystemSample", "Jita") : "",
+                        Subtitle = CombatOverlayFormatter.Subtitle(
+                            Enabled("ShowCurrentSolarSystem", false) ? Value("SolarSystemSample", "Jita") : null,
+                            Enabled("ShowCurrentShipType", false) ? Value("ShipTypeSample", "Raven") : null),
                         SubtitleColor = unchecked((uint)ColorValue("SolarSystemColor", "#D4E8FF").ToArgb()),
                         SubtitlePlacement = Enum.TryParse<SubtitlePlacement>(Value("SolarSystemPlacement", "Below"), out var placement) ? placement : SubtitlePlacement.Below,
                         TitlePosition = Enum.TryParse<OverlayPosition>(Value("TitlePosition", "TopLeft"), out var position) ? position : OverlayPosition.TopLeft,
