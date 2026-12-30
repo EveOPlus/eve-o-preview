@@ -266,9 +266,18 @@ public sealed partial class StaticDataDatabase : IDisposable
             }
         }
     }
-    private static IEnumerable<JsonDocument> ReadDataset(SqliteConnection db, string dataset)
+    // When keys are provided, visit only the compressed blocks containing them. A block
+    // can also contain neighbouring records, so callers still filter each _key.
+    private static IEnumerable<JsonDocument> ReadDataset(SqliteConnection db, string dataset, IEnumerable<long>? keys = null)
     {
-        using var command = db.CreateCommand(); command.CommandText = "SELECT data FROM blocks WHERE dataset=$dataset ORDER BY id";
+        using var command = db.CreateCommand();
+        command.CommandText = keys is null ? "SELECT data FROM blocks WHERE dataset=$dataset ORDER BY id" : """
+            SELECT data FROM blocks WHERE id IN (
+                SELECT block FROM records WHERE dataset=$dataset AND key IN
+                    (SELECT CAST(value AS TEXT) FROM json_each($keys))
+            ) ORDER BY id
+            """;
+        if (keys is not null) command.Parameters.AddWithValue("$keys", JsonSerializer.Serialize(keys));
         command.Parameters.AddWithValue("$dataset", dataset); using var reader = command.ExecuteReader();
         while (reader.Read())
         {

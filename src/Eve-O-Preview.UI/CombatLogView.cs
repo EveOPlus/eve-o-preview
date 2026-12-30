@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using EveOPreview.Preview;
 
 namespace EveOPreview.UI;
@@ -55,7 +56,7 @@ public sealed partial class CombatLogView : UserControl, IDisposable, IWorkspace
                 new("thumbnail-augments", "Thumbnail augments", ["DPS", "reps", "Repairs", "repair rate", "repair per second", "damage per second",
                     "Incoming", "Outgoing", "Shield repairs", "Armour repairs", "Hull repairs", "armor", "Show DPS", "Show alpha",
                     "Show weapon icons", "weapon platform", "ammunition", "ammo", "damage type", "unknown", "Incoming damage indicator", "Simulation", "simulator", "thumbnail overlays", "flashing", "opacity", "settings"], () => drafts.Tab = 1),
-                new("data-setup", "Data setup", ["log", "logs", "logging", "log setup", "Read EVE logs", "FC static data", "SDE", "download", "data sources",
+                new("data-setup", "Data setup", ["log", "logs", "logging", "log setup", "Read EVE logs", "data sources",
                     "log folder", "Log language", "language detection", "Chinese logs", "English logs", "Russian logs", "German logs", "French logs", "Japanese logs", "Korean logs", "Spanish logs", "Folder containing Gamelogs and Chatlogs", "configure", "settings"], () => drafts.Tab = 2),
                 new("overview", "Overview", ["Reset statistics", "counters", "Jumps", "travel", "combat totals", "Average DPS", "Combined statistics", "repair totals", "repair cycles"], () => drafts.Tab = 0)
             ]
@@ -136,7 +137,13 @@ public sealed partial class CombatLogView : UserControl, IDisposable, IWorkspace
             { confirmation.Name = "logs-reset-confirmation"; root.Children.Insert(1, confirmation); }
             return Task.CompletedTask;
         }));
-        setup.Children.Add(commands); setup.Children.Add(BuildStaticData());
+        if (backend is IWorkspaceStaticData { StaticDataAvailable: true })
+            commands.Children.Add(Button("FC static data", "logs-static-data", () =>
+            {
+                this.FindAncestorOfType<WorkspaceView>()?.OpenStaticData();
+                return Task.CompletedTask;
+            }));
+        setup.Children.Add(commands);
         _characterPicker = new ComboBox { Name = "logs-overlay-character", HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemTemplate = new FuncDataTemplate<string>((item, _) => RawText(item == "All thumbnails (defaults)" ? L(item) : item ?? "", 12)) };
         ScrollViewer.SetVerticalScrollBarVisibility(_characterPicker, ScrollBarVisibility.Visible);

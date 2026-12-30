@@ -1,7 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -14,8 +16,8 @@ using Serilog;
 namespace EveOPreview.Services.StaticData;
 
 /// <summary>Immutable SDE generations with an atomic active manifest. Import never locks
-/// the active reader. Encountered names use a bounded cache; the small simulation
-/// catalog is loaded lazily on a separate connection.</summary>
+/// the active reader. Encountered names use a bounded cache. Simulation and ESI
+/// catalogs load lazily on separate background connections.</summary>
 public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
 {
     private sealed record Manifest(string File, int Build, int Datasets, long Records);
@@ -79,6 +81,29 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
     /// <summary>Caller owns the returned document. All datasets remain available for future features.</summary>
     public JsonDocument? ReadRecord(string dataset, string key)
     { lock (_gate) return _disposed ? null : _database?.ReadRecord(dataset, key); }
+
+    /// <summary>Resolve a numeric SDE key to a display name using only the installed export.</summary>
+    internal string? FindEnglishName(string dataset, long id)
+    {
+        if (id <= 0) return null;
+        try
+        {
+            using var record = ReadRecord(dataset, id.ToString(CultureInfo.InvariantCulture));
+            if (record == null || !record.RootElement.TryGetProperty("_key", out var key)
+                || !key.TryGetInt64(out var actual) || actual != id
+                || !record.RootElement.TryGetProperty("name", out var names)
+                || !names.TryGetProperty("en", out var english)) return null;
+            var name = english.GetString();
+            return string.IsNullOrWhiteSpace(name) || name.Length > 256 || name.Any(char.IsControl) ? null : name.Trim();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or Microsoft.Data.Sqlite.SqliteException
+            or InvalidOperationException or InvalidCastException or ArgumentOutOfRangeException or OverflowException)
+        {
+            // A damaged record must not prevent other names from resolving.
+            return null;
+        }
+    }
+
     public long? FindSystem(string name)
     {
         lock (_gate)
@@ -89,13 +114,69 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
         }
     }
     private Task<CombatSimulationCatalog>? _simulationCatalog;
-    private readonly CancellationTokenSource _catalogStop = new();
+    private Task<EsiStaticCatalog>? _esiCatalog;
+    private CancellationTokenSource _catalogStop = new();
+
+    private void InvalidateCatalogs()
+    {
+        _simulationCatalog = null;
+        _esiCatalog = null;
+        _catalogStop.Cancel();
+        _catalogStop.Dispose();
+        if (!_disposed) _catalogStop = new();
+    }
+
+    internal async Task<EsiStaticCatalog> ReadEsiCatalogAsync(CancellationToken cancellation)
+    {
+        while (true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            Task<EsiStaticCatalog> pending;
+            StaticDataDatabase generation;
+            lock (_gate)
+            {
+                if (_disposed || _database is null) return EsiStaticCatalog.Empty;
+                generation = _database;
+                if (_esiCatalog is null || _esiCatalog.IsFaulted || _esiCatalog.IsCanceled)
+                {
+                    var stop = _catalogStop.Token;
+                    _esiCatalog = Task.Run(() => LoadEsiCatalog(generation, stop));
+                }
+                pending = _esiCatalog;
+            }
+            // A caller leaving the page must not interrupt a concurrent export or implant check.
+            var catalog = await pending.WaitAsync(cancellation).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (_database == generation) return catalog;
+            }
+        }
+    }
+
+    private EsiStaticCatalog LoadEsiCatalog(StaticDataDatabase generation, CancellationToken stop)
+    {
+        try
+        {
+            stop.ThrowIfCancellationRequested();
+            using var reader = new StaticDataDatabase(generation.FilePath);
+            return reader.ReadEsiCatalog(stop);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+            or Microsoft.Data.Sqlite.SqliteException or JsonException or OperationCanceledException
+            or InvalidOperationException or KeyNotFoundException or InvalidCastException or FormatException or OverflowException)
+        {
+            // Evict on the worker even if every caller has already cancelled its wait.
+            lock (_gate) if (_database == generation) _esiCatalog = null;
+            return EsiStaticCatalog.Empty;
+        }
+    }
+
     public Task<CombatSimulationCatalog> ReadSimulationCatalogAsync()
     {
         lock (_gate)
         {
             if (_disposed || _database is null)
-                return Task.FromResult(CombatSimulationCatalog.Unavailable("Download FC static data in Data setup."));
+                return Task.FromResult(CombatSimulationCatalog.Unavailable("Download FC static data in Overview."));
             if (_simulationCatalog is not null) return _simulationCatalog;
             string path = _database.FilePath;
             var cancellation = _catalogStop.Token;
@@ -108,7 +189,7 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException
                     or JsonException or OperationCanceledException or InvalidOperationException)
-                { return CombatSimulationCatalog.Unavailable("Could not load simulation choices. Update FC static data in Data setup."); }
+                { return CombatSimulationCatalog.Unavailable("Could not load simulation choices. Update FC static data in Overview."); }
             });
         }
     }
@@ -196,7 +277,7 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
                 {
                     cancellation.ThrowIfCancellationRequested();
                     File.Move(pointer, Path.Combine(_root, "current.json"), true); pointer = null;
-                    _database?.Dispose(); _database = next; _items.Clear(); _simulationCatalog = null;
+                    _database?.Dispose(); _database = next; _items.Clear(); InvalidateCatalogs();
                     _status = new("Complete static data ready offline.", build, Busy: true, Progress: 1,
                         StoredBytes: new FileInfo(installed).Length, Datasets: totals.Datasets, Records: totals.Records);
                     installed = null;
@@ -236,7 +317,7 @@ public sealed class StaticDataService : IWorkspaceStaticData, IDisposable
             if (_disposed) return;
             _disposed = true;
             _download?.Cancel(); _database?.Dispose(); _database = null; _items.Clear();
-            _catalogStop.Cancel(); _catalogStop.Dispose();
+            InvalidateCatalogs();
             if (_update is { IsCompleted: false }) _ = _update.ContinueWith(_ => { _http.Dispose(); _download?.Dispose(); }, TaskScheduler.Default);
             else { _http.Dispose(); _download?.Dispose(); }
         }

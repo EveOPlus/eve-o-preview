@@ -5,6 +5,7 @@ using Avalonia.Automation;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using EveOPreview.Preview;
 using EveOPreview.UI.Previews;
 
@@ -12,7 +13,7 @@ namespace EveOPreview.UI;
 
 public sealed partial class CombatLogView
 {
-    private Action? _refreshSimulationCatalog;
+    private Action? _staticDataChanged;
     private Action? _refreshAppearancePreview;
 
     private Control BuildSimulator()
@@ -255,7 +256,7 @@ public sealed partial class CombatLogView
             if (loaded && loadedBuild == build) return;
             loading = true; availability.Text = L("Loading simulation choices…"); availability.IsVisible = true; RefreshPreview();
             try { catalog = await data.ReadSimulationCatalogAsync(); }
-            catch { catalog = CombatSimulationCatalog.Unavailable("Could not load simulation choices. Check Data setup."); }
+            catch { catalog = CombatSimulationCatalog.Unavailable("Could not load simulation choices. Update FC static data in Overview."); }
             if (_disposed) return;
             loading = false; loaded = true; loadedBuild = build;
             if (build != data.ReadStaticData().Build) { await LoadCatalog(); return; }
@@ -267,8 +268,14 @@ public sealed partial class CombatLogView
             RenderSources();
         }
         _refreshAppearancePreview = RefreshPreview;
-        _refreshSimulationCatalog = () => _ = LoadCatalog();
-        _refreshSimulationCatalog(); RefreshPreview();
+        if (_backend is IWorkspaceStaticData { StaticDataAvailable: true } service)
+        {
+            _staticDataChanged = () => Dispatcher.UIThread.Post(() => { _ = LoadCatalog(); });
+            service.StaticDataChanged += _staticDataChanged;
+            _ = LoadCatalog();
+        }
+        else availability.Text = L("Static data unavailable.");
+        RefreshPreview();
         return Card(panel);
     }
 }

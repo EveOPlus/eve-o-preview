@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Services.Logs;
+using EveOPreview.Services.StaticData;
 
 namespace EveOPreview.Services.Esi;
 
@@ -21,11 +22,12 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
 {
     internal readonly record struct Target(string Name, nint Handle, bool System, bool Ship);
 
-    private sealed class Lookup(long characterId, nint handle, Guid authorization)
+    private sealed class Lookup(long characterId, nint handle, Guid authorization, int? build)
     {
         internal readonly long CharacterId = characterId;
         internal readonly nint Handle = handle;
         internal readonly Guid Authorization = authorization;
+        internal readonly int? Build = build;
         internal readonly CancellationTokenSource Stop = new();
         internal DateTimeOffset RetryAt;
         internal Task Work = Task.CompletedTask;
@@ -43,6 +45,7 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
     private readonly EsiClient _client;
     private readonly CombatLogService _logs;
     private readonly CharacterIdentityCache? _identities;
+    private readonly StaticDataService _data;
     private readonly Func<long, CancellationToken, Task<string?>> _resolveShip;
     private readonly Func<nint> _foreground;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
@@ -57,17 +60,18 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
     public event Action<string, bool, string[]>? ImplantWarning;
 
     public EsiPreviewLookup(EsiSessions sessions, EsiClient client, CombatLogService logs, CharacterIdentityCache identities,
-        EsiShipTypeNames shipTypes, IWindowManager windows)
-        : this(sessions, client, logs, identities, shipTypes.GetNameAsync, windows.GetForegroundWindowHandle, Task.Delay) { }
+        EsiShipTypeNames shipTypes, StaticDataService data, IWindowManager windows)
+        : this(sessions, client, logs, identities, data, shipTypes.GetNameAsync, windows.GetForegroundWindowHandle, Task.Delay) { }
 
     internal EsiPreviewLookup(EsiSessions sessions, EsiClient client, CombatLogService logs, CharacterIdentityCache? identities,
-        Func<long, CancellationToken, Task<string?>> resolveShip, Func<nint> foreground, Func<TimeSpan, CancellationToken, Task> delay,
-        Func<DateTimeOffset>? now = null)
+        StaticDataService data, Func<long, CancellationToken, Task<string?>> resolveShip, Func<nint> foreground,
+        Func<TimeSpan, CancellationToken, Task> delay, Func<DateTimeOffset>? now = null)
     {
-        (_sessions, _client, _logs, _identities) = (sessions, client, logs, identities);
+        (_sessions, _client, _logs, _identities, _data) = (sessions, client, logs, identities, data);
         (_resolveShip, _foreground, _delay) = (resolveShip, foreground, delay);
         _now = now ?? (() => DateTimeOffset.UtcNow);
         sessions.Changed += Refresh;
+        data.DataReplaced += Refresh;
         if (identities != null) identities.Changed += Refresh;
     }
 
@@ -89,8 +93,9 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         lock (_gate)
         {
             if (_disposed) return;
-            Reconcile(_ships, EsiScopes.ReadShipType);
-            Reconcile(_locations, EsiScopes.ReadLocation);
+            var build = _data.Build;
+            Reconcile(_ships, EsiScopes.ReadShipType, build);
+            Reconcile(_locations, EsiScopes.ReadLocation, build);
             if (_ships.Count == 0)
             {
                 _shipTimer?.CancelAsync();
@@ -104,7 +109,7 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         }
     }
 
-    private void Reconcile(Dictionary<string, Lookup> group, IReadOnlyList<string> scopes)
+    private void Reconcile(Dictionary<string, Lookup> group, IReadOnlyList<string> scopes, int? build)
     {
         var ships = group == _ships;
         foreach (var (name, lookup) in group.ToArray())
@@ -114,19 +119,24 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         {
             var name = target.Name;
             long? id = _sessions.FindAuthorizedCharacter(name, _identities?.GetCachedCharacterId(name), scopes);
-            bool needed = ships ? target.Ship : target.System || _ships.ContainsKey(name)
-                || (_warn && id is long pilot && _sessions.CanAccess(pilot, EsiScopes.ReadImplants));
+            bool needed = ships ? target.Ship && build.HasValue : target.System || _ships.ContainsKey(name)
+                || (_warn && build.HasValue && id is long pilot && _sessions.CanAccess(pilot, EsiScopes.ReadImplants));
             // Reconnect or Replace can restore a stopped lookup for the same pilot and window.
             // Ordinary token refreshes keep the authorization and the current polling schedule.
             var authorization = needed && id.HasValue ? _sessions.AuthorizationFor(id.Value) : null;
+            bool wasDocked = false;
             if (group.TryGetValue(name, out var previous))
             {
                 if (previous.CharacterId == id && previous.Handle == target.Handle && previous.Authorization == authorization)
-                    continue;
+                {
+                    if (previous.Build == build) continue;
+                    // New names need a fresh lookup. Preserve the dock baseline across SDE replacement.
+                    wasDocked = previous.WasDocked;
+                }
                 Remove(name, previous);
             }
             if (id == null || authorization == null) continue;
-            var lookup = new Lookup(id.Value, target.Handle, authorization.Value);
+            var lookup = new Lookup(id.Value, target.Handle, authorization.Value, build) { WasDocked = wasDocked };
             group.Add(name, lookup);
             Queue(name, lookup, ships);
         }
@@ -198,7 +208,7 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         if (lookup.SystemId != id)
         {
             lookup.SystemId = id;
-            lookup.SystemName = _logs.FindSystemName(id) ?? id.ToString(CultureInfo.InvariantCulture);
+            lookup.SystemName = _data.FindEnglishName("mapSolarSystems", id) ?? id.ToString(CultureInfo.InvariantCulture);
         }
         lock (_gate)
         {
@@ -233,23 +243,31 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
         {
             if (stop.IsCancellationRequested) return;
             if (_ships.TryGetValue(name, out var ship)) shipCheck = RefreshShip(name, ship);
-            implants = _warn && _sessions.CanAccess(location.CharacterId, EsiScopes.ReadImplants);
+            implants = _warn && location.Build.HasValue && _sessions.CanAccess(location.CharacterId, EsiScopes.ReadImplants);
         }
-        if (implants)
-        {
-            try
-            {
-                await _slots.WaitAsync(stop).ConfigureAwait(false);
-                IReadOnlyList<long> ids;
-                try { ids = await _client.GetImplantsAsync(location.CharacterId, stop).ConfigureAwait(false); }
-                finally { _slots.Release(); }
-                var warning = ImplantWarnings.Classify(ids);
-                if ((warning.Training || warning.SpecialSets.Length > 0) && !stop.IsCancellationRequested)
-                    ImplantWarning?.Invoke(name, warning.Training, warning.SpecialSets);
-            }
-            catch (EsiException) { } // An optional check must never interrupt the location schedule.
-        }
+        if (implants) await CheckImplantsAsync(name, location, stop).ConfigureAwait(false);
         await shipCheck.ConfigureAwait(false);
+    }
+
+    private async Task CheckImplantsAsync(string name, Lookup location, CancellationToken stop)
+    {
+        try
+        {
+            var catalog = await _data.ReadEsiCatalogAsync(stop).ConfigureAwait(false);
+            if (catalog.Build != location.Build || catalog.Implants.Count == 0) return;
+            await _slots.WaitAsync(stop).ConfigureAwait(false);
+            IReadOnlyList<long> ids;
+            try { ids = await _client.GetImplantsAsync(location.CharacterId, stop).ConfigureAwait(false); }
+            finally { _slots.Release(); }
+            var warning = ImplantWarnings.Classify(ids, catalog);
+            if (!warning.Training && warning.SpecialSets.Length == 0) return;
+            lock (_gate)
+            {
+                if (stop.IsCancellationRequested || !_warn || catalog.Build != _data.Build) return;
+            }
+            ImplantWarning?.Invoke(name, warning.Training, warning.SpecialSets);
+        }
+        catch (EsiException) { } // An optional check must never interrupt the location schedule.
     }
 
     private Task RefreshShip(string name, Lookup ship)
@@ -299,6 +317,7 @@ internal sealed class EsiPreviewLookup : IImplantWarningSource, IDisposable
     public void Dispose()
     {
         _sessions.Changed -= Refresh;
+        _data.DataReplaced -= Refresh;
         if (_identities != null) _identities.Changed -= Refresh;
         lock (_gate)
         {

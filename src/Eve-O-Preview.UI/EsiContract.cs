@@ -13,7 +13,7 @@ public interface IWorkspaceEsi
     Task<CommandResult> DisconnectAsync(long characterId);
     Task<CommandResult> CheckOnlineAsync(long characterId);
     Task<CommandResult> SetTrainingWarningAsync(bool enabled);
-    IReadOnlyList<EsiSkillDefinition> SkillCatalog { get; }
+    Task<IReadOnlyList<EsiSkillDefinition>> GetSkillCatalogAsync(CancellationToken cancellation);
     Task<EsiSkills> GetSkillsAsync(long characterId, CancellationToken cancellation);
     // A null character selects all connected pilots. Cancelling Save As returns null.
     Task<EsiSkillExport?> ExportSkillsAsync(long? characterId, IStorageProvider? picker, CancellationToken cancellation);
@@ -25,6 +25,7 @@ public sealed record EsiSnapshot(IReadOnlyList<string> AvailableScopes, IReadOnl
     IReadOnlyList<string>? PreferredScopes = null)
 {
     public bool WarnOnTrainingImplants { get; init; }
+    public int? StaticDataBuild { get; init; }
 }
 
 public sealed record EsiCharacter(long CharacterId, string Name, IReadOnlyList<string> Scopes,

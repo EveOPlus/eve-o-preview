@@ -34,6 +34,7 @@ public sealed partial class EsiView
         var totalLabel = SkillText(L("Total skill points"), 12, _theme.Muted);
         totalLabel.Margin = new(6, 0, 0, 0);
         _catalogue.Children.Add(SkillLine("*,Auto,Auto", heading, total, totalLabel));
+        if (_catalogLoading) return;
 
         var unknown = _learned.Keys.Where(key => !_definitions.ContainsKey(key))
             .Select(key => new EsiSkillDefinition(key, $"#{key}", 0, L("Unknown skills"), 0));

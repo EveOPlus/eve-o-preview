@@ -87,7 +87,7 @@ internal static partial class Program
             Require(view.GetVisualDescendants().Any(x => x.Name == "nav-Dps"), "Ready combat module must be available in modern navigation.");
             foreach (var (terms, route, tab) in new[] {
                 (new[] { "dps", "reps", "incoming reps", "outgoing repairs", "alpha", "weapon icons", "weapon platform", "ammo", "ammunition", "damage type", "unknown", "thumbnail augments", "repair rate", "DPS settings" }, "thumbnail-augments", 1),
-                (new[] { "log", "logs", "logging", "log folder", "configure logs", "data setup", "log language", "Chinese logs", "FC static data", "SDE" }, "data-setup", 2),
+                (new[] { "log", "logs", "logging", "log folder", "configure logs", "data setup", "log language", "Chinese logs" }, "data-setup", 2),
                 (new[] { "reset statistics", "jumps", "average DPS", "combined statistics", "repair totals", "repair cycles" }, "overview", 0) })
             foreach (string query in terms)
             {
@@ -104,7 +104,7 @@ internal static partial class Program
 
             FindControl<TabControl>(view, "logs-tabs").SelectedIndex = 0; Flush();
             Require(FindControl<TabControl>(view, "logs-tabs").Items.OfType<TabItem>().Last().Header as string == "Data setup",
-                "Logs and static data share the Data setup tab.");
+                "Log settings must remain on the Data setup tab.");
             Require(!view.GetVisualDescendants().Any(x => x.Name == "logs-flash-settings"), "Incoming indicator settings belong in Thumbnail augments, not Overview.");
             FindControl<TabControl>(view, "logs-tabs").SelectedIndex = 1; Flush();
             FindControl<Expander>(view, "logs-flash-settings").IsExpanded = true; Flush();
@@ -509,16 +509,6 @@ internal static partial class Program
             Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-log-language.png")); renders++;
             logLanguage.SelectedItem = LogLanguage.Automatic; Flush();
             Require(backend.Settings.Language == LogLanguage.Automatic, "Automatic file detection must be selectable again.");
-            Require(FindControl<TextBlock>(view, "logs-static-status").Text!.Contains("102 datasets"), "The complete installed SDE must be visible in Data setup.");
-            int downloads = backend.Downloads; Click(view, "logs-static-download");
-            Require(backend.Downloads == downloads + 1, "Download/update must reach the static data service.");
-            backend.BeginStaticDownload(); Flush();
-            Require(!FindControl<Button>(view, "logs-static-download").IsEnabled && FindControl<Button>(view, "logs-static-cancel").IsVisible,
-                "Downloading must disable duplicate starts and leave cancellation available.");
-            Click(view, "logs-static-cancel");
-            Require(!backend.ReadStaticData().Busy && FindControl<TextBlock>(view, "logs-static-status").Text!.Contains("cancelled"), "Cancellation must restore the offline data state.");
-            FindControl<TextBlock>(view, "logs-static-status").BringIntoView(); Flush();
-            Capture(window, Path.Combine(output, theme.ToLowerInvariant() + "-combat-static-data.png")); renders++;
             var manualFolder = FindControl<Expander>(view, "logs-manual-folder");
             if (theme == "Dark") Require(!manualFolder.IsExpanded, "Manual folder override must be advanced and collapsed by default.");
             manualFolder.IsExpanded = true; Flush();
@@ -530,6 +520,13 @@ internal static partial class Program
             manualFolder.IsExpanded = true; Flush();
             FindControl<TextBox>(view, "logs-directory").Text = "C:\\unapplied-folder";
             backend.Emit(); Flush(); Require(view.HasUnappliedEdits, "Log folder drafts must participate in the workspace close guard.");
+            Click(view, "logs-static-data");
+            Require(FindControl<Button>(view, "static-data-download").IsFocused && view.HasUnappliedEdits,
+                "Data setup must focus the shared Overview action without discarding the log directory.");
+            Click(view, "nav-Dps");
+            Require(FindControl<TabControl>(view, "logs-tabs").SelectedIndex == 2 &&
+                FindControl<TextBox>(view, "logs-directory").Text == "C:\\unapplied-folder",
+                "Returning from static data must keep the Data setup tab and draft.");
             view.Navigate("Clients"); view.Navigate("Dps"); Flush();
             Require(FindControl<TextBox>(view, "logs-directory").Text == "C:\\unapplied-folder", "Navigation must preserve unapplied module fields.");
             var nextProfile = backend.Read().Profiles.First(x => x.Name != backend.Read().ProfileName);
@@ -619,6 +616,10 @@ internal static partial class Program
             backend.ExecuteAsync(new("language", Value: language.Code)).GetAwaiter().GetResult(); Flush();
             view.Navigate("Dps"); Flush();
             var localized = new WorkspaceLocalization(language.Code);
+            FindControl<TextBox>(view, "search-settings").Text = localized.Get("FC static data"); Flush();
+            Click(view, "search-static-data");
+            Require(FindControl<Button>(view, "static-data-download").Content as string == localized.Get("Update"),
+                "Localized static data search must open Overview in " + language.Code);
             FindControl<TextBox>(view, "search-settings").Text = localized.Get("Show ship type"); Flush();
             Click(view, "search-open-title-editor"); Flush();
             Require(FindControl<CheckBox>(view, "setting-ShowCurrentShipType").Content as string == localized.Get("Show ship type"),
@@ -660,6 +661,9 @@ internal static partial class Program
         Require(!view.GetVisualDescendants().Any(x => x.Name == "nav-Dps" || x.Name == "logs-simulate"), "Legacy must not expose the module.");
         view.Navigate("LegacySearch"); Flush(); FindControl<TextBox>(view, "search-settings").Text = "logs"; Flush();
         Require(!view.GetVisualDescendants().Any(x => x.Name?.StartsWith("search-module-Dps-") == true), "Legacy search must not expose modern Augments routes.");
+        FindControl<TextBox>(view, "search-settings").Text = "SDE"; Flush();
+        Require(!view.GetVisualDescendants().Any(x => x.Name is "search-static-data" or "static-data"),
+            "Legacy must not expose the modern static data section.");
         window.Close();
         foreach (bool accept in new[] { false, true })
         {
@@ -670,6 +674,8 @@ internal static partial class Program
             Capture(setupWindow, Path.Combine(output, "static-data-confirmation-" + accept + ".png")); renders++;
             Click(setupView, accept ? "accept-confirmation" : "cancel-confirmation"); Flush();
             Require(missing.Downloads == (accept ? 1 : 0), "Only acceptance may start the download.");
+            if (accept) Require(FindControl<Button>(setupView, "static-data-download").IsFocused,
+                "The download offer must open the shared section in Overview.");
             setupView.Navigate("Dps"); Flush(); setupView.RefreshFromBackend(); Flush();
             Require(!setupView.GetVisualDescendants().OfType<Button>().Any(x => x.Name == "accept-confirmation"), "The same session must not repeatedly prompt.");
             FindControl<TabControl>(setupView, "logs-tabs").SelectedIndex = 1; Flush();
@@ -678,7 +684,7 @@ internal static partial class Program
                 && FindControl<CheckBox>(setupView, "logs-show-weapon-icon").IsEnabled, "Basic augments remain configurable without SDE.");
             setupWindow.Close();
         }
-        return renders;
+        return renders + CheckStaticData(output);
     }
 
     private sealed class CombatBackend : IWorkspaceBackend, IWorkspaceCombatLogs, IWorkspaceStaticData, IWorkspacePortraitProvider
@@ -694,6 +700,7 @@ internal static partial class Program
         public event Action? Changed;
         public event Action? LogsChanged;
         public event Action? StaticDataChanged;
+        public bool StaticDataAvailable { get; init; } = true;
         private StaticDataStatus _staticData = new("Static data ready offline.", 3503375, StoredBytes: 158171136, Datasets: 102, Records: 676271);
         public int Downloads;
         public StaticDataStatus ReadStaticData() => _staticData;
@@ -705,7 +712,7 @@ internal static partial class Program
              new(3178, "Light Neutron Blaster II", new("Light Neutron Blaster II", WeaponPlatform.Blaster, 0, 3178, DamageEvidence.NamedItem, 0, 3500, 3503375), 4.41, [230])],
             [new(266, "Scourge Rocket", DamageTypes.Kinetic, 33), new(230, "Antimatter Charge S", DamageTypes.Kinetic | DamageTypes.Thermal, 13.8)]);
         public Task<CombatSimulationCatalog> ReadSimulationCatalogAsync() => Task.FromResult(_staticData.Build.HasValue ? SimulationCatalog
-            : CombatSimulationCatalog.Unavailable("Download FC static data in Data setup."));
+            : CombatSimulationCatalog.Unavailable("Download FC static data in Overview."));
         public void SetStaticAvailable(bool value) { _staticData = _staticData with { Build = value ? 3503375 : null }; StaticDataChanged?.Invoke(); }
         public Task<CommandResult> UpdateStaticDataAsync() { Downloads++; return Task.FromResult(CommandResult.Ok("Static data is up to date.")); }
         public void BeginStaticDownload() { _staticData = _staticData with { Busy = true, Progress = .5 }; StaticDataChanged?.Invoke(); }

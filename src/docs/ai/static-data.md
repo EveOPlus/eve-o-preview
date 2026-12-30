@@ -7,12 +7,16 @@ its existing SQLite dependency. Robin and the portable UI have no database acces
 
 ## Download and storage
 
-The modern **Augments → Data setup → FC static data** section offers download/update,
-progress, cancellation and installed build/size/counts. `WorkspaceView.OfferStaticDataDownload`
-asks once per workspace session when no usable copy exists and logs are enabled or
-Augments is opened. Accepting opens Data setup and starts the download; cancelling
-keeps basic augments usable. `StaticDataService` construction and preference changes
-never start network access. Subsequent launches with installed data work offline.
+The **FC static data** section at the bottom of the main **Overview** in Light
+and Dark shows the installed build, size and counts. **Download** becomes **Update**
+once a build is installed. The EVE ESI header, Augments → Data setup and settings
+search link to [the same controls](../../Eve-O-Preview.UI/WorkspaceView.StaticData.cs).
+Progress and cancellation remain available when returning from another page.
+`WorkspaceView.OfferStaticDataDownload` asks once per workspace session when
+no usable copy exists and logs are enabled or Augments or EVE ESI is opened.
+Accepting opens Overview and starts the download. Cancelling keeps basic
+augments and ESI account operations usable. Constructing `StaticDataService`
+never starts a download. Subsequent launches with installed data work offline.
 Update checks are explicit, with no recurring HTTP or directory polling.
 
 Follow [FC's automation contract](https://developers.eveonline.com/docs/services/static-data/):
@@ -62,8 +66,8 @@ before opening its reader. A single SQLite write transaction rebuilds `names` an
 the revision marker. Complete records and the SDE manifest are preserved. Failure
 or cancellation rolls back the complete change; concurrent constructors serialize
 at the transaction and recheck the marker. No download is needed. New service
-instances begin with empty lookup/simulation caches; SDE replacement still clears
-both caches. Log-service startup re-enriches only the displayed real window,
+instances begin with empty lookup, simulation and ESI caches. SDE replacement
+clears all three. Log-service startup re-enriches only the displayed real window,
 without changing totals/cursors, binary classification or dispatching alerts.
 
 `WeaponPlatformClassifier` maps explicit SDE groups, with same-group
@@ -80,6 +84,33 @@ Fighter category 87 uses ability masks 2227–2230, 2131–2134 and 2325–2328.
 A name alone retains composition only when those damaging abilities agree.
 Bomb-launch fighters remain unresolved because their charge is a separate attack;
 abilities are never unioned into an invented damage mask.
+
+## ESI definitions
+
+The host shares one `StaticDataService` instance across the Overview controls,
+Augments and [ESI](esi.md). Use `FindEnglishName(dataset, id)` to resolve an
+installed record's English display name. ESI uses `mapSolarSystems` for systems
+and `types` for hulls. The log parser's embedded aliases are limited to
+local log parsing. Character identity, location, ship, skill, queue and implant
+observations still come from live services.
+
+[`ReadEsiCatalogAsync`](../../Eve-O-Preview/Services/StaticData/StaticDataService.cs)
+shares one lazy, immutable [catalogue](../../Eve-O-Preview/Services/StaticData/StaticDataDatabase.Esi.cs)
+per installed generation. A background SQLite reader scans `groups` and
+`typeDogma`, then reads just the blocks containing candidate `types` records.
+No schema change or additional download is required. Cancelling one consumer
+leaves other readers active. Replacement invalidates the catalogue and updates
+open ESI views and active previews. Failed reads can be retried.
+
+- Published skill groups are in category 16. Join published skills by `groupID`
+  and take the rank from attribute 275. Show English names and include untrained
+  skills in the catalogue. Exports include only the character's ESI data.
+- Implant slots come from attribute 331. Standard +4/+5 enhancers use group 745
+  and attributes 175–179. Group 300 special implants share the family between
+  the grade and slot labels, including Omega. Match distinct slots across grades.
+- Missing data leaves IDs available in Skills and exports. ESI ship labels and
+  implant checks wait for installation. The shared database never stores personal
+  ESI responses, tokens or training queues.
 
 ## Damage evidence
 
@@ -112,7 +143,7 @@ are redistributed. Completed SDE updates refresh current real-window metadata
 without replaying alerts, changing totals/cursors or reinterpreting simulated data.
 
 The committed [embedded fallback catalog](../../Eve-O-Preview/Resources/LogCatalog.json)
-contains SDE-derived NPC and item evidence for use before download or when offline.
+contains NPC, item and system aliases for local log parsing before download.
 An installed SDE is authoritative. Catalog maintenance must preserve the production
 index's matching and ambiguity rules.
 
@@ -213,6 +244,11 @@ indicators, invalid selections and removal of temporary statistics.
 [Log-name checks](../../tests/Eve-O-Preview.Tests/Checks/StaticDataTests.LogNames.cs)
 use a controlled SDE export to verify localized/English aliases, ambiguity,
 visible-name precedence over hints and transactional offline system-index upgrades.
-UI smoke checks cover selection controls, dependent ammunition/faction lists and
-clearing an incomplete search. These checks establish their specific assertions,
-not exhaustive coverage of every installed SDE build or client display setting.
+[ESI catalogue checks](../../tests/Eve-O-Preview.Tests/Checks/StaticDataTests.Esi.cs)
+exercise published definitions, cancellation, generation changes and corrupt data.
+[Export checks](../../tests/Eve-O-Preview.Tests/Checks/EsiSkillCatalogTests.cs)
+verify skills and queues before and after installation using the same cached ESI responses.
+[Overview smoke](../../tests/Eve-O-Preview.UI.Smoke/Program.StaticData.cs) checks
+navigation from ESI, Augments and search, action focus, progress, cancellation
+and unavailable services. [Augments smoke](../../tests/Eve-O-Preview.UI.Smoke/Program.CombatLogs.cs)
+covers selection controls, dependent ammunition and faction lists, and clearing an incomplete search.

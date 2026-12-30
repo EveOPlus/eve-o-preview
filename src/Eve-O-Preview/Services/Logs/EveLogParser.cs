@@ -38,19 +38,7 @@ public sealed class EveLogCatalog
     public string? FindSystemName(long id)
     {
         if (id <= 0) return null;
-        try
-        {
-            using var record = StaticData?.ReadRecord("mapSolarSystems", id.ToString(CultureInfo.InvariantCulture));
-            if (record is not null && record.RootElement.TryGetProperty("_key", out var key) && key.TryGetInt64(out long system)
-                && system == id && record.RootElement.TryGetProperty("name", out var names)
-                && names.TryGetProperty("en", out var english) && english.GetString() is { } name
-                && !string.IsNullOrWhiteSpace(name)) return name;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or Microsoft.Data.Sqlite.SqliteException
-            or InvalidOperationException or InvalidCastException or ArgumentOutOfRangeException or OverflowException)
-        {
-            // A damaged optional record should not hide the system ID or prevent an offline lookup.
-        }
+        if (StaticData?.FindEnglishName("mapSolarSystems", id) is { } name) return name;
 
         // Embedded aliases have no language tags. Avoid a second index for occasional lookups,
         // and never pick between multiple possible English names by dictionary order.

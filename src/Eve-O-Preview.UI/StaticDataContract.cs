@@ -11,6 +11,7 @@ public sealed record StaticDataStatus(string Message, int? Build = null, bool Bu
 
 public interface IWorkspaceStaticData
 {
+    bool StaticDataAvailable => true;
     StaticDataStatus ReadStaticData();
     event Action? StaticDataChanged;
     Task<CommandResult> UpdateStaticDataAsync();

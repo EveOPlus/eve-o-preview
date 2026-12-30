@@ -25,13 +25,13 @@ Formatting tags are removed while visible item and system names are resolved
 using the installed static data.
 
 If FC static data is missing, a popup offers to download it. Choose **Download**
-to open Data setup, where progress and **Cancel download** are available. Cancel
-the popup to continue without it; it is offered at most once per session.
+to open the main **Overview**, where progress and **Cancel download** are available.
+Cancel the popup to continue without it. It is offered at most once per session.
 Basic log reading, totals, DPS, repairs and incoming indicators still work.
 Item-dependent simulation stays disabled until data is installed. Available
 offline references still identify known damage and systems; unavailable details
-are omitted rather than guessed. **Download / update** is always available in
-Data setup. Downloads require internet access; installed data works offline.
+are omitted. Use the **FC static data** link in **Data setup** to return to the
+shared controls. Downloads require internet access. Installed data works offline.
 
 The reader associates logs with their character, reads complete entries without
 blocking EVE's file access, and follows newly created files. Augments settings
@@ -193,7 +193,7 @@ logs, on all visible thumbnails or the selected client. Choose **NPC** or
   still recognises all supported item variants.
 
 Choices use the installed **FC static data**. Existing downloads work immediately;
-if none is installed, download it under Data setup. Hit amounts and firing intervals start from
+if none is installed, download it at the bottom of **Overview**. Hit amounts and firing intervals start from
 the static attributes, with modest hit-size variation; **Damage scale (%)** adjusts their
 size. These are unfitted examples without character skills, target resistances
 or other combat modifiers.
@@ -262,9 +262,8 @@ field leaves it unselected; choose a result before starting.
 
 ## Damage types and FC static data
 
-**Data setup → FC static data** downloads the complete static data for offline
-item and NPC lookups. Missing data triggers a confirmation popup when log reading
-is enabled or Augments is opened. Download starts only after acceptance. Later updates are manual. Progress and cancellation remain
+**Overview → FC static data** downloads the complete static data shared by
+Augments and EVE ESI. Choose **Update** to check for a newer build. Progress and cancellation remain
 available during the download, and the previous copy stays usable until its
 replacement is ready. Data is stored beside EVE-O Preview's global settings.
 
@@ -354,7 +353,8 @@ validation limits.
 
 Use the workspace search: **DPS**, **reps**, **alpha**, **weapon icons** and
 **thumbnail augments** open Thumbnail augments. **Log**, **logs**, **logging**,
-**log folder**, **SDE** and **data setup** open Data setup. **Jumps** and
+**log folder** and **data setup** open Data setup. **SDE** opens the shared controls
+on the main Overview. **Jumps** and
 **reset statistics**, **average DPS**, **combined statistics**, **repair totals** and
 **repair cycles** open Overview. Results also match localized section labels.
 

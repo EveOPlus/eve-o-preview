@@ -82,7 +82,6 @@ public sealed partial class CombatLogService : IWorkspaceCombatLogs, IDisposable
 
     private readonly TaskCompletionSource _firstSnapshot = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task FirstSnapshot => _firstSnapshot.Task;
-    internal string? FindSystemName(long id) => _catalog.FindSystemName(id);
     internal void RefreshSystemDisplay() => Wake();
 
     public Task<CommandResult> SimulateLogEventAsync(CombatSimulation simulation)

@@ -118,9 +118,9 @@ ID remains `Dps` for compatibility with the reserved workspace extension route.
    damage. New hits extend the deadline without resetting the phase, so rapid
    damage cannot leave the name continuously highlighted. These times remain
    transient, with real/simulation state isolated and restored on Stop.
-7. Missing FC static data prompts once per session before any automatic download.
+7. Missing FC static data prompts once per session for an optional download.
    Declining preserves basic logs/augments and disables SDE-dependent simulation.
-   **Data setup → FC static data** downloads/updates the complete SDE, with progress,
+   **Data setup → FC static data** links to the main Overview for download and updates, with progress,
    cancellation and offline reuse. See [static data](static-data.md) for storage and evidence rules.
 
 Alpha means **one logged hit**, not an inferred simultaneous volley from several
@@ -152,8 +152,8 @@ keep their prior cadence; zero-duration fixtures emit all sources once. `CombatO
 combines both damage directions and all repair types for the settings preview,
 respecting visibility options without changing the selected simulation request.
 Missing/invalid SDE selections keep basic appearance samples available while
-simulation validation remains separate. The Data setup tab contains logs and FC
-static data; its identity is broad enough for future data sources.
+simulation validation remains separate. The Data setup tab contains log controls
+and a link to the shared FC static data section.
 DPS is damage in `(now - window, now] / windowSeconds`, independently for each
 direction and NPC/Player category. The default is a fixed 10-second
 window, configurable from 1 to 300 seconds. In/out totals are perspectives, not

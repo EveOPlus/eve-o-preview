@@ -20,6 +20,7 @@ public sealed partial class WorkspaceView
         _page.Children.Add(FeatureLink("preview", "Previews, titles & highlights", "Adjust appearance while keeping the preview in view.", "Previews"));
         _page.Children.Add(FeatureLink("cycle", "Cycle groups & shortcuts", "Edit character order and record switching hotkeys.", "Switching"));
         _page.Children.Add(FeatureLink("performance", "Performance & audio", "Control frame rates, processor affinity and selective muting.", "FpsAudio"));
+        if (StaticData is { } data) _page.Children.Add(StaticDataCard(data));
     }
 
     private void AddStat(Grid grid, int column, string title, string value, string detail)

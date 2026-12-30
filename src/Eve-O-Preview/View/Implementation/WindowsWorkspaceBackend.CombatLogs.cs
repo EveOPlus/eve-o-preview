@@ -7,6 +7,7 @@ namespace EveOPreview.View;
 public sealed partial class WindowsWorkspaceBackend
 {
     private readonly IWorkspaceStaticData _staticData;
+    public bool StaticDataAvailable => _staticData is not null;
     public StaticDataStatus ReadStaticData() => _staticData?.ReadStaticData() ?? new("Static data service unavailable.");
     public event Action StaticDataChanged
     {

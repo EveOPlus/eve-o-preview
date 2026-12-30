@@ -14,6 +14,7 @@ using EveOPreview.Configuration.Implementation;
 using EveOPreview.Services.Esi;
 using EveOPreview.Services.Implementation;
 using EveOPreview.Services.Logs;
+using EveOPreview.Services.StaticData;
 using EveOPreview.UI;
 using Serilog;
 using Xunit;
@@ -35,6 +36,8 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
     private readonly Serilog.Core.Logger _logger = new LoggerConfiguration().CreateLogger();
     private readonly Handler _http = new();
     private readonly Sso _sso = new();
+    private readonly PreviewExport _export = new();
+    private readonly StaticDataService _data;
     private readonly ApplicationPreferences _preferences;
     private readonly CharacterIdentityCache _identities;
     private readonly EsiSessions _sessions;
@@ -43,12 +46,7 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
     private readonly EsiPreviewLookup _lookup;
     private readonly ConcurrentQueue<long> _resolved = new();
     private readonly Channel<Poll> _polls = Channel.CreateUnbounded<Poll>();
-    private Func<long, Task<string>> _resolve = id => Task.FromResult(id switch
-    {
-        587 => "Rifter",
-        670 => "Capsule",
-        _ => null
-    });
+    private Func<long, CancellationToken, Task<string>> _resolve;
     private CharacterSystemCache Systems => _logs.CurrentSystems;
 
     public EsiPreviewLookupTests()
@@ -66,9 +64,15 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
         _identities = new(path, http, (_, _) => null, _logger, () => DateTimeOffset.UtcNow);
         _preferences = new(Path.Combine(_root, "settings.json"), _logger);
         _preferences.SetCombatLogs(new() { Enabled = false, Directory = _root });
-        var catalog = new EveLogCatalog { Systems = new() { ["Jita"] = 30000142, ["Amarr"] = 30002187 } };
+        _data = new(Path.Combine(_root, "StaticData"), _logger, _export);
+        _resolve = new EsiShipTypeNames(_data).GetNameAsync;
+        var catalog = new EveLogCatalog
+        {
+            StaticData = _data,
+            Systems = new() { ["Embedded alias"] = 30000142, ["Amarr"] = 30002187, ["Dodixie"] = 30002659 }
+        };
         _logs = new(_preferences, _identities, _logger, Path.Combine(_root, "combat.db"), catalog, () => DateTimeOffset.UtcNow);
-        _lookup = new(_sessions, _client, _logs, _identities, ResolveShip, () => _foreground, Delay, () => _now);
+        _lookup = new(_sessions, _client, _logs, _identities, _data, ResolveShip, () => _foreground, Delay, () => _now);
     }
 
     private void Targets(string[] systems, string[] ships = null)
@@ -82,7 +86,7 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
     private Task<string> ResolveShip(long typeId, CancellationToken cancellation)
     {
         _resolved.Enqueue(typeId);
-        return _resolve(typeId);
+        return _resolve(typeId, cancellation);
     }
 
     // Drive the worker without sleeping or advancing the token-expiry clock.
@@ -106,8 +110,14 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
     }
 
     private Task Connect(long id, string name, string scope = Location, bool due = false) =>
-        _sessions.ConnectAsync(new(id, name, "owner", [scope], DateTimeOffset.UtcNow.AddSeconds(due ? 30 : 1200),
+        Connect(id, name, [scope], due, install: true);
+
+    private async Task Connect(long id, string name, string[] scopes, bool due, bool install)
+    {
+        if (install && _data.Build == null) Assert.True((await _data.UpdateStaticDataAsync()).Success);
+        await _sessions.ConnectAsync(new(id, name, "owner", scopes, DateTimeOffset.UtcNow.AddSeconds(due ? 30 : 1200),
             $"access-{id}", $"refresh-{id}"), null, Stop, _sessions.AuthorizationFor(id));
+    }
 
     private Task Idle() => _lookup.WhenIdleAsync().WaitAsync(Timeout, Stop);
 
@@ -309,9 +319,74 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
         Assert.Equal(0, _sso.Refreshes);
     }
 
-    private Task ConnectPilot(params string[] scopes) =>
-        _sessions.ConnectAsync(new(42, Pilot, "owner", scopes, DateTimeOffset.UtcNow.AddMinutes(20),
-            "access-42", "refresh-42"), null, Stop);
+    private Task ConnectPilot(params string[] scopes) => Connect(42, Pilot, scopes, due: false, install: true);
+
+    [Fact]
+    public async Task MissingDataSkipsShipAndImplantWorkUntilTheFirstInstall()
+    {
+        await Connect(42, Pilot, [Location, Ship, Implants], due: false, install: false);
+        _lookup.SetTargets([new(Pilot, 42, false, true)], true);
+        await Idle();
+        Assert.Empty(_http.Requests);
+        Assert.False(_polls.Reader.TryPeek(out _));
+
+        _http.StationId = 60003760;
+        _lookup.SetTargets([new(Pilot, 42, true, true)], true);
+        var first = await NextPoll();
+        Assert.Equal("30000142", Systems.GetSystem(Pilot));
+        Assert.Null(_logs.GetKnownShipType(Pilot));
+        _http.StationId = null;
+        first.Resume.SetResult();
+        var second = await NextPoll();
+        Assert.Equal(Enumerable.Repeat("/characters/42/location", 2), _http.Requests);
+        Assert.Null(_data.Build);
+
+        Assert.True((await _data.UpdateStaticDataAsync()).Success);
+        await Idle();
+        Assert.True(second.Cancellation.IsCancellationRequested);
+        Assert.Equal("Jita", Systems.GetSystem(Pilot));
+        Assert.Equal("Rifter", _logs.GetKnownShipType(Pilot));
+        Assert.DoesNotContain("/characters/42/implants", _http.Requests);
+    }
+
+    [Fact]
+    public async Task ReplacementUpdatesLiveNamesAndChangesImplantClassificationWithoutLosingDockState()
+    {
+        await ConnectPilot(Location, Ship, Implants);
+        _http.StationId = 60003760;
+        _http.ImplantIds = [201, 202];
+        var warnings = new ConcurrentQueue<string[]>();
+        _lookup.ImplantWarning += (_, _, families) => warnings.Enqueue(families);
+        _lookup.SetTargets([new(Pilot, 42, true, true)], true);
+        var initial = new[] { await NextPoll(), await NextPoll() };
+        Assert.Equal("Jita", Systems.GetSystem(Pilot));
+        Assert.Equal("Rifter", _logs.GetKnownShipType(Pilot));
+        Assert.Equal("Amulet", (await _data.ReadEsiCatalogAsync(Stop)).Implants[201].Family);
+
+        // First sample on the replacement build is already in space.
+        _http.StationId = null;
+        _export.Build++;
+        Assert.True((await _data.UpdateStaticDataAsync()).Success);
+        var poll = await NextPoll();
+        Assert.True(Assert.Single(initial, p => p.Delay == TimeSpan.FromSeconds(10)).Cancellation.IsCancellationRequested);
+        Assert.Equal("Updated Jita", Systems.GetSystem(Pilot));
+        Assert.Equal("Updated Rifter", _logs.GetKnownShipType(Pilot));
+        Assert.Equal("Wedge", Assert.Single(Assert.Single(warnings)));
+
+        poll.Resume.SetResult();
+        await NextPoll();
+        Assert.Single(warnings);
+    }
+
+    [Fact]
+    public async Task UnknownSystemDoesNotUseAnEmbeddedLogAliasWithAnInstalledExport()
+    {
+        await ConnectPilot(Location);
+        _http.SystemId = 30002659;
+        Targets([Pilot]);
+        await Idle();
+        Assert.Equal("30002659", Systems.GetSystem(Pilot));
+    }
 
     [Fact]
     public async Task LocationRefreshesEveryTenSecondsEvenWithKnownSystemAndBackgroundWindow()
@@ -425,7 +500,7 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
         _http.StationId = 60003760;
         space.Resume.SetResult();
         var again = await NextPoll();
-        _http.ImplantIds = [33953, 33954];
+        _http.ImplantIds = [201, 202];
         _http.StationId = null;
         again.Resume.SetResult();
         await NextPoll();
@@ -454,7 +529,7 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
     public async Task WarningsWorkWithBothLabelsHiddenAndNoWarningForOrdinaryImplants()
     {
         await ConnectPilot(Location, Implants);
-        _http.ImplantIds = [10216, 9941];
+        _http.ImplantIds = [101, 9941];
         _http.StructureId = 1234567890123;
         int alerts = 0;
         _lookup.ImplantWarning += (_, _, _) => Interlocked.Increment(ref alerts);
@@ -574,7 +649,7 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var late = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _resolve = _ =>
+        _resolve = (_, _) =>
         {
             entered.TrySetResult();
             return late.Task.WaitAsync(Timeout, Stop); // Ignore target cancellation to exercise publication guards.
@@ -602,6 +677,7 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
         _sessions.Dispose();
         _logs.Dispose();
         await _logs.Completion.WaitAsync(Timeout, Stop);
+        _data.Dispose();
         _identities.Dispose();
         _logger.Dispose();
         Directory.Delete(_root, recursive: true);
@@ -618,7 +694,7 @@ public sealed class EsiPreviewLookupTests : IAsyncDisposable
         internal long SystemId = 30000142;
         internal long? StationId;
         internal long? StructureId;
-        internal long[] ImplantIds = [10216, 10209];
+        internal long[] ImplantIds = [101, 102];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

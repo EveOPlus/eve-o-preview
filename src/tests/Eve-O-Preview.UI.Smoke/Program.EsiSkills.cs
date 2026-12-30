@@ -72,6 +72,19 @@ internal static partial class Program
             Require(esi.SkillReads.SequenceEqual([102L, 102L]) && esi.QueueReads.Count(id => id == 102) == 2,
                 "Refresh should reread only the selected pilot's available data.");
             CapturePage("skills");
+            var original = esi.SkillCatalog;
+            esi.Update(esi.Data with { StaticDataBuild = null }); Flush();
+            Require(Text("Static data unavailable.") && !Visible("esi-skill-group-100")
+                && Skill(10000) && Visible("esi-queue-0") && Export().IsEnabled,
+                "When no SDE is installed, keep character data, queue and exports without stale catalogue names.");
+            esi.SkillCatalog = original.Select(x => x.SkillId == 10000 ? x with { Name = "New SDE skill" } : x).ToArray();
+            esi.Update(esi.Data with { StaticDataBuild = 43 }); Flush();
+            Require(!Visible("esi-skill-data-status") && Text("New SDE skill") && Visible("esi-skill-group-100"),
+                "Installing static data should refresh an already open Skills tab.");
+            esi.SkillCatalog = original;
+            esi.Update(esi.Data with { StaticDataBuild = 44 }); Flush();
+            Require(!Text("New SDE skill") && Text("Hull Upgrades") && esi.SkillReads.Count == 2,
+                "Replacing static data should refresh the catalogue without repeating ESI reads.");
             window.Width = 1180; window.Height = 800; Flush();
             CapturePage("skills-typical");
 
@@ -169,7 +182,9 @@ internal static partial class Program
     // Synthetic IDs keep the catalogue, character grants and queue completely offline.
     private sealed partial class EsiBackend
     {
-        public IReadOnlyList<EsiSkillDefinition> SkillCatalog { get; init; } = [];
+        public IReadOnlyList<EsiSkillDefinition> SkillCatalog { get; set; } = [];
+        public Task<IReadOnlyList<EsiSkillDefinition>> GetSkillCatalogAsync(CancellationToken cancellation) =>
+            Task.FromResult(SkillCatalog);
         public Dictionary<long, EsiSkills> Skills { get; } = [];
         public Dictionary<long, IReadOnlyList<EsiQueueEntry>> Queues { get; } = [];
         public ConcurrentQueue<long> SkillReads { get; } = new();
@@ -241,6 +256,7 @@ internal static partial class Program
         fixture.Data = fixture.Data with
         {
             Loading = false,
+            StaticDataBuild = 42,
             AvailableScopes = [..fixture.Data.AvailableScopes, skills, queue],
             RecommendedScopes = [..fixture.Data.RecommendedScopes, skills, queue],
             Characters = [Pilot(104, "Sera Voss", queue), Pilot(102, "Celeste Aurora", skills, queue),

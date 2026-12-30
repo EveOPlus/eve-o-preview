@@ -67,6 +67,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         FontFamily = new FontFamily("Inter, Segoe UI, sans-serif");
         FontSize = 13;
         _backend.Changed += OnBackendChanged;
+        if (StaticData is { } data) data.StaticDataChanged += OnStaticDataChanged;
         SizeChanged += (_, _) =>
         {
             if (!_theme.Legacy && _pageId == "ThumbnailMenu" && !_busy && _cancelMenuDrag is null && Bounds.Width > 0 && (Bounds.Width < 1000) != _menuNarrow)
@@ -103,6 +104,8 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         _cancelMenuDrag?.Invoke();
         _disposed = true;
         _backend.Changed -= OnBackendChanged;
+        if (StaticData is { } data) data.StaticDataChanged -= OnStaticDataChanged;
+        _refreshStaticData = null;
         KeyDown -= HandleShellKey;
         if (_moduleContent is IDisposable disposableModule) disposableModule.Dispose();
         _moduleContent = null;
@@ -212,7 +215,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
     private void BuildShell()
     {
         FlowDirection = !_theme.Legacy && _localization.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        if (_theme.Legacy) { BuildLegacyShell(); return; }
+        if (_theme.Legacy) { _refreshStaticData = null; BuildLegacyShell(); return; }
         FontFamily = new FontFamily("Inter, Segoe UI, sans-serif");
         FontSize = 13;
         if (Application.Current is { } app)
@@ -484,6 +487,7 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
 
     private void RenderPage(bool preservePosition)
     {
+        _refreshStaticData = null;
         if (_theme.Legacy) { RenderLegacyPage(preservePosition); return; }
         if (_page is null) return;
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
@@ -510,7 +514,9 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         if (_query.Length > 0) RenderSearch();
         else if (_modules.FirstOrDefault(m => m.Id == _pageId) is { } registeredModule)
         {
-            Heading(registeredModule.Title, registeredModule.Description);
+            Heading(registeredModule.Title, registeredModule.Description, action:
+                registeredModule.Id == "Characters" && StaticData != null
+                    ? ActionButton("FC static data", OpenStaticData, "esi-static-data") : null);
             _moduleContent = registeredModule.CreateView(_backend);
             _page.Children.Add(_moduleContent);
         }
@@ -554,13 +560,15 @@ public sealed partial class WorkspaceView : UserControl, IDisposable
         }
     }
 
-    private void Heading(string title, string description, string? eyebrow = null)
+    private void Heading(string title, string description, string? eyebrow = null, Control? action = null)
     {
         var block = new StackPanel { Spacing = 5, Margin = new Thickness(0, 0, 0, 4) };
         if (eyebrow is not null) block.Children.Add(Text(eyebrow.ToUpperInvariant(), 10, _theme.Accent, true));
         block.Children.Add(Text(title, 24, _theme.Text, true));
         if (description.Length > 0) block.Children.Add(Text(description, 13, _theme.Muted));
-        _page.Children.Add(block);
+        if (action == null) { _page.Children.Add(block); return; }
+        Grid.SetColumn(action, 1);
+        _page.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), Children = { block, action } });
     }
 
     private Border Card(Control child, Thickness? padding = null) => new() { Child = child, Background = B(_theme.Surface), BorderBrush = B(_theme.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(_theme.Radius), Padding = padding ?? new Thickness(15) };

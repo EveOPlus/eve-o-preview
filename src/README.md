@@ -72,7 +72,7 @@ Paths below are relative to `src/`. Search the symbol as well as the filename: n
 | Startup, second instance, tray exit | `Program.Main`, `GetInstanceToken` | `MainFormPresenter.Activate/Close`, `StartStopServiceHandler` |
 | Workspace layout, themes, field labels | `Eve-O-Preview.UI`, `WorkspaceView`, `SettingCatalog` | `WorkspaceContract`, `ApplicationPreferences`, UI review |
 | EVE ESI, character connections, ship, location or undock alerts | `EsiView`, `IWorkspaceEsi`, `EsiWorkspace` | `EveSso`, `LoopbackLogin`, `EsiSessions`, `EsiStore`, `EsiClient`, `EsiPreviewLookup`, [ESI framework](docs/ai/esi.md) |
-| [Skills and training queues](docs/ai/esi.md#skills-and-training-queues) | `EsiView.Training`, `EsiView.Skills` | `EsiTrainingQueue`, `EsiSkillCatalog`, `EsiWorkspace`, `EsiClient` |
+| [Skills and training queues](docs/ai/esi.md#skills-and-training-queues) | `EsiView.Training`, `EsiView.Skills` | `EsiTrainingQueue`, `EsiStaticCatalog`, `EsiWorkspace`, `EsiClient` |
 | Setting does not save or reload | `WindowsWorkspaceBackend`, `MainFormPresenter.SaveApplicationSettingsAsync` | `ThumbnailConfiguration`, `ConfigurationStorage`, corresponding handler |
 | Profile switching/migration | `ProfileManager`, `ConfigurationStorage.Load` | `ChangeSelectedProfileHandler`, `SelectedProfileChangedNotificationHandler`, `GlobalEvents` |
 | Screen regions, client docking and Undock | `RegionsView`, `WindowsWorkspaceBackend.Regions`, `ThumbnailRegionWindow` | `ThumbnailManager.Regions`, profile `ThumbnailRegions` / `ClientRegionAssignments`, [Regions](docs/ai/windows-and-thumbnails.md#regions) |

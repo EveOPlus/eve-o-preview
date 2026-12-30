@@ -60,7 +60,8 @@ internal sealed partial class EsiWorkspace
             else skipped.Add(pilots[i].Name);
         }
         if (rows.Count == 0) return new(0, skipped);
-        await Task.Run(() => SaveSkills(path, rows, stop.Token), stop.Token).ConfigureAwait(false);
+        var catalog = await GetSkillCatalogAsync(stop.Token).ConfigureAwait(false);
+        await Task.Run(() => SaveSkills(path, rows, catalog, stop.Token), stop.Token).ConfigureAwait(false);
         return new(rows.Count, skipped)
         {
             UnavailableQueues = rows.Where(row => row.Queue == null).Select(row => row.Character.Name).ToArray()
@@ -68,7 +69,7 @@ internal sealed partial class EsiWorkspace
     }
 
     private static void SaveSkills(string path, IEnumerable<(EsiCharacter, EsiSkills, IReadOnlyList<EsiQueueEntry>?)> pilots,
-        CancellationToken cancellation)
+        IReadOnlyList<EsiSkillDefinition> catalog, CancellationToken cancellation)
     {
         // Stage beside the destination so a cancelled or failed export preserves the previous file.
         string temp = Path.Combine(Path.GetDirectoryName(path)!, Path.GetRandomFileName());
@@ -79,7 +80,7 @@ internal sealed partial class EsiWorkspace
             {
                 created = true;
                 using var writer = new StreamWriter(stream);
-                writer.Write(EsiSkillJson.Format(pilots, DateTimeOffset.UtcNow));
+                writer.Write(EsiSkillJson.Format(pilots, DateTimeOffset.UtcNow, catalog));
             }
             cancellation.ThrowIfCancellationRequested();
             File.Move(temp, path, overwrite: true);

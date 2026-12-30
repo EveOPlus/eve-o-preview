@@ -338,7 +338,9 @@ Use isolated profile fixtures for missing/old/current fields, repeat-load idempo
 callback that sets retained module navigation before `WorkspaceView.Navigate`.
 Search matches each query word against English aliases and localized labels.
 Augments routes DPS/reps/alpha/simulation to Thumbnail augments, log/logs/logging
-and SDE/data terms to Data setup, and counters/jumps/reset to Overview. Matching
+to Data setup, and counters/jumps/reset to its Overview. **FC static data** and
+**SDE** open the shared download controls on the main Overview, as do links from
+EVE ESI and Augments. Matching
 sections replace the duplicate generic module result and count in the search
 summary. The Legacy settings catalog search excludes modern-only controls through
 `SettingDefinition.ModernOnly`, including logout positions, preview graphics,

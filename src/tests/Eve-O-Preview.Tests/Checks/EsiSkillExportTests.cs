@@ -56,9 +56,11 @@ public sealed partial class EsiSkillWorkspaceTests
         using var single = JsonDocument.Parse(File.ReadAllBytes(ExportPath));
         var pilot = Assert.Single(single.RootElement.GetProperty("Characters").EnumerateArray());
         Assert.Equal(43, pilot.GetProperty("CharacterId").GetInt32());
-        Assert.Equal("Gunnery", pilot.GetProperty("Skills")[0].GetProperty("Name").GetString());
+        Assert.Equal(3300, pilot.GetProperty("Skills")[0].GetProperty("SkillId").GetInt32());
+        Assert.Equal(JsonValueKind.Null, pilot.GetProperty("Skills")[0].GetProperty("Name").ValueKind);
         var queue = pilot.GetProperty("TrainingQueue");
         Assert.Equal(2, queue.GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, queue[0].GetProperty("Name").ValueKind);
         Assert.True(queue[0].GetProperty("IsTraining").GetBoolean());
         Assert.Equal(2, queue[0].GetProperty("TargetLevel").GetInt32());
         Assert.False(queue[1].GetProperty("IsTraining").GetBoolean());

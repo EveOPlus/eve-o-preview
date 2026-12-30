@@ -90,6 +90,7 @@ public sealed partial class EsiView
             if (skillsPage && pilot.CharacterId != _choices.SkillCharacter) continue;
             if (!_training.TryGetValue(pilot.CharacterId, out var data))
                 _training[pilot.CharacterId] = data = new();
+            if (skillsPage && (pilot.CanReadSkills || pilot.CanReadQueue)) UpdateCatalog(refresh);
 
             // The Auth cards need only a finish date. Count down locally between less frequent reads.
             var queueInterval = TimeSpan.FromMinutes(skillsPage ? 1 : 5);

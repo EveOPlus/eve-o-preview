@@ -109,7 +109,9 @@ compact repair rates with IN/OUT prefixes, disabled weapon-platform headings, sc
 popups, and compact overview/details. The optional `--catalog` export from
 `StaticData.Smoke --simulation-catalog` checks the actual local T1/T2 choices. Missing-data checks verify confirmation
 before downloading, cancellation without repeated prompts, disabled SDE-dependent
-simulation and continued basic settings. These checks use controlled data; the
+simulation and continued basic settings. ESI and Augments link to the same Overview
+section. The Skills checks cover installing and replacing data with the page open.
+These checks use controlled data. The
 opt-in corpus and Windows renderer runners cover real logs and live thumbnails.
 
 Augments search checks cover DPS/reps and multiword repair phrases, log/logs/logging

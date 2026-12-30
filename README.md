@@ -144,6 +144,12 @@ All running instances of that executable receive thumbnails, labelled by process
 
 Applications must have a main window to preview; background-only processes are not listed. EVE clients are discovered automatically. FPS limiting, audio muting, CPU placement and thumbnail augments apply only to EVE clients, identified by their executable (`exefile.exe`).
 
+## Shared game data
+
+At the bottom of **Overview**, **FC static data** shows the installed build and size. Choose **Download** for the first install or **Update** to check for changes. The **FC static data** links in **EVE ESI** and **Augments → Data setup** open the same controls. Existing downloads work offline. Cancelling an update keeps the previous copy.
+
+This database supplies skill names, groups and ranks, ship types, implant sets, solar system names and combat simulation choices. Without it you can still sign in, check training times and export skills and queues. Unknown skills and systems use their numeric IDs. Ship labels and implant alerts require the download.
+
 ## Connect characters to EVE ESI
 
 Sign-in is optional. Previews, cycling and log-based Augments work without it.
@@ -159,13 +165,13 @@ Large custom selections such as **Select all** open an extra page before authori
 
 **Already connected** offers **Replace** to save the new permissions for that character without signing in again. **Choose another character** keeps the existing connection.
 
-Under **Previews & layout → Title & highlight → System and ship**, choose **Show system name**, **Show ship type** or both. Together they appear as **Jita · Raven**. The ship label is off by default and needs the current ship permission included in **Recommended**. It shows the hull type. Unknown values stay blank.
+Under **Previews & layout → Title & highlight → System and ship**, choose **Show system name**, **Show ship type** or both. Together they appear as **Jita · Raven**. The ship label is off by default and requires [static data](#shared-game-data) and the current ship permission included in **Recommended**. An unknown hull leaves the ship label blank.
 
 Eve-O checks location every 10 seconds for authorized clients that need the system label, ship updates or undock warnings. Local and game logs can also provide system changes. With the ship label enabled, Eve-O checks each hull when the client first appears and on undock. Once a minute, it also checks the foreground EVE client for ship changes in space.
 
 Enable **EVE ESI → Alerts → Warn on undock with training or special implants** for a Windows notification when a pilot leaves a station or player structure. Training means at least two standard +4 or +5 attribute implants. A separate warning names special sets such as Amulet or Snake when at least two slots belong to the same family. The first location establishes whether the pilot is docked. A short docking between checks can be missed, and ESI can cache implants for two minutes.
 
-Warnings are off by default and require both location and implant access. For an existing character missing either, use **Reconnect** and include `esi-location.read_location.v1` and `esi-clones.read_implants.v1`.
+Warnings are off by default and require [static data](#shared-game-data) plus location and implant access. For an existing character missing either, use **Reconnect** and include `esi-location.read_location.v1` and `esi-clones.read_implants.v1`.
 
 Connections apply across gameplay profiles and renew automatically. **Reconnect** starts with that character's existing permissions. Use it to change the selection or recover revoked access. **Disconnect** forgets the character in this database, including other sessions sharing it. To revoke access at EVE, remove the grant from [EVE's authorized applications](https://developers.eveonline.com/authorized-apps). Review older grants there as well when reducing permissions.
 
@@ -189,11 +195,11 @@ The queue keeps paused training and excludes completed levels. An empty `Trainin
 
 ## Thumbnail augments
 
-In Light or Dark, open **Augments → Log setup** and enable **Read EVE logs**.
+In Light or Dark, open **Augments → Data setup** and enable **Read EVE logs**.
 Enable game-message and Local chat logging in EVE first. The usual log folder is
 detected automatically; an advanced folder picker supports other locations.
-If FC static data is missing, a popup asks before downloading. Cancelling leaves
-basic log reading and augments available; item-dependent simulation is disabled.
+If [static data](#shared-game-data) is missing, a popup asks before downloading.
+You can keep using basic log reading and augments without installing it.
 
 **Thumbnail augments → All thumbnails** is the shared setup for the fleet.
 Simple mode starts with the Classic alpha + DPS theme and the current system

@@ -10,12 +10,12 @@ namespace EveOPreview.Services.Esi;
 internal static class EsiSkillJson
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
-    private static readonly Dictionary<long, EsiSkillDefinition> Definitions =
-        EsiSkillCatalog.All.ToDictionary(skill => skill.SkillId);
 
     internal static string Format(
-        IEnumerable<(EsiCharacter Character, EsiSkills Skills, IReadOnlyList<EsiQueueEntry>? Queue)> pilots, DateTimeOffset now)
+        IEnumerable<(EsiCharacter Character, EsiSkills Skills, IReadOnlyList<EsiQueueEntry>? Queue)> pilots, DateTimeOffset now,
+        IReadOnlyList<EsiSkillDefinition> catalog)
     {
+        var definitions = catalog.ToDictionary(skill => skill.SkillId);
         // Project only export fields. Connection metadata stays in the application.
         var characters = pilots.Select(pilot =>
         {
@@ -27,7 +27,7 @@ internal static class EsiSkillJson
                 pilot.Skills.TotalSp,
                 pilot.Skills.UnallocatedSp,
                 Skills = pilot.Skills.Skills
-                    .Select(skill => (Skill: skill, Definition: Definitions.GetValueOrDefault(skill.SkillId)))
+                    .Select(skill => (Skill: skill, Definition: definitions.GetValueOrDefault(skill.SkillId)))
                     .OrderBy(row => row.Definition is null)
                     .ThenBy(row => row.Definition?.GroupName, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(row => row.Definition?.Name, StringComparer.OrdinalIgnoreCase)
@@ -46,7 +46,7 @@ internal static class EsiSkillJson
                 {
                     entry.QueuePosition,
                     entry.SkillId,
-                    Name = Definitions.GetValueOrDefault(entry.SkillId)?.Name,
+                    Name = definitions.GetValueOrDefault(entry.SkillId)?.Name,
                     TargetLevel = entry.FinishedLevel,
                     IsTraining = index == 0 && queue.Active is not null,
                     entry.StartDate,

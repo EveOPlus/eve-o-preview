@@ -1,46 +1,49 @@
 using System;
-using System.Linq;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
 using EveOPreview.Services.Esi;
+using EveOPreview.Services.StaticData;
 using EveOPreview.UI;
+using Serilog;
 using Xunit;
 
 namespace EveOPreview.Tests.Checks;
 
-public sealed class EsiSkillCatalogTests
+public sealed partial class EsiSkillWorkspaceTests
 {
     [Fact]
-    public void PublishedCatalogIsCompleteAndGroupedWithoutAnInstalledSde()
+    public async Task InstallingSharedDataUpdatesSkillsAndBothListsInTheExportWithoutNewCharacterRequests()
     {
-        var skills = EsiSkillCatalog.All;
-        Assert.Equal(511, skills.Count);
-        Assert.Distinct(skills.Select(s => s.SkillId));
-        Assert.Distinct(skills.Select(s => s.Name));
-        Assert.Equal(2507, skills.Sum(s => s.Rank));
-        Assert.All(skills, s =>
-        {
-            Assert.True(s.SkillId > 0 && s.GroupId > 0);
-            Assert.False(string.IsNullOrWhiteSpace(s.Name));
-            Assert.False(string.IsNullOrWhiteSpace(s.GroupName));
-            Assert.InRange(s.Rank, 1, 16);
-        });
-        var groups = skills.Select(s => (s.GroupId, s.GroupName)).Distinct().ToArray();
-        Assert.Equal(24, groups.Length);
-        Assert.Distinct(groups.Select(g => g.GroupId));
-        Assert.Distinct(groups.Select(g => g.GroupName));
-        Assert.Equal(skills.OrderBy(s => s.GroupName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase), skills);
-        Assert.DoesNotContain(skills, s => s.GroupId == 505 || s.SkillId == 3362); // Fake Skills and unpublished DED Connections.
-    }
+        using var logger = new LoggerConfiguration().CreateLogger();
+        var archive = new StaticDataTests.EsiExportHandler();
+        using var data = new StaticDataService(Path.Combine(_root, "StaticData"), logger, archive);
+        using var workspace = new EsiWorkspace(_sessions, _client, _eve, staticData: data);
+        await Connect(42, Skills, Queue);
+        _eve.QueueResponse = """[{"skill_id":3301,"queue_position":0,"finished_level":3}]""";
 
-    [Theory]
-    [InlineData(3300, "Gunnery", 255, "Gunnery", 1)]
-    [InlineData(3347, "Amarr Titan", 257, "Spaceship Command", 16)]
-    [InlineData(62453, "Fleet Compression Logistics", 258, "Fleet Support", 4)] // Its market group differs.
-    [InlineData(81365, "Industrial Sequencing", 4734, "Sequencing", 9)]
-    [InlineData(93983, "Command Carriers", 257, "Spaceship Command", 12)]
-    public void UsesTheSkillGroupAndTrainingTimeConstant(long id, string name, long group, string groupName, int rank)
-    {
-        var actual = Assert.Single(EsiSkillCatalog.All, s => s.SkillId == id);
-        Assert.Equal(new EsiSkillDefinition(id, name, group, groupName, rank), actual);
+        Assert.Null(workspace.Read().StaticDataBuild);
+        Assert.Empty(await workspace.GetSkillCatalogAsync(Stop));
+        Assert.Equal(1, (await workspace.ExportSkillsAsync(42, Picker(ExportPath), Stop)).Exported);
+        using var before = JsonDocument.Parse(File.ReadAllBytes(ExportPath));
+        var character = before.RootElement.GetProperty("Characters")[0];
+        Assert.Equal(JsonValueKind.Null, character.GetProperty("Skills")[0].GetProperty("Name").ValueKind);
+        Assert.Equal(JsonValueKind.Null, character.GetProperty("TrainingQueue")[0].GetProperty("Name").ValueKind);
+
+        int? announced = null;
+        workspace.Changed += () => announced = workspace.Read().StaticDataBuild;
+        Assert.True((await data.UpdateStaticDataAsync()).Success);
+        Assert.Equal(42, announced);
+        var skills = await workspace.GetSkillCatalogAsync(Stop);
+        Assert.Contains(new EsiSkillDefinition(3300, "Sample Gunnery", 255, "Synthetic Gunnery", 1), skills);
+        Assert.Contains(new EsiSkillDefinition(3301, "Sample Turret", 255, "Synthetic Gunnery", 2), skills);
+        Assert.Equal(1, (await workspace.ExportSkillsAsync(null, Picker(ExportPath), Stop)).Exported);
+        using var after = JsonDocument.Parse(File.ReadAllBytes(ExportPath));
+        character = after.RootElement.GetProperty("Characters")[0];
+        var skill = character.GetProperty("Skills")[0];
+        Assert.Equal("Sample Gunnery", skill.GetProperty("Name").GetString());
+        Assert.Equal("Synthetic Gunnery", skill.GetProperty("GroupName").GetString());
+        Assert.Equal("Sample Turret", character.GetProperty("TrainingQueue")[0].GetProperty("Name").GetString());
+        Assert.Equal(new[] { "/characters/42/skills", "/characters/42/skillqueue" }, _eve.Requests);
     }
 }

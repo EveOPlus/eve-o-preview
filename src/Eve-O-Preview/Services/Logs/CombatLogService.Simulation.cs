@@ -33,7 +33,7 @@ public sealed partial class CombatLogService
         IReadOnlyList<SimulationSource> sources = [];
         if (!request.Stop && request.UseStaticData)
         {
-            if (_catalog.StaticData is null) return CommandResult.Error("Download FC static data in Data setup.");
+            if (_catalog.StaticData is null) return CommandResult.Error("Download FC static data in Overview.");
             try { sources = (await _catalog.StaticData.ReadSimulationCatalogAsync().ConfigureAwait(false)).Resolve(request); }
             catch (ArgumentException ex) { return CommandResult.Error(ex.Message); }
         }

@@ -42,7 +42,7 @@ public sealed record CombatSimulationCatalog(int? Build, IReadOnlyList<Simulatio
     // different ship, incompatible ammunition, or an invented damage composition.
     public IReadOnlyList<SimulationSource> Resolve(CombatSimulation request)
     {
-        if (Build is null) throw new ArgumentException(Error ?? "Download FC static data in Data setup.");
+        if (Build is null) throw new ArgumentException(Error ?? "Download FC static data in Overview.");
         if (!request.Randomize && request.Effect != CombatEffect.Damage)
             return []; // Selected repairs do not depend on a damage weapon, ammunition or NPC.
         if (request.Kind == CombatantKind.Npc)

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using EveOPreview.Configuration.Implementation;
 using EveOPreview.Configuration.Interface;
+using EveOPreview.Services.StaticData;
 using EveOPreview.UI;
 
 namespace EveOPreview.Services.Esi;
@@ -19,6 +20,7 @@ internal sealed partial class EsiWorkspace : IWorkspaceEsi, IDisposable
     private readonly IEveSso _sso;
     private readonly ApplicationPreferences? _preferences;
     private readonly IProfileManager? _profiles;
+    private readonly StaticDataService? _staticData;
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
     private readonly SemaphoreSlim _queueReads = new(3);
@@ -27,11 +29,13 @@ internal sealed partial class EsiWorkspace : IWorkspaceEsi, IDisposable
     public event Action? Changed;
 
     public EsiWorkspace(EsiSessions sessions, EsiClient client, IEveSso sso, ApplicationPreferences? preferences = null,
-        IProfileManager? profiles = null)
+        IProfileManager? profiles = null, StaticDataService? staticData = null)
     {
         (_sessions, _client, _sso) = (sessions, client, sso);
         _preferences = preferences;
         _profiles = profiles;
+        _staticData = staticData;
+        if (_staticData != null) _staticData.DataReplaced += Notify;
         sessions.Changed += Notify;
     }
 
@@ -48,11 +52,13 @@ internal sealed partial class EsiWorkspace : IWorkspaceEsi, IDisposable
                 CanReadQueue = _sessions.CanAccess(c.CharacterId, EsiScopes.ReadSkillQueue)
             }).ToArray(),
             WarnOnTrainingImplants = _preferences?.WarnOnTrainingImplants == true,
+            StaticDataBuild = _staticData?.Build,
             Connecting = _login != null, Message = snapshot.Message.Length == 0 ? _message : snapshot.Message
         };
     }
 
-    public IReadOnlyList<EsiSkillDefinition> SkillCatalog => EsiSkillCatalog.All;
+    public async Task<IReadOnlyList<EsiSkillDefinition>> GetSkillCatalogAsync(CancellationToken cancellation) =>
+        _staticData == null ? [] : (await _staticData.ReadEsiCatalogAsync(cancellation).ConfigureAwait(false)).Skills;
 
     public async Task<EsiSkills> GetSkillsAsync(long characterId, CancellationToken cancellation)
     {
@@ -189,6 +195,7 @@ internal sealed partial class EsiWorkspace : IWorkspaceEsi, IDisposable
     public void Dispose()
     {
         _sessions.Changed -= Notify;
+        if (_staticData != null) _staticData.DataReplaced -= Notify;
         _stop.Cancel();
     }
 }

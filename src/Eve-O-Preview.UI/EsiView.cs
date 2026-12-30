@@ -70,11 +70,12 @@ public sealed partial class EsiView : UserControl, IWorkspaceLiveModule, IDispos
     }
 
     private readonly IWorkspaceEsi _esi;
+    private readonly bool _canDownloadStaticData;
     private readonly IWorkspacePortraitProvider? _portraits;
     private readonly Choices _choices;
     private readonly WorkspaceLocalization _localization;
     private readonly WorkspaceTheme _theme;
-    private readonly TextBlock _heading, _warning, _count, _message, _alertsMessage, _empty, _total;
+    private readonly TextBlock _heading, _warning, _count, _message, _alertsMessage, _alertsData, _empty, _total;
     private readonly TextBox _filter;
     private readonly Button _login, _back;
     private readonly WrapPanel _signInActions;
@@ -93,6 +94,7 @@ public sealed partial class EsiView : UserControl, IWorkspaceLiveModule, IDispos
     private EsiView(IWorkspaceBackend backend, IWorkspaceEsi esi, Choices choices)
     {
         _esi = esi;
+        _canDownloadStaticData = backend is IWorkspaceStaticData { StaticDataAvailable: true };
         _choices = choices;
         _portraits = backend as IWorkspacePortraitProvider;
         var workspace = backend.Read();
@@ -136,6 +138,8 @@ public sealed partial class EsiView : UserControl, IWorkspaceLiveModule, IDispos
         AutomationProperties.SetName(_trainingWarning, L(TrainingWarning));
         _trainingWarning.IsCheckedChanged += async (_, _) => await SaveTrainingWarning();
         _alertsMessage = Label("", 13, false, _theme.Danger);
+        _alertsData = Label(_canDownloadStaticData ? "Download FC static data in Overview." : "Static data unavailable.",
+            12, false, _theme.Muted);
         _alertsMessage.Name = "esi-alerts-message";
         _alertsMessage.IsVisible = false;
         AutomationProperties.SetLiveSetting(_alertsMessage, AutomationLiveSetting.Polite);
@@ -145,7 +149,7 @@ public sealed partial class EsiView : UserControl, IWorkspaceLiveModule, IDispos
         _empty = Label("", 13, false, _theme.Muted);
         _empty.Name = "esi-empty";
         var auth = new StackPanel { Spacing = 10, Children = { Card(loginPanel), _total, _filter, _empty, _characters } };
-        var alerts = new StackPanel { Spacing = 8, Children = { _trainingWarning, _alertsMessage } };
+        var alerts = new StackPanel { Spacing = 8, Children = { _trainingWarning, _alertsData, _alertsMessage } };
         _tabs = new TabControl { Name = "esi-tabs", ItemsSource = new[]
         {
             new TabItem { Header = L("Auth"), Content = auth },
@@ -272,6 +276,7 @@ public sealed partial class EsiView : UserControl, IWorkspaceLiveModule, IDispos
             _signInActions.IsVisible = _snapshot.Connecting;
             _editor.IsEnabled = !_busy && !_snapshot.Loading;
             _trainingWarning.IsEnabled = !_savingWarning && !_snapshot.Loading;
+            _alertsData.IsVisible = _snapshot.WarnOnTrainingImplants && _snapshot.StaticDataBuild == null;
             if (!_savingWarning) _trainingWarning.IsChecked = _snapshot.WarnOnTrainingImplants;
             _recommended.IsChecked = !_choices.Custom;
             _custom.IsChecked = _choices.Custom;

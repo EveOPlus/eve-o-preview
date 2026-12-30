@@ -27,6 +27,9 @@ public sealed partial class EsiView
     private int _groupColumns, _skillListColumns;
     private bool _stacked;
     private readonly Dictionary<long, EsiSkillDefinition> _definitions = new();
+    private int? _catalogBuild;
+    private bool _catalogLoading;
+    private TextBlock _catalogStatus = null!;
     private EsiTrainingQueue? _schedule;
     private readonly Dictionary<long, EsiSkill> _learned = new();
     private Dictionary<long, int> _queuedLevels = new();
@@ -72,6 +75,10 @@ public sealed partial class EsiView
         AddSkillExports(tools);
         _skillsBody.Children.Add(tools);
         _skillsBody.Children.Add(_exportStatus);
+        _catalogStatus = Label("", 12, false, _theme.Muted);
+        _catalogStatus.Name = "esi-skill-data-status";
+        _catalogStatus.IsVisible = false;
+        _skillsBody.Children.Add(_catalogStatus);
         _skillColumns.Children.Add(_catalogue);
         _skillColumns.Children.Add(_queue);
         ArrangeSkills(900);
@@ -97,14 +104,41 @@ public sealed partial class EsiView
         if (_renderedPilot != null) RenderSkills();
     }
 
+    private void UpdateCatalog(bool refresh)
+    {
+        var build = _snapshot.StaticDataBuild;
+        if (_catalogBuild == build && (!refresh || _catalogLoading || _definitions.Count > 0)) return;
+        _catalogBuild = build;
+        _definitions.Clear();
+        _cataloguePilot = _renderedPilot = null;
+        _catalogLoading = build.HasValue;
+        if (build.HasValue) _ = LoadCatalogAsync(build.Value);
+    }
+
+    private async Task LoadCatalogAsync(int build)
+    {
+        IReadOnlyList<EsiSkillDefinition> skills;
+        try { skills = await _esi.GetSkillCatalogAsync(_trainingStop.Token); }
+        catch (OperationCanceledException) when (_disposed) { return; }
+        catch (Exception) { skills = []; }
+        if (_disposed || _catalogBuild != build) return;
+        _catalogLoading = false;
+        foreach (var skill in skills) _definitions[skill.SkillId] = skill;
+        _cataloguePilot = _renderedPilot = null;
+        if (_choices.SkillGroup == 0) _choices.SkillGroup = null;
+        RenderSkills();
+    }
+
     private void RenderSkills()
     {
         if (_disposed || _choices.Tab != Section.Skills || _choices.SkillCharacter is not long id ||
             !_rows.TryGetValue(id, out var row) || !_training.TryGetValue(id, out var data)) return;
         var pilot = row.Character;
         var now = DateTimeOffset.UtcNow;
-        if (_definitions.Count == 0)
-            foreach (var definition in _esi.SkillCatalog) _definitions.Add(definition.SkillId, definition);
+        _catalogStatus.IsVisible = (pilot.CanReadSkills || pilot.CanReadQueue) && _definitions.Count == 0;
+        _catalogStatus.Text = L(_catalogLoading ? "Loading…" : !_canDownloadStaticData ? "Static data unavailable."
+            : _catalogBuild.HasValue ? "Saved static data is unavailable. Download it again."
+            : "Download static data for skill names and groups.");
         _renderedPilot = id;
         _nextQueueTick = now.AddMinutes(1);
         _refreshSkills.IsEnabled = (pilot.CanReadQueue || pilot.CanReadSkills) && !data.ReadingQueue && !data.ReadingSkills;
