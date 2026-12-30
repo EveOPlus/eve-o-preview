@@ -26,11 +26,13 @@ using Serilog;
 
 namespace EveOPreview.Services.Implementation
 {
-    public class WindowManager : IWindowManager
+    public class WindowManager : IWindowManager, IDisposable
     {
         private readonly IHookService _hookService;
         private readonly ILogger _logger;
         private readonly IProcessMonitor _processMonitor;
+        private readonly ClientWindowTransitions _transitions;
+        private readonly IThumbnailConfiguration _configuration;
 
         #region Private constants
         private const int WINDOW_SIZE_THRESHOLD = 300;
@@ -39,10 +41,15 @@ namespace EveOPreview.Services.Implementation
         public WindowManager(IHookService hookService, ILogger logger) : this(hookService, logger, null) { }
 
         public WindowManager(IHookService hookService, ILogger logger, IProcessMonitor processMonitor)
+            : this(hookService, logger, processMonitor, null) { }
+
+        public WindowManager(IHookService hookService, ILogger logger, IProcessMonitor processMonitor, IThumbnailConfiguration configuration)
         {
             _hookService = hookService;
             _logger = logger;
             _processMonitor = processMonitor;
+            _configuration = configuration;
+            _transitions = new ClientWindowTransitions(logger, new ClientWindowApi());
 
             // Composition is always enabled for Windows 8+
             this.IsCompositionEnabled = 
@@ -90,19 +97,14 @@ namespace EveOPreview.Services.Implementation
             }
             _logger.Verbose("WindowManager.ActivateWindow: Activating window 0x{Handle:X}", handle);
 
-            if (_processMonitor?.LookupCachedProcessByWindowHandle(handle)?.IsEveClient == true)
+            var client = _processMonitor?.LookupCachedProcessByWindowHandle(handle);
+            if (client?.IsEveClient == true)
                 _ = _hookService.TellEveClientFocusIsComingAsync(handle);
 
             try
             {
                 IsCurrentlySwitching = true;
-                int style = User32NativeMethods.GetWindowLong(handle, InteropConstants.GWL_STYLE);
-
-                if ((style & InteropConstants.WS_MINIMIZE) == InteropConstants.WS_MINIMIZE)
-                {
-                    _logger.Verbose("WindowManager.ActivateWindow: Window 0x{Handle:X} was minimized, restoring", handle);
-                    User32NativeMethods.ShowWindowAsync(handle, InteropConstants.SW_RESTORE);
-                }
+                _transitions.Restore(handle, client, _configuration?.MinimizeInactiveClients == true);
                 MakeApiCallsToSetForegroundAndFocus(handle);
                 
                 _logger.Verbose("WindowManager.ActivateWindow: Activation requested for 0x{Handle:X}; current foreground=0x{Foreground:X}", handle, User32NativeMethods.GetForegroundWindow());
@@ -123,20 +125,21 @@ namespace EveOPreview.Services.Implementation
             
             if (enableAnimation)
             {
+                _transitions.Forget(handle);
                 _logger.Verbose("WindowManager.MinimizeWindow: Using animated minimize");
                 User32NativeMethods.PostMessage(handle, InteropConstants.WM_SYSCOMMAND, new IntPtr(InteropConstants.SC_MINIMIZE), IntPtr.Zero);
             }
             else
             {
-                _logger.Verbose("WindowManager.MinimizeWindow: Using non-animated minimize");
-                WINDOWPLACEMENT param = new WINDOWPLACEMENT();
-                param.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
-                User32NativeMethods.GetWindowPlacement(handle, ref param);
-                param.showCmd = WINDOWPLACEMENT.SW_MINIMIZE;
-                param.flags |= WINDOWPLACEMENT.WPF_ASYNCWINDOWPLACEMENT;
-                User32NativeMethods.SetWindowPlacement(handle, ref param);
+                var client = _processMonitor?.LookupCachedProcessByWindowHandle(handle);
+                if (_processMonitor == null || client != null)
+                    _transitions.Minimize(handle, client);
             }
         }
+
+        internal void ForgetClient(IntPtr handle) => _transitions.Forget(handle);
+        internal void ResetTransitions() => _transitions.Reset();
+        public void Dispose() => ResetTransitions();
 
         public void MoveWindow(IntPtr handle, int left, int top, int width, int height)
         {

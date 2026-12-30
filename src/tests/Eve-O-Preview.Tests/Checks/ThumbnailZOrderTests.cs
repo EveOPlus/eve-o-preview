@@ -43,6 +43,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
     [InlineData("ImmediateCycleActivation")]
     [InlineData("ImmediateThumbnailActivation")]
     [InlineData("ImmediateActivationRespectsHiding")]
+    [InlineData("InactiveClientMinimization")]
     [InlineData("CycleSkipping")]
     [InlineData("ThumbnailMenuOrdering")]
     [InlineData("ThumbnailMenuHover")]
@@ -75,15 +76,18 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
         using var groupSourceB = needsSources ? new Form { ClientSize = new Size(800, 400) } : null;
         IntPtr foreground = new IntPtr(101);
         IntPtr predicted = IntPtr.Zero;
+        bool acceptFocus = true;
         Action<IntPtr> activating = null;
+        var minimizations = new List<(IntPtr Source, bool Animate, IntPtr Foreground)>();
         var windowManager = Stub.Create<IWindowManager>((method, args) =>
         {
             if (method.Name == "GetForegroundWindowHandle") return foreground;
             if (method.Name == "PredictUpcomingClient") predicted = (IntPtr)args[0];
+            if (method.Name == "MinimizeWindow") minimizations.Add(((IntPtr)args[0], (bool)args[1], foreground));
             if (method.Name == "ActivateWindow")
             {
                 activating?.Invoke((IntPtr)args[0]);
-                foreground = (IntPtr)args[0];
+                if (acceptFocus) foreground = (IntPtr)args[0];
             }
             return Stub.Default(method.ReturnType);
         });
@@ -772,6 +776,47 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                             "right-clicking through the overlay places the first action under the original pointer");
                         quickMenu.Close();
                     }
+                    break;
+                case "InactiveClientMinimization":
+                    var cycleOrder = new SortedDictionary<int, string> { [1] = a.Title, [2] = b.Title, [3] = c.Title };
+                    config.MinimizeInactiveClients = true;
+                    config.SetPriorityClient(b.Title, true);
+                    minimizations.Clear();
+                    // Begin with B active. Priority applies to the outgoing client only.
+                    ((ThumbnailManager)manager).CycleNextClient(true, cycleOrder);
+                    Assert.Equal(c.Id, foreground);
+                    Assert.Empty(minimizations);
+                    ((ThumbnailManager)manager).CycleNextClient(false, cycleOrder);
+                    Assert.Equal((c.Id, false, b.Id), Assert.Single(minimizations));
+                    Assert.Equal(a.Id, predicted);
+                    AssertStack(b, c, a);
+                    minimizations.Clear();
+                    Activate(b);
+                    foreground = a.Id;
+                    Refresh(); // An external switch away from priority B also leaves it restored.
+                    Assert.Empty(minimizations);
+                    foreground = c.Id;
+                    Refresh();
+                    Assert.Equal((a.Id, false, c.Id), Assert.Single(minimizations));
+                    minimizations.Clear();
+                    Activate(c); // Reselecting an ordinary client must never minimize itself.
+                    acceptFocus = false;
+                    ((ThumbnailManager)manager).SetActive(new(a.Id, a));
+                    Assert.Empty(minimizations); // C still owns the foreground.
+                    Refresh(); // A failed request must not minimize either client.
+                    Assert.Empty(minimizations);
+                    ((ThumbnailManager)manager).SetActive(new(a.Id, a));
+                    Assert.Empty(minimizations);
+                    foreground = a.Id;
+                    Refresh(); // Late foreground confirmation.
+                    Assert.Equal((c.Id, false, a.Id), Assert.Single(minimizations));
+                    minimizations.Clear();
+                    acceptFocus = true;
+                    config.MinimizeInactiveClients = false;
+                    Activate(b);
+                    Assert.Empty(minimizations);
+                    b.ThumbnailDeactivated(b.Id, false);
+                    Assert.Equal((b.Id, true, b.Id), Assert.Single(minimizations));
                     break;
                 case "CycleSkipping":
                     var order = new SortedDictionary<int, string> { [3] = a.Title, [8] = b.Title, [20] = "EVE - Offline", [50] = c.Title };

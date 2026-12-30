@@ -81,6 +81,7 @@ namespace EveOPreview.Services
         private bool _compatibilityMode;
         private volatile bool _stopped;
         private bool _activationInProgress;
+        private IThumbnailView _pendingMinimize;
         private ForegroundWindowObserver _foregroundObserver;
         private bool _foregroundRefreshPending;
         private (IntPtr Active, IntPtr Predicted, IntPtr Previous) _affinityClients;
@@ -144,6 +145,7 @@ namespace EveOPreview.Services
 
         private void HandleCurrentProfileChanged(SelectedProfileChangedNotification obj)
         {
+            _pendingMinimize = null;
             if (_stopped) return;
             _logger.Verbose("ThumbnailManager: Profile changed, re-registering hotkeys");
             RegisterAllHotkeys();
@@ -297,10 +299,24 @@ namespace EveOPreview.Services
             finally { _ignoreViewEvents = wasIgnoring; }
 
             this._refreshThumbnailZOrder = true;
-            if (previousActiveClient != null && previousActiveClient.Id != selected.Id &&
-                _configuration.MinimizeInactiveClients && !_configuration.IsPriorityClient(previousActiveClient.Title))
-                _windowManager.MinimizeWindow(previousActiveClient.Id, false);
-            
+            // Foreground acquisition can still be pending or denied. Never
+            // minimize the window that still has focus to force the handoff.
+            if (!_configuration.MinimizeInactiveClients) _pendingMinimize = null;
+            else
+            {
+                _pendingMinimize ??= previousActiveClient;
+                if (_pendingMinimize == selected) _pendingMinimize = null;
+                if (_pendingMinimize != null) ConfirmClientForeground(_windowManager.GetForegroundWindowHandle());
+            }
+        }
+
+        internal void ConfirmClientForeground(IntPtr foreground)
+        {
+            if (_pendingMinimize is not { } previous || foreground == 0 || foreground != _activeClient.Handle) return;
+            _pendingMinimize = null;
+            if (!_stopped && previous.Id != foreground && _configuration.MinimizeInactiveClients &&
+                _thumbnailViews.GetValueOrDefault(previous.Id) == previous && !_configuration.IsPriorityClient(previous.Title))
+                _windowManager.MinimizeWindow(previous.Id, false);
         }
 
         private void ForegroundWindowChanged(IntPtr handle)
@@ -320,6 +336,7 @@ namespace EveOPreview.Services
             _foregroundRefreshPending = false;
             if (_stopped || _activationInProgress) return;
             var handle = _windowManager.GetForegroundWindowHandle();
+            ConfirmClientForeground(handle);
             if (handle == _activeClient.Handle || !_thumbnailViews.TryGetValue(handle, out var selected)) return;
             _activationInProgress = true;
             try
@@ -473,6 +490,8 @@ namespace EveOPreview.Services
             InvalidateThumbnailUndo();
             ClearThumbnailSelection();
             _stopped = true;
+            _pendingMinimize = null;
+            if (_windowManager is WindowManager windows) windows.ResetTransitions();
             _cancelRegionEdit?.Invoke();
             _cancelRegionEdit = null;
             _combatLogs?.Stop();
@@ -524,8 +543,10 @@ namespace EveOPreview.Services
 
             foreach (IProcessInfo process in removedProcesses)
             {
+                if (_windowManager is WindowManager windows) windows.ForgetClient(process.MainWindowHandle);
                 _hookService.ForgetClient(process);
                 IThumbnailView view = this._thumbnailViews[process.MainWindowHandle];
+                if (_pendingMinimize == view || _activeClient.Handle == view.Id) _pendingMinimize = null;
 
                 _logger.Verbose("ThumbnailManager.UpdateThumbnailsList: Removing thumbnail view: {Title} (Handle: 0x{Handle:X})", view.Title, view.Id);
                 // Closing a hovered source need not deliver pointer-leave. Release its
@@ -703,7 +724,14 @@ namespace EveOPreview.Services
             if (!string.IsNullOrEmpty(foregroundWindowTitle))
             {
                 var previousHandle = _activeClient.Handle;
-                this.SwitchActiveClient(foregroundWindowHandle, foregroundWindowTitle);
+                if (_pendingMinimize != null && previousHandle != foregroundWindowHandle)
+                {
+                    // The requested target never became foreground. Reconcile
+                    // against the last confirmed client, not the failed target.
+                    this.SwitchActiveClient(foregroundWindowHandle, foregroundWindowTitle, minimizePrevious: false);
+                }
+                else this.SwitchActiveClient(foregroundWindowHandle, foregroundWindowTitle);
+                ConfirmClientForeground(foregroundWindowHandle);
                 if (previousHandle != foregroundWindowHandle)
                     UpdateActivationAffinity(foregroundWindowHandle, IntPtr.Zero, previousHandle);
             }

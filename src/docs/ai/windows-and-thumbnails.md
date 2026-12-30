@@ -11,6 +11,7 @@ For the Windows DWM/compatibility backend contracts and native graphics overlay,
 | --- | --- |
 | Preview lifecycle, visibility policy, switching, cycle order, layout persistence | [ThumbnailManager.cs](../../Eve-O-Preview/Services/Implementation/ThumbnailManager.cs): `UpdateThumbnailsList`, `RefreshThumbnails`, `SetActive`, `CycleNextClient`, `SwitchActiveClient` |
 | Native focus, restore/minimize, capture | [WindowManager.cs](../../Eve-O-Preview/Services/Implementation/WindowManager.cs): `ActivateWindow`, `MakeApiCallsToSetForegroundAndFocus`, `MinimizeWindow`, `GetLiveThumbnail`, `GetStaticThumbnail` |
+| Source transitions and cleanup | [ClientWindowTransitions.cs](../../Eve-O-Preview/Services/Implementation/ClientWindowTransitions.cs) handles asynchronous show state, DWM overrides and ownership checks. |
 | Native rendering relationship | [DwmThumbnail.cs](../../Eve-O-Preview/Services/Implementation/DwmThumbnail.cs): `Register`, `Move`, `Update`, `Unregister` |
 | Preview geometry, overlay, highlight, mouse gestures, native preview restore | [ThumbnailView.cs](../../Eve-O-Preview/View/Implementation/ThumbnailView.cs): `RestoreAndBringToFront`, `Refresh`, `HighlightThumbnail`, `RefreshOverlay`, custom mouse mode |
 | Pixel geometry, window styles and nonactivation | [WindowsPreviewWindowAdapter.cs](../../Eve-O-Preview/View/Rendering/WindowsPreviewWindowAdapter.cs); native pointer messages in `ThumbnailView.NativeMessages` |
@@ -126,22 +127,48 @@ The factory reads the current `EnableCompatibilityMode` when creating each view.
 
 ## Focus, switching, and prediction
 
-[WindowManager.ActivateWindow](../../Eve-O-Preview/Services/Implementation/WindowManager.cs) validates the HWND with IsWindow, issues the existing pipe wake, restores a minimized source asynchronously, then immediately calls SetForegroundWindow/SetFocus with the existing SwitchToThisWindow fallback. There is no WM_NULL responsiveness probe: a throttled client must receive the wake before any focus request, and must not be rejected because it is waiting in Present. IsCurrentlySwitching covers the synchronous attempt and is cleared in finally. Windows activation may still complete asynchronously in the target input queue.
+[WindowManager.ActivateWindow](../../Eve-O-Preview/Services/Implementation/WindowManager.cs) validates the HWND, issues the existing Robin wake, requests any necessary asynchronous restore and immediately calls `SetForegroundWindow` and `SetFocus` with the existing `SwitchToThisWindow` fallback. No responsiveness probe gates focus. `IsCurrentlySwitching` covers the synchronous attempt and is cleared in `finally`. [Windows can deny foreground](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) even with the production debugger attached.
 
-The **Minimize inactive clients** setting applies to the previous non-priority
-source. During a cycle, `SetActive` records the new selection and asks Windows
-for focus before `ApplyActiveClientAppearance` minimizes the previous source.
-Merely switching to a non-EVE window does not trigger this policy.
+With **Minimize inactive clients**, `SetActive` commits selection and requests
+focus. `ApplyActiveClientAppearance` submits the borders and raises the MRU
+preview before checking foreground. If activation is pending, the existing
+foreground observer or refresh poll supplies confirmation. `ConfirmClientForeground`
+checks selection, source view identity and current priority before minimizing
+the previous client. Reselection, source removal, profile change and stop cancel
+pending work. The polling path also handles external switches between clients.
+Switching out to a non-client alone leaves the previous client restored.
 
-An explicit thumbnail minimize uses `MinimizeWindow(handle, true)`, which posts
-`WM_SYSCOMMAND/SC_MINIMIZE`. Cycling uses `MinimizeWindow(handle, false)` with
-`SetWindowPlacement` and `SW_MINIMIZE`. The
-[asynchronous placement flag](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-windowplacement)
-controls queuing. Restoration calls
-[ShowWindowAsync](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindowasync)
-with `SW_RESTORE`. Neither call guarantees an animation-free transition.
-There is no separate EVE-O window-animation preference. Foreground and minimized
-state checks cannot establish when the visible Windows transition ended.
+Manual thumbnail and Minimize All commands retain `WM_SYSCOMMAND/SC_MINIMIZE`.
+Automatic requests use [ShowWindowAsync](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindowasync)
+with [SW_SHOWMINNOACTIVE](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
+for a real minimized state. Windows retains normal placement and DPI. Restore
+uses `SW_RESTORE`, or `SW_SHOWMAXIMIZED` when a reversal still sees a zoomed
+window. An opposite request is queued even before the first show-state change
+is visible. Completed automatic minimizations remain identifiable for cleanup
+after the setting changes. No source is temporarily hidden or repositioned.
+
+The [placement flag](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-windowplacement)
+controls queuing. Windows still animates both directions. The host sets
+[DWMWA_TRANSITIONS_FORCEDISABLED](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)
+on the **source** for each automatic operation. A superseding request inherits
+the override. Worker observations check the requested state across two
+[DwmFlush](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmflush)
+calls, which pace the checks without proving another process has presented.
+When a reversal already appears to be in its final state, the worker first
+issues a bounded [WM_NULL](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw)
+after posting the command. Observation has a two-second deadline. Failed
+posts, completion, manual commands, removal, stop and disposal release
+the current override with HWND, PID and thread checks. A failed reset is
+retried and retained for subsequent cleanup if both attempts fail.
+
+Microsoft documents this BOOL for setting only. A readable existing TRUE
+is left alone. On Windows build 26300 reads returned `E_INVALIDARG` even
+on owned windows. For EVE and test fixtures the fallback returns a successful
+override to FALSE (normal Windows policy). An unknown pre-existing TRUE
+cannot be distinguished on such systems. Other applications keep their DWM
+policy. Denied or unsupported attribute writes can leave the normal animation
+visible. No Windows animation or accessibility preference is written.
+See [composited evidence and live limits](avalonia-migration.md#source-window-transitions).
 
 Cycle hotkeys, direct client hotkeys and thumbnail clicks share synchronous `SetActive` behavior. Commit only in-memory selection/MRU metadata, request source focus immediately, then submit old/new selection frames. Preview raising, layouts, visibility, minimization, prediction and affinity follow. Native composition retains its border assets without resizing DWM, repainting title text or uploading another color surface. Compatibility graphics retains its inset image and Avalonia background border. The input thread posts one Avalonia `DispatcherPriority.Send` action; no thread-pool hop, timer or additional UI continuation gates focus. The keyboard hook never waits for that action. Pending affinity completion cannot suppress the next cycle. Mouse handlers must not refresh the image or clear the selected client's border after activation.
 
@@ -319,7 +346,7 @@ geometry and Robin are outside this path.
 
 The principal current files are listed below. Robin, workspace/presenter/configuration and general test infrastructure are covered by their own guides.
 
-- `Eve-O-Preview/Services/Implementation/`: `CpuAffinityService.cs`, `DwmThumbnail.cs`, `GlobalEvents.cs`, `ProcessInfo.cs`, `ProcessMonitor.cs`, `ThumbnailManager.cs`, `WindowManager.cs`.
+- `Eve-O-Preview/Services/Implementation/`: `ClientWindowTransitions.cs`, `CpuAffinityService.cs`, `DwmThumbnail.cs`, `GlobalEvents.cs`, `ProcessInfo.cs`, `ProcessMonitor.cs`, `ThumbnailManager.cs`, `WindowManager.cs`.
 - `Eve-O-Preview/Services/Interface/`: `ICpuAffinityService.cs`, `IDwmThumbnail.cs`, `IGlobalEvents.cs`, `IHookService.cs`, `IProcessInfo.cs`, `IProcessMonitor.cs`, `IThumbnailManager.cs`, `IWindowManager.cs`, `InteropConstants.cs`.
 - `Eve-O-Preview/Services/Interop/`: `DWM_BLURBEHIND.cs`, `DWM_THUMBNAIL_PROPERTIES.cs`, `DWM_TNP_CONSTANTS.cs`, `DwmNativeMethods.cs`, `Gdi32NativeMethods.cs`, `KernelNativeMethods.cs`, `MARGINS.cs`, `RECT.cs`, `User32NativeMethods.cs`, `WINDOWPLACEMENT.cs`.
 - `Eve-O-Preview/View/Implementation/`: `LiveThumbnailView.cs`, `StaticThumbnailView.cs`, `ThumbnailDescription.cs`, `ThumbnailOverlay.cs`, `ThumbnailView.cs`, `ThumbnailSnapGuideWindow.cs`, `ThumbnailViewFactory.cs`.

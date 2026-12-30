@@ -69,7 +69,7 @@ composition animations remain specific to capable renderers.
 
 | Check | Evidence and scope |
 | --- | --- |
-| Serial xUnit | 548 passed, 0 failed, 0 skipped. Includes private-desktop MRU pairs, menu and global input, session cancellation and confirmed shutdown, profile round trips, static capture, native and Win32 failures, recovery, retries and disposal. |
+| Serial xUnit | The migration baseline passed 548 tests. With the [source transition cases](#source-window-transitions), 483 of 567 passed, including 16 deterministic transition cases. Windows denied private desktop creation for the other 84 before their workers ran. Eight workers passed separately on the interactive desktop, covering delayed reversal, inactive-client policy, immediate activation, focus and workspace composition. This leaves the full private-desktop suite outstanding. |
 | Headless workspace | 399 production UI renders across Light, Dark, Legacy and 18 languages, including RTL, settings, profiles, commands and draft retention. |
 | Portable overlay | Passed title styles, marker-only scenes, stats, idle rendering, pulse and shake expiration, clipping, hide/show and icon rendering for 32 platforms and three repair symbols at 12, 16 and 24 px. |
 | Desktop compositor | 52 host and 13 source-lifetime checks passed. Readback after forced device loss preserved 338/338 title pixels, a 9 px horizontal and 5 px vertical inset and all four edges before maintenance. Verified hit targets, opacity, hidden glyph changes, renderer switching, source exit and same-title reconnect. |
@@ -190,6 +190,117 @@ Local transitions are in `src/bin/av12-live/focus-sweep/accepted/acceptance.json
 Local results are under `src/bin/av12-live/`. The short `pre-*` outputs contain
 client identities and should stay private. The recovery summary, samples and
 per-round counters are under `recovery-0800/overnight/`.
+
+### Source window transitions
+
+Both outgoing minimize and incoming restore scaled the source window, including
+maximized sources and cleanup restores. Foreground-only selection showed no
+scaling. Changing asynchronous show commands alone or clearing the per-window
+override as soon as the call returned still allowed animation. Temporary hiding
+also interrupted visible-window discovery. The [Windows implementation](windows-and-thumbnails.md#focus-switching-and-prediction)
+keeps the override through the queued change, then returns control to Windows.
+Manual operations still animated after the automatic checks.
+
+For the isolated comparison, sample a green source in a separate process over
+black on a 2560 x 1440, 96 DPI desktop. Read the composited desktop after
+`DwmFlush` for 330 ms per operation, five repetitions each at 1480 x 900 and
+maximized. Sum excess green along a vertical line through the source, scaled
+to equivalent fully green pixels. Count samples more than 10 pixels from both
+endpoints as intermediate. A representative restore went from 0 through 187,
+559, 692, 764, 795, 827, 850 and 859 to 861. With suppression it went directly
+from 0 to 861. The first sample within 10 pixels of the final endpoint gives
+an estimate of visible completion, subject to capture intervals.
+
+| Isolated desktop observation | Original | Per-window suppression |
+| --- | ---: | ---: |
+| Median visible minimize, 10 operations | 189.3 ms | 19.6 ms |
+| Median visible restore, 10 operations | 173.1 ms | 16.6 ms |
+| Intermediate samples, both directions | 128 / 327 | 0 / 410 |
+
+For the cycling comparison, use 12 separate synthetic processes with distinct
+green backgrounds and a centered blue stripe. Each grants foreground permission
+to the test host. Use a copied layout with fixture titles, native previews,
+the production debugger sidecar and **Minimize inactive clients**. At each rate
+visit all 12 forward then all 12 backward, separately windowed and maximized.
+The timing fixture checks target owner, foreground, GUI active window and
+keyboard focus. Each run retains all 12 DWM registrations until teardown.
+Rates use the 23 intervals between the first and last activation request
+of each round, excluding cleanup.
+
+| Requested switches/s | Windowed, achieved | Maximized, achieved |
+| ---: | ---: | ---: |
+| 4 | 4.00 | 4.00 |
+| 8 | 8.01 | 8.00 |
+| 12 | 12.01 | 12.01 |
+| 16 | 16.01 | 15.99 |
+| 20 | 20.04 | 19.88 |
+
+| Synthetic state latency, ms | Samples per build | Original median (p95) | Current median (p95) |
+| --- | ---: | ---: | ---: |
+| Minimize to iconic | 240 | 7.25 (25.76) | 7.46 (22.60) |
+| In-cycle restore to non-iconic | 130 | 0.89 (1.11) | 1.13 (1.51) |
+| Selection to restored foreground | 240 | 3.32 (4.31) | 3.42 (4.76) |
+| Selection to active window and keyboard focus | 240 | 6.16 (7.31) | 6.33 (8.12) |
+
+The desktop sampler checked stripe width and uniform background while a fixture
+was foreground. Samples outside the stable signature fell from 442/1231 to
+0/1454 during cycling and from 278/353 to 0/431 during cleanup. Each of the
+240 targets appeared at full size before the next switch and reached keyboard
+focus. All 240 actual minimizations were restored, 130 during cycling and 110
+in cleanup. Final normal bounds, outer bounds, maximized state and DPI matched.
+In a separate forward-forward-reverse run near 20/s, all 36 switches reached
+focus. Only 30 were sampled full size before the next switch. Interrupting a
+round after 12 requests left no outstanding minimizations. The last target
+gained focus and lost it during interruption and cleanup. Desktop readback
+can miss short events between samples and does not measure physical scanout.
+
+In the standard single-process mock soak, the foreground stayed with EVE
+through six attempts even though the mock thread's active HWND changed.
+That foreground check remains incomplete. A separate diagnostic using only
+the mock thread's active HWND exercised the delayed reversal, completed
+48 switches and restored 24 of 24 minimizations. All 12 registrations were
+released with zero failed updates. This checks queue handling and cleanup only.
+
+#### Live EVE transition check
+
+Run the guarded test in the ordinary Windows session hosting the clients.
+The restricted shell could enumerate the same HWNDs but its foreground
+requests failed even with the sidecar attached. Only the medium-integrity
+desktop run counts here. It used the final Debug application DLL, automatic
+production sidecar on the test host, copied settings, native previews and
+**Minimize inactive clients**. All 12 clients were maximized at 96 DPI with
+no priority exclusions. The test installed no hooks and sent no gameplay input.
+
+| Requested/s | Achieved/s | Keyboard focus | Targets sampled before next request | Cleanup restores sampled |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 4.00 | 24/24 | 24/24 | 11/11 |
+| 8 | 8.01 | 24/24 | 23/24 | 10/11 |
+| 12 | 12.01 | 24/24 | 23/24 | 11/11 |
+| 16 | 15.99 | 24/24 | 16/24 | 9/11 |
+| 20 | 19.45 | 24/24 | 2/24 | 10/11 |
+
+Each round reached every client in each direction with no wrong targets or
+observed focus losses. The first selection started outside EVE. All 119 real
+minimizations were restored, 64 during cycling and 55 in cleanup. All five
+rounds and final teardown preserved identity, normal and outer bounds, zoom,
+DPI and restored state. The 12 DWM registrations survived 372 updates without
+failure and were released on teardown. Median (p95) time in milliseconds was
+28.09 (44.73) to iconic, 11.49 (29.69) to non-iconic for in-cycle restores,
+12.08 (29.62) to restored foreground and 17.04 (34.34) to keyboard focus.
+
+The desktop sampler retained 266 reduced 384 x 216 images while the same
+EVE HWND owned foreground at both ends of a read. None showed a scaled
+intermediate window. All retained the four-row title strip and matched
+their own client's median image more closely than the other 11 by mean
+absolute luminance difference. Median sampling interval was 58.3 ms.
+Only 88/120 selections and 51/55 cleanup restores had a sample wholly
+inside the respective request interval. A short animation, especially
+at the two fastest rates, could fall between reads. The live check covers
+maximized clients on the current build. Matched before/after measurements
+and windowed coverage above use synthetic sources. The earlier live timing
+sweeps predate this implementation. Local evidence under `.ai-work/transition-vis`,
+`.ai-work/transition-synth` and `.ai-work/transition-live` contains private
+data and stays outside Git.
 
 ## Matched performance comparison
 
@@ -330,7 +441,7 @@ See `fallback120/` for the two-minute run and `rapid11/` and `rapid12/` for swit
   and observed HWNDs and PIDs per stage. The original mismatch remains
   unattributed. Earlier live foreground variability needs a controlled
   real-client repeat independently of these synthetic checks.
-- [Visible minimize/restore transitions](reported-bugs.md#remaining-investigations-and-validation), Robin
+- [High-rate and windowed EVE visuals](reported-bugs.md#remaining-investigations-and-validation), Robin
   wake/low-FPS behavior, audio muting, ordinary startup against isolated
   clients and input-to-visible latency
   require dedicated validation. Normal startup can claim Robin sessions or

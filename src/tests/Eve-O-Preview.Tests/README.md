@@ -97,6 +97,16 @@ entry point. The suite covers the following behaviors:
   and hiding settings are respected without waiting for a refresh tick.
   Overlapping native and software pairs must preserve their image and popup
   HWNDs, ownership, physical client bounds and interleaved order.
+- `InactiveClientMinimization` checks automatic minimization after activation,
+  priority exclusions, external foreground changes, same-client selection and
+  manual deactivation. `ClientWindowTransitionTests` checks explicit minimize
+  commands and simulates unreadable or pre-disabled DWM attributes, failed
+  posts, overlapping requests, owner replacement, interrupted cleanup and
+  release retries. It holds a windowed or maximized source's STA queue across an
+  immediate reversal. The source thread observes actual minimization, and
+  restoration must preserve outer bounds, normal placement and DPI. These
+  private desktop checks cover window state. Visible transitions require
+  interactive readback.
 - `NativeOverlayRenderingTests` checks same-thread Win32 popup styles,
   transparent hit testing and nonactivation. It forces a target creation
   conflict, COM and Win32 update failures and shared-device removal. A transient

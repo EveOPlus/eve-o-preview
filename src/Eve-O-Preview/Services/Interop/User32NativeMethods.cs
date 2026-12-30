@@ -65,6 +65,9 @@ namespace EveOPreview.Services.Interop
         [DllImport("user32.dll")]
         public static extern bool IsWindow(IntPtr window);
 
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
 
         [DllImport("user32.dll")]
         public static extern void EnableWindow(IntPtr window, bool isEnabled);

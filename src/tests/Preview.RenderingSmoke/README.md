@@ -5,8 +5,9 @@ its owned Win32 `ThumbnailOverlay` popup and real `WindowManager` DWM thumbnails
 windows or already-running EVE clients. It does not launch the production app,
 save profiles, install Robin, or send gameplay input. The default renderer checks
 use isolated collaborators; the explicit modes below can read production profiles
-and use the existing focus/prediction pipe. Source layout/minimize methods deliberately
-throw; source activation is limited to the explicit active-highlight check.
+and use the existing focus/prediction pipe. Passive checks prohibit source
+layout, activation and minimization. The interaction and cycling modes below
+can activate sources. The combined soak requires explicit minimization opt-in.
 
 Build from `src` with an isolated output directory when an existing app is open:
 
@@ -187,9 +188,12 @@ A restore must remain unminimized for 40 ms and pass a fresh identity check.
 The synthetic minimize rehearsal delays the last forward minimize by 300 ms
 to exercise reversal before the window would normally finish minimizing.
 Check `MinimizeWaits`, `MaxMinimizeWaitMs`, `MinimizePending` and the final
-source states alongside the request counts. Windows animation
-settings are untouched. [Minimize and restore timing](../../docs/ai/windows-and-thumbnails.md#focus-switching-and-prediction)
-can include visible transitions after a foreground confirmation.
+source states alongside the request counts. The harness passes its verified
+foreground sample to `ConfirmClientForeground` in place of the app's foreground
+observer. Automatic [source window changes](../../docs/ai/windows-and-thumbnails.md#focus-switching-and-prediction)
+temporarily suppress transitions on the individual HWND. Windows animation
+settings stay untouched. Assess [desktop pixels](../../docs/ai/avalonia-migration.md#source-window-transitions)
+separately from foreground and show-state timings, including cleanup restores.
 
 The live test attempts rapid rounds near startup, then alternates regular
 and rapid passes during activity, with and without minimization when enabled.

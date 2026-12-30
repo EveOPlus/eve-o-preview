@@ -113,6 +113,17 @@ WorkspaceVisualReviewTests use the Windows host/backend. Historical images and
 glyph references live under tests/LegacyReference. WorkspacePreviewRenderingTests
 compare the shared production rasterizer with that fixture and actual insets.
 
+For client minimization, run `ClientWindowTransitionTests` and the
+`InactiveClientMinimization` case. The owner-thread gate exercises a reversal
+before the queued minimize runs. Compare isolated builds on the same desktop
+with animations enabled, using a solid source on a contrasting background.
+Sample the composited desktop across both edges before and after each request.
+Include foreground-only, manual and cleanup controls, windowed and maximized
+sources and rapid switches. Record foreground, keyboard focus, iconic state
+and [visible completion](avalonia-migration.md#source-window-transitions)
+separately. A private desktop worker can check show state and placement but
+cannot establish what a user sees on the interactive desktop.
+
 The interactive renderer harness uses synthetic windows by default. Record build,
 count, dimensions, renderer, profile, monitor/DPI and workload for comparisons.
 CPU is a percentage of one logical core; maintenance duration is not

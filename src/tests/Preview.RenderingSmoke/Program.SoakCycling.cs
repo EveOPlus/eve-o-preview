@@ -238,7 +238,7 @@ internal static partial class Program
             catch (Exception ex) { _guardFailure = ex as CycleGuardException ?? Guard(hwnd, $"Minimize check threw {ex.GetType().Name}."); throw; }
         }
 
-        // SetWindowPlacement is asynchronous. In particular, the first reverse
+        // ShowWindowAsync queues the minimize. In particular, the first reverse
         // switch can target the window just minimized on the last forward step.
         // Yield to the outer UI pump until the request is actually observed.
         private bool MinimizePending(bool switchDue)
@@ -367,6 +367,11 @@ internal static partial class Program
             }
             if (threadOnly) _threadConfirmations++;
             if (latency > 250) _mode!.Over250Ms++;
+            // This fixture does not start discovery or the foreground observer.
+            // Deliver its verified foreground sample through the same policy.
+            _windows.SoakMinimize = MinimizePrevious;
+            try { _manager.ConfirmClientForeground(actual); }
+            finally { _windows.SoakMinimize = null; }
             if (_deferred != 0) MinimizePrevious(_deferred, false);
             Restored(actual);
             _maxLatency = Math.Max(_maxLatency, latency);

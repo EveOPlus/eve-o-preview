@@ -54,7 +54,7 @@ internal static partial class Program
             FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true } : null;
         using var process = Process.GetCurrentProcess();
         using var logger = new LoggerConfiguration().MinimumLevel.Warning().CreateLogger();
-        var windowManager = new WindowManager(NoOp.Create<IHookService>(), logger);
+        using var windowManager = new WindowManager(NoOp.Create<IHookService>(), logger);
         var windows = new CountingWindowManager(windowManager);
         SoakAugments? augments = null;
         SoakCycling? cycling = null;
