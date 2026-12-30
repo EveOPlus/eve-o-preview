@@ -69,7 +69,7 @@ composition animations remain specific to capable renderers.
 
 | Check | Evidence and scope |
 | --- | --- |
-| Serial xUnit | The migration baseline passed 548 tests. With the [source transition cases](#source-window-transitions), 483 of 567 passed, including 16 deterministic transition cases. Windows denied private desktop creation for the other 84 before their workers ran. Eight workers passed separately on the interactive desktop, covering delayed reversal, inactive-client policy, immediate activation, focus and workspace composition. This leaves the full private-desktop suite outstanding. |
+| Serial xUnit | All 569 passed with private desktop workers enabled, including [source transitions](#source-window-transitions), lagged foreground events and polls, ordered repeat in both directions, priority, cancellation and outgoing minimize coalescing. |
 | Headless workspace | 399 production UI renders across Light, Dark, Legacy and 18 languages, including RTL, settings, profiles, commands and draft retention. |
 | Portable overlay | Passed title styles, marker-only scenes, stats, idle rendering, pulse and shake expiration, clipping, hide/show and icon rendering for 32 platforms and three repair symbols at 12, 16 and 24 px. |
 | Desktop compositor | 52 host and 13 source-lifetime checks passed. Readback after forced device loss preserved 338/338 title pixels, a 9 px horizontal and 5 px vertical inset and all four edges before maintenance. Verified hit targets, opacity, hidden glyph changes, renderer switching, source exit and same-title reconnect. |
@@ -78,8 +78,10 @@ composition animations remain specific to capable renderers.
 | Single-file executable | Isolated framework-dependent win-x64 Release executable, 37,302,179 bytes. Both validation modes exited 0. All 17 desktop checks passed, including three themes, SQLite, live DWM and static fixtures, restoration and loaded assembly exclusions. Runtime configuration requires only Microsoft.NETCore.App 11. |
 
 Native-only discovery and resource probes run without starting an unrelated
-Avalonia compositor. This keeps the synthetic main window unambiguous and
-preserves the process-handle assertion across 200 enumerations. The portable
+Avalonia compositor. The resource fixture shows its form without activation.
+This keeps the Windows input indicator from becoming the worker's main
+window. The test asserts HWND identity and retains the original process-handle
+bound across 200 enumerations. The portable
 clip fixture places antialiased marker and stat ink inside the inset, leaving
 every protected frame pixel exposed for exact byte comparisons.
 
@@ -150,46 +152,140 @@ unavailable. The power helper recorded release at 08:00:02.
 
 ### Short live cycling and focus acceptance
 
-With the same application DLL, copied layout, debugger sidecar and 12 clients,
-the separate timing sweep and confirmation covered 864 forward/reverse switches.
-All reached the intended foreground at least once and all 432 minimizations
-were restored. The observer stopped at the first restored foreground match.
-The timing harness checked the frozen HWNDs, PIDs and titles directly, sampled
-foreground and restored state independently, and kept the 40 ms stability
-delay at round boundaries and cleanup. This avoids charging the overnight
-runner's per-restore dwell and process scans to Windows. The initial 432-switch
-calibration using those checks is excluded from the rate estimates.
+The old `src/bin/av12-live/focus-sweep/` recorded 1,296 initial foreground
+matches including calibration. A deeper but incomplete run found keyboard
+focus over 5 ms later in 35/38 switches (up to 16.91 ms) and up to 43.51 ms
+to keyboard focus plus a reply. It saw an external takeover and no return.
+The `recovery-0800/overnight/` counters likewise establish 576 foreground
+matches and 288 restores. These measurements stopped too early or serialized
+the next request behind the previous handoff.
 
-A late switch took longer than one requested interval to reach the intended
-foreground in a restored state. Normal cycling sustained 29.9/s at a target
-of 30/s with 0 of 96 late. At 32/s, 1 of 72 was late. With minimization,
-22/s requested yielded 21.2/s with 0 of 48 late. At 30/s the runner issued
-24.7/s because it waited for pending minimizations. At 35/s, 6 of 48 focus
-confirmations were late. One delayed minimize added 412 ms even at 10/s.
-The calibration had 1.54 s and 3.29 s gaps while the desktop activity guard
-deferred the next request. It did not record which guard condition fired.
-After minimize rounds, gaps of 1.47–1.64 s included cleanup that activated
-previously minimized clients. Those activations are outside the timed switches.
-The rates measure serialized requests and initial foreground confirmation.
-They do not establish a reliable keyboard-focus limit or rule out reversals.
-The local aggregate is `src/bin/av12-live/focus-sweep/summary.csv`.
+#### Reproduced causes
 
-The separate acceptance check sampled the target GUI thread's active window
-and keyboard focus, waited for a bounded WM_NULL reply, rechecked focus and
-continued sampling until the next request or cleanup. At a nominal 10/s,
-24 normal and 14 minimize-mode requests met these checks. Keyboard focus
-followed foreground by more than 5 ms on 35 of 38 requests, up to 16.91 ms.
-One target lost focus 8.58 s after its request to a window outside the 12
-clients. No return to the previous client was observed. The activity guard
-deferred further requests and the 70 s run expired with the debugger attached.
-All 13 minimizations were restored. This incomplete sample cannot establish
-sustained throughput or exclude short reversals between samples. A message
-reply does not prove game input processing, animation or frame delivery.
-Local transitions are in `src/bin/av12-live/focus-sweep/accepted/acceptance.jsonl`.
+- In the original live minimize run at 35/s, request 14 selected slot 9.
+  Request 15 asked Windows for slot 8 at 401.07 ms into the burst. Slot 9
+  became foreground at 407.86 ms. Reconciliation selected 9 at 413.52 ms,
+  before keyboard focus arrived at 414.46 ms. The next reverse command
+  repeated 8 instead of moving to 7. Four stale selection writes produced
+  twelve incorrect selections across the two bursts. The native calls reported
+  success. This is a cycle-position error even without a return after full
+  focus acceptance.
+- A separate A->B->C and A->B->A control held B's owner queue for 10, 25, 50,
+  100, 250 or 500 ms. Activating restore reclaimed focus after the newer
+  target in 12/12 trials. The background-only and nonactivating restore
+  controls each did so in 0/12. When a queued minimize had yet to take
+  effect, simply requesting focus immediately could instead leave the target
+  foreground with no keyboard focus. The [one-shot handoff](windows-and-thumbnails.md#focus-switching-and-prediction)
+  handles this case. The integrated proof exercises restored, minimized
+  and queued windows, reselection and external takeover in both placements.
+  All 132 unique trials passed (22 per delay). The slowest final request
+  returned in 1.94 ms. Full acceptance took up to 530.86 ms. Each trial
+  retained at least one second of observation. An input interruption after
+  trial 39 was resumed at 40. The two files under `.ai-work/focus/` are
+  `delays-final/delayed-focus.jsonl` and `delays-final2/delayed-focus.jsonl`.
+- A separate live overlap trace found 11 sources still marked active on
+  their own queue with no keyboard focus while minimized. All 11 went
+  iconic during a later foreground gap. None of 146 nonoverlapping cases
+  showed this state. Waiting for a restore event alone did not fix it.
+  Grouping rapid automatic minimizes reduces these overlaps. The first
+  eligible minimize stays immediate. Continued fast cycling can leave more
+  sources rendering until 50 ms of quiet. No shortcut waits on this timer.
 
-Local results are under `src/bin/av12-live/`. The short `pre-*` outputs contain
-client identities and should stay private. The recovery summary, samples and
-per-round counters are under `recovery-0800/overnight/`.
+#### Matched 12-client measurement
+
+Both Debug builds used the same 12 clients, copied profile and preferences,
+production automatic host debugger, fixed group, observer, periodic refresh,
+native previews and simulated input through the ordered dispatcher queue.
+The [harness](../../tests/Preview.RenderingSmoke/README.md#focus-acceptance)
+assigns the expected slot at generation, independently of the manager's cursor.
+It samples restored foreground, GUI-thread active and focus HWNDs, then requires
+a bounded diagnostic WM_NULL reply and a matching recheck. It keeps watching
+through the next request or at least one second after the final dispatch.
+A later request supersedes any unverified predecessor. An unverified final
+request fails. Late means verified after one nominal interval. Lost focus and
+returns are counted independently. Cleanup and guard waits are outside timing.
+
+Each matched build issued 672 requests in 26 bursts. The serial 10/s controls
+verified all 24 per mode on both builds. Fixed-rate bursts ran 12 forward then
+12 reverse, twice that length at 4/s. Rates from 20/s up ran twice. The table
+gives **generated / verified per second** across the measured intervals and
+**verified / total** including each burst's final request. Throughput excludes
+the last request because its observation window includes the one-second tail.
+Latency in ms covers **verified requests only**, from generation to recheck.
+The median averages the middle pair, p95 and p99 use nearest rank. Fast rates
+censor slow completions, so compare the missed counts alongside the latencies.
+
+| Mode | Requested/s | Before rate | Before count | Before median / p95 / p99 / max | After rate | After count | After median / p95 / p99 / max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Normal | 4 | 4.00 / 4.00 | 48/48 | 16.47 / 21.19 / 30.24 / 30.24 | 4.00 / 4.00 | 48/48 | 13.18 / 20.52 / 32.55 / 32.55 |
+| Normal | 8 | 8.00 / 8.00 | 24/24 | 14.56 / 19.04 / 21.01 / 21.01 | 8.00 / 8.00 | 24/24 | 15.23 / 21.98 / 24.57 / 24.57 |
+| Normal | 10 serial | 9.90 / 9.90 | 24/24 | 15.02 / 26.76 / 32.62 / 32.62 | 9.91 / 9.91 | 24/24 | 16.96 / 26.36 / 30.22 / 30.22 |
+| Normal | 12 | 11.99 / 11.99 | 24/24 | 15.12 / 20.51 / 48.65 / 48.65 | 12.00 / 12.00 | 24/24 | 14.63 / 21.21 / 30.59 / 30.59 |
+| Normal | 16 | 16.00 / 16.00 | 24/24 | 17.64 / 21.30 / 21.78 / 21.78 | 15.99 / 15.99 | 24/24 | 11.62 / 14.42 / 14.80 / 14.80 |
+| Normal | 20 | 19.99 / 19.99 | 48/48 | 15.71 / 27.75 / 31.92 / 31.92 | 19.98 / 19.98 | 48/48 | 14.91 / 21.80 / 22.07 / 22.07 |
+| Normal | 25 | 24.99 / 24.99 | 48/48 | 15.08 / 22.02 / 33.77 / 33.77 | 24.97 / 24.97 | 48/48 | 14.51 / 21.65 / 22.79 / 22.79 |
+| Normal | 30 | 29.98 / 29.98 | 48/48 | 14.86 / 21.65 / 29.82 / 29.82 | 29.96 / 29.31 | 47/48 | 14.96 / 23.74 / 23.95 / 23.95 |
+| Normal | 35 | 34.95 / 34.95 | 48/48 | 14.56 / 21.07 / 22.40 / 22.40 | 34.95 / 34.19 | 47/48 | 14.80 / 21.11 / 22.70 / 22.70 |
+| Minimize | 4 | 4.00 / 4.00 | 48/48 | 25.70 / 39.75 / 41.90 / 41.90 | 4.00 / 4.00 | 48/48 | 21.36 / 41.26 / 48.30 / 48.30 |
+| Minimize | 8 | 8.00 / 8.00 | 24/24 | 20.07 / 37.34 / 39.09 / 39.09 | 8.00 / 8.00 | 24/24 | 18.60 / 32.08 / 36.85 / 36.85 |
+| Minimize | 10 serial | 9.91 / 9.91 | 24/24 | 21.19 / 40.52 / 41.14 / 41.14 | 9.91 / 9.91 | 24/24 | 20.90 / 41.85 / 54.17 / 54.17 |
+| Minimize | 12 | 12.00 / 12.00 | 24/24 | 18.60 / 40.68 / 40.73 / 40.73 | 11.99 / 11.99 | 24/24 | 20.08 / 34.11 / 38.23 / 38.23 |
+| Minimize | 16 | 15.99 / 15.99 | 24/24 | 22.01 / 39.89 / 39.94 / 39.94 | 15.99 / 15.99 | 24/24 | 31.80 / 36.54 / 37.40 / 37.40 |
+| Minimize | 20 | 19.98 / 19.98 | 48/48 | 19.60 / 39.91 / 41.88 / 41.88 | 19.98 / 19.98 | 48/48 | 13.40 / 20.25 / 29.19 / 29.19 |
+| Minimize | 25 | 24.99 / 23.36 | 45/48 | 20.29 / 36.54 / 37.95 / 37.95 | 24.98 / 24.98 | 48/48 | 15.94 / 24.02 / 35.40 / 35.40 |
+| Minimize | 30 | 29.95 / 27.35 | 44/48 | 17.92 / 29.24 / 33.70 / 33.70 | 29.95 / 29.30 | 47/48 | 15.89 / 23.51 / 33.14 / 33.14 |
+| Minimize | 35 | 34.96 / 22.80 | 30/48 | 15.77 / 22.00 / 23.97 / 23.97 | 34.98 / 33.45 | 46/48 | 15.01 / 21.68 / 27.46 / 27.46 |
+
+| Matched fixed rates | Verified | Median ms | p95 ms | p99 ms | Max ms | Late | Superseded | Failed | Wrong selection | Reversed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Normal before | 312/312 | 15.45 | 21.72 | 30.24 | 48.65 | 0 | 0 | 0 | 0 | 0 |
+| Normal after | 310/312 | 14.07 | 21.78 | 23.95 | 32.55 | 0 | 2 | 0 | 0 | 0 |
+| Minimize before | 287/312 | 19.79 | 38.37 | 41.53 | 41.90 | 1 | 23 | 2 | 12 | 0 |
+| Minimize after | 309/312 | 17.22 | 33.24 | 40.73 | 48.30 | 0 | 3 | 0 | 0 | 0 |
+
+The matched run improved from 647 to 667 fully verified requests. Thirteen
+late older keyboard arrivals after the newer native request fell to zero.
+Endpoint border mismatches fell from 15 to zero. Normal mode lost two
+intermediate confirmations relative to the clean baseline. Minimize mode
+had a higher worst accepted latency at 4/s. Fixed-rate p95 time from request
+to native call was 0.53 ms normal and 0.65 ms with minimization. To first
+foreground it was 16.13 and 25.20 ms, to keyboard focus 21.23 and 28.88 ms.
+All 330 before and 240 after observed minimizations were restored.
+
+#### Repeatability and limits
+
+Including additional boundary runs, 86 complete post-change bursts covered
+2,112 requests. The last selection held in all 86. Of 2,039 verified requests,
+six exceeded one nominal interval. Another 73 were superseded (53 normal,
+20 minimize). Three older keyboard arrivals after a newer native call preceded
+the new target's acceptance. None rewound selection. There were no sampled
+focus losses after acceptance, unintended returns, incorrect selections,
+stale endpoint borders or stranded clients. All 551 observed minimizations
+were restored. Each complete burst preserved all 12 registrations, source
+identity, normal and outer bounds, maximization and DPI. Two extra bursts
+were stopped by user input and excluded, then rerun with fresh guard state.
+
+The highest tested rate with all requests verified at that rate and every
+lower tested rate was **28/s normal** (27.98/s delivered, 48/48) and
+**27/s minimize** (26.99/s, 48/48). The next step yielded 47/48 in each.
+Some faster pairs were clean, including 34/s normal and 33/s minimize.
+Across four bursts per mode at 30/s the counts were 95/96 and 94/96.
+At 35/s they were 94/96 and 93/96. Normal 60/s delivered 59.93/s but
+verified only 36.48/s (30/48). Minimize 40/s delivered 39.95/s and verified
+39.08/s (47/48). These are short-run observations on this desktop. The
+reliable range can vary with load. At 4/s each mode sustained 48/48 across
+four complete passes with no late, skipped or reversed selections.
+
+The retained border can lead or lag focus. After acceptance the summed
+sampled mismatch was 21.54 ms across all complete post-change bursts.
+The largest sampling gap was 25.28 ms. Brief intervening changes can be
+missed. Live traces measure host wake requests with an inert pipe and no
+CPU-set changes. They do not establish physical hotkey timing, low-FPS
+Robin performance, unequal privileges, frame delivery or in-game input.
+No client injection or gameplay input was used. See the separate visual
+checks below. Ignored local evidence is in `.ai-work/focus/` under
+`baseline`, `final-live` (first 26 matched), `extra-live`, `boundary-live`,
+`boundary-retest` and `results`. Keep the copied settings and raw logs private.
 
 ### Source window transitions
 
@@ -217,7 +313,7 @@ an estimate of visible completion, subject to capture intervals.
 | Median visible restore, 10 operations | 173.1 ms | 16.6 ms |
 | Intermediate samples, both directions | 128 / 327 | 0 / 410 |
 
-For the cycling comparison, use 12 separate synthetic processes with distinct
+The original transition comparison used 12 separate synthetic processes with distinct
 green backgrounds and a centered blue stripe. Each grants foreground permission
 to the test host. Use a copied layout with fixture titles, native previews,
 the production debugger sidecar and **Minimize inactive clients**. At each rate
@@ -235,38 +331,53 @@ of each round, excluding cleanup.
 | 16 | 16.01 | 15.99 |
 | 20 | 20.04 | 19.88 |
 
-| Synthetic state latency, ms | Samples per build | Original median (p95) | Current median (p95) |
+| Synthetic state latency, ms | Samples per build | Original median (p95) | Suppressed median (p95) |
 | --- | ---: | ---: | ---: |
 | Minimize to iconic | 240 | 7.25 (25.76) | 7.46 (22.60) |
 | In-cycle restore to non-iconic | 130 | 0.89 (1.11) | 1.13 (1.51) |
 | Selection to restored foreground | 240 | 3.32 (4.31) | 3.42 (4.76) |
 | Selection to active window and keyboard focus | 240 | 6.16 (7.31) | 6.33 (8.12) |
 
-The desktop sampler checked stripe width and uniform background while a fixture
-was foreground. Samples outside the stable signature fell from 442/1231 to
-0/1454 during cycling and from 278/353 to 0/431 during cleanup. Each of the
-240 targets appeared at full size before the next switch and reached keyboard
-focus. All 240 actual minimizations were restored, 130 during cycling and 110
-in cleanup. Final normal bounds, outer bounds, maximized state and DPI matched.
-In a separate forward-forward-reverse run near 20/s, all 36 switches reached
-focus. Only 30 were sampled full size before the next switch. Interrupting a
-round after 12 requests left no outstanding minimizations. The last target
-gained focus and lost it during interruption and cleanup. Desktop readback
-can miss short events between samples and does not measure physical scanout.
+In the original comparison, stripe width and background samples outside
+the stable signature fell from 442/1231 to 0/1454 during cycling and
+278/353 to 0/431 during cleanup. All 240 targets appeared full size and
+reached keyboard focus. All 240 minimizes were restored, 130 during cycling
+and 110 during cleanup. A separate forward-forward-reverse test near 20/s
+sampled only 30/36 full size before the next request.
 
-In the standard single-process mock soak, the foreground stayed with EVE
-through six attempts even though the mock thread's active HWND changed.
-That foreground check remains incomplete. A separate diagnostic using only
-the mock thread's active HWND exercised the delayed reversal, completed
-48 switches and restored 24 of 24 minimizations. All 12 registrations were
-released with zero failed updates. This checks queue handling and cleanup only.
+On the current build, two serialized minimize-mode bursts using 12 owned
+processes ran at nominal 4/s (3.98 to 3.99/s achieved). All 24 windowed
+and 24 maximized requests reached keyboard focus, replied, and matched the
+expected desktop stripe, source colour and unique active border before the
+next request. Three early samples still showed the previous source. None
+reverted after a match. The 345 in-interval samples showed no scaling
+or foreground/border mismatch. Source and border reads were sequential,
+with stable foreground checks. Median intervals were about 32 ms and the
+largest was 169.5 ms. This cannot rule out brief changes between samples
+or establish same-frame presentation. Both passes preserved bounds, DPI,
+maximization and 12 DWM registrations. All 48 minimizes were restored.
+Ignored pixel records are under `.ai-work/focus-pixels/results-winClean`
+and `results-maxClean`.
+
+For an animation control, keep an owned inactive window visible above
+a second, foreground fixture. Compare the same window with automatic
+transition suppression and a manual minimize followed by ordinary restore.
+The sampler saw zero intermediate signatures in 23 automatic reads
+and eight in 21 manual reads, four in each direction. Both operations
+preserved placement. See `.ai-work/focus-pixels/results-inactiveTopControl`.
+
+The 48-second combined mock rehearsal on a private desktop confirmed
+48 thread activations and 24/24 minimize/restore pairs, including a
+215.83 ms pending-minimize wait at the reversal. All 12 registrations
+were released with zero failed updates. The private desktop supplies
+a thread-active HWND. Only the interactive tests establish foreground.
 
 #### Live EVE transition check
 
 Run the guarded test in the ordinary Windows session hosting the clients.
 The restricted shell could enumerate the same HWNDs but its foreground
 requests failed even with the sidecar attached. Only the medium-integrity
-desktop run counts here. It used the final Debug application DLL, automatic
+desktop run counts here. This earlier visual check used the pre-focus-fix Debug DLL, automatic
 production sidecar on the test host, copied settings, native previews and
 **Minimize inactive clients**. All 12 clients were maximized at 96 DPI with
 no priority exclusions. The test installed no hooks and sent no gameplay input.
@@ -296,9 +407,10 @@ absolute luminance difference. Median sampling interval was 58.3 ms.
 Only 88/120 selections and 51/55 cleanup restores had a sample wholly
 inside the respective request interval. A short animation, especially
 at the two fastest rates, could fall between reads. The live check covers
-maximized clients on the current build. Matched before/after measurements
-and windowed coverage above use synthetic sources. The earlier live timing
-sweeps predate this implementation. Local evidence under `.ai-work/transition-vis`,
+maximized clients before the activation changes. Matched visual
+comparisons and windowed coverage use synthetic sources. The current
+[focus sweep](#short-live-cycling-and-focus-acceptance) measures live
+keyboard response and retained borders separately. Local evidence under `.ai-work/transition-vis`,
 `.ai-work/transition-synth` and `.ai-work/transition-live` contains private
 data and stays outside Git.
 
@@ -376,7 +488,13 @@ two-minute sample leaves longer process-memory behavior open.
 
 ### Matched rapid switching
 
-Both builds completed all 200 production cycle calls at 20 per second with
+The current two-source desktop proof completed 200/200 switches at 20/s,
+20 external transitions and the active-border pixel checks. There were zero
+missed 50 ms deadlines, image updates or surface uploads during the measured
+loop. Median / p95 to the native request was 0.025 / 0.066 ms. To observed
+foreground it was 6.86 / 8.96 ms. See `.ai-work/focus/rapid-final/result.json`.
+
+In the Avalonia comparison both builds completed all 200 cycle calls at 20/s with
 zero missed 50 ms deadlines, wrong selections, DWM image updates or surface
 uploads during the measured loop. Each also passed 20 external-focus transitions
 with readback of the selected and cleared edges. The two synthetic source HWNDs
@@ -439,8 +557,9 @@ See `fallback120/` for the two-minute run and `rapid11/` and `rapid12/` for swit
 - A first integrated DPI run failed its final foreground comparison without
   identifying the replacement window. Instrumented repeats record expected
   and observed HWNDs and PIDs per stage. The original mismatch remains
-  unattributed. Earlier live foreground variability needs a controlled
-  real-client repeat independently of these synthetic checks.
+  unattributed. The [12-client focus sweep](#short-live-cycling-and-focus-acceptance)
+  covers keyboard acceptance on one desktop. Long-session timing and
+  actual game-frame delivery remain open.
 - [High-rate and windowed EVE visuals](reported-bugs.md#remaining-investigations-and-validation), Robin
   wake/low-FPS behavior, audio muting, ordinary startup against isolated
   clients and input-to-visible latency

@@ -44,6 +44,8 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
     [InlineData("ImmediateThumbnailActivation")]
     [InlineData("ImmediateActivationRespectsHiding")]
     [InlineData("InactiveClientMinimization")]
+    [InlineData("DelayedCycle")]
+    [InlineData("DelayedCycleMinimize")]
     [InlineData("CycleSkipping")]
     [InlineData("ThumbnailMenuOrdering")]
     [InlineData("ThumbnailMenuHover")]
@@ -77,11 +79,13 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
         IntPtr foreground = new IntPtr(101);
         IntPtr predicted = IntPtr.Zero;
         bool acceptFocus = true;
+        int focusCancellations = 0;
         Action<IntPtr> activating = null;
         var minimizations = new List<(IntPtr Source, bool Animate, IntPtr Foreground)>();
         var windowManager = Stub.Create<IWindowManager>((method, args) =>
         {
             if (method.Name == "GetForegroundWindowHandle") return foreground;
+            if (method.Name == nameof(IWindowManager.CancelPendingFocus)) focusCancellations++;
             if (method.Name == "PredictUpcomingClient") predicted = (IntPtr)args[0];
             if (method.Name == "MinimizeWindow") minimizations.Add(((IntPtr)args[0], (bool)args[1], foreground));
             if (method.Name == "ActivateWindow")
@@ -777,6 +781,22 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                         quickMenu.Close();
                     }
                     break;
+                case "DelayedCycle":
+                case "DelayedCycleMinimize":
+                    Activate(a);
+                    config.EnableActiveClientHighlight = true;
+                    config.MinimizeInactiveClients = scenario == "DelayedCycleMinimize";
+                    acceptFocus = false;
+                    var requests = new List<nint>();
+                    activating = requests.Add;
+                    minimizations.Clear();
+                    RunDelayedCycle((ThumbnailManager)manager, config, views, requests, minimizations,
+                        hwnd => foreground = hwnd, () => predicted, () => focusCancellations, Refresh, view =>
+                        {
+                            removed.Add(new TestProcessInfo((int)view.Id, view.Title));
+                            Call(manager, "UpdateThumbnailsList");
+                        });
+                    break;
                 case "InactiveClientMinimization":
                     var cycleOrder = new SortedDictionary<int, string> { [1] = a.Title, [2] = b.Title, [3] = c.Title };
                     config.MinimizeInactiveClients = true;
@@ -809,6 +829,7 @@ public sealed partial class ThumbnailZOrderTests(ITestOutputHelper output)
                     Assert.Empty(minimizations);
                     foreground = a.Id;
                     Refresh(); // Late foreground confirmation.
+                    Call(manager, "FlushOutgoing"); // The earlier C -> B can still be inside the repeat window.
                     Assert.Equal((c.Id, false, a.Id), Assert.Single(minimizations));
                     minimizations.Clear();
                     acceptFocus = true;

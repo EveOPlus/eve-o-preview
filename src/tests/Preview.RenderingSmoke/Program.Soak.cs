@@ -54,7 +54,11 @@ internal static partial class Program
             FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true } : null;
         using var process = Process.GetCurrentProcess();
         using var logger = new LoggerConfiguration().MinimumLevel.Warning().CreateLogger();
-        using var windowManager = new WindowManager(NoOp.Create<IHookService>(), logger);
+        IThumbnailConfiguration config = new ThumbnailConfiguration { EnableThumbnailSnap = false, ShowThumbnailFrames = false, ShowThumbnailOverlays = true };
+        var sources = new List<Client>();
+        using var windowManager = options.FocusRates == null
+            ? new WindowManager(NoOp.Create<IHookService>(), logger)
+            : new WindowManager(NoOp.Create<IHookService>(), logger, new FrozenClients(sources), config);
         var windows = new CountingWindowManager(windowManager);
         SoakAugments? augments = null;
         SoakCycling? cycling = null;
@@ -66,8 +70,6 @@ internal static partial class Program
         object? lastAugments = null, lastCycling = null;
         var views = new List<ThumbnailView>();
         var mocks = new List<MockClient>();
-        var sources = new List<Client>();
-        IThumbnailConfiguration config = new ThumbnailConfiguration { EnableThumbnailSnap = false, ShowThumbnailFrames = false, ShowThumbnailOverlays = true };
         ApplicationPreferences? preferences = null;
         OverlayRendererKind renderer = OverlayRendererKind.NativeComposition;
         var size = new Size(options.Width, options.Height);
@@ -264,7 +266,13 @@ internal static partial class Program
             clock.Start();
             double nextMaintenance = interval, nextSample = 0, nextAugments = 0;
             void Selected(nint hwnd) => SelectForeground(hwnd, initial: false);
-            while (true)
+            if (options.FocusRates != null)
+            {
+                Sample();
+                cycling!.RunFocusSweep(options, views, logger);
+                Sample();
+            }
+            else while (true)
             {
                 PumpEvents();
                 var now = DateTime.UtcNow;

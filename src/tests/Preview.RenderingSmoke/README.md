@@ -215,6 +215,62 @@ $finish = [DateTimeOffset]::Now.AddHours(10).ToString("yyyy-MM-dd'T'HH:mm:sszzz"
     --output ./bin/preview-results/combined-live
 ```
 
+### Focus acceptance
+
+These are opt-in interactive desktop checks. Build the Debug apphost, use a
+fresh result folder and leave input idle. The automatic debugger attaches to
+the harness only. No gameplay input, injection or profile edits are involved.
+
+```powershell
+& $h --delayed-focus --output ./bin/preview-results/delays
+# With permission, 12 restored, named EVE clients and the paired copies above
+& $h --soak --live --soak-cycle --soak-minimize --seconds 240 `
+    --focus-rates 's10,s-10,4,-4,8,-8,12,-12,16,-16,20,-20,25,-25,30,-30,35,-35' `
+    --soak-profile (Join-Path $snapshot 'Profiles/Default/EVE-O Preview.json') `
+    --soak-preferences (Join-Path $snapshot 'EVE-O Preview.settings.json') `
+    --output ./bin/preview-results/focus
+```
+
+`--delayed-focus` uses owned Windows fixtures on separate input queues.
+It holds B's message pump for 10, 25, 50, 100, 250 and 500 ms across
+windowed and maximized states. It checks A-B, A-B-C, A-B-A, a second
+reselection and independent external takeover with a minimize still pending.
+Inspect `delayed-focus.jsonl` for trial numbers, owner-side restoration,
+foreground, GUI active/focused state, reply and subsequent losses. Resume
+interrupted work with inclusive `--delay-from` and `--delay-through` bounds
+(1-132) in another output folder. Check all 132 distinct outcomes.
+
+`--focus-rates` replaces the timed soak schedule. A leading `s` serializes on
+acceptance. Negative rates enable minimize mode and require `--soak-minimize`.
+Otherwise a dedicated generator submits simulated repeats to the production
+hotkey queue on a fixed clock, independent of the UI, target and sampler.
+Repeat entries to test variability. Each burst visits all twelve forward and
+reverse, twice at fixed 4/s. Use paired files with active highlights and a
+saved cycle group covering every source. The manager runs the real observer,
+refresh, activation and appearance paths. The mediator and Robin service are
+inert, so wake and affinity records measure host intent only.
+
+Inspect each `burst-*.json` and its `Analysis`. `Ticks` uses Stopwatch frequency,
+`Slot` follows the frozen order (0 outside, -1 null), and `Sequence` correlates
+an input with dispatch and the native request. The sampler records `State`
+for current foreground and `Gui` for the target. Bits 1, 2 and 4 indicate
+active, keyboard-focused and restored. Only a full match, a bounded 250 ms
+WM_NULL reply on a separate worker and a successful recheck yield `Accepted`.
+Observation continues across requests and for at least one second after
+dispatch. The retained `Border` is application state. Assess composited
+pixels separately. Output identifies guard pauses, activity, cleanup and
+teardown. Exclude interrupted bursts. A completed measurement can contain
+failures. Inspect wrong selections, stale borders, losses, reversals and
+unrestored sources as well as timing quantiles. A request without acceptance
+before its successor is superseded. An unaccepted final request failed.
+Late means accepted after one nominal interval. The console reports raw
+replies, including responses that arrived after the next request. Use
+`Analysis.Verified` for in-window acceptance. A rapid burst can have fewer
+automatic minimizes than switches. The first eligible outgoing source is
+minimized immediately, then rapid repeats group the remaining inactive
+sources until 50 ms of quiet. The rate denominator covers
+first to last request and excludes the observation tail and cleanup.
+
 ### Combat service simulation
 
 `--combat-simulation` exercises the Augments service -> manager -> native renderer

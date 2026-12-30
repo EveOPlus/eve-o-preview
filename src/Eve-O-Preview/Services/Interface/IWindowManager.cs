@@ -27,6 +27,7 @@ namespace EveOPreview.Services
 
         IntPtr GetForegroundWindowHandle();
         void ActivateWindow(IntPtr handle);
+        void CancelPendingFocus();
         void MinimizeWindow(IntPtr handle, bool enableAnimation);
         void MoveWindow(IntPtr handle, int left, int top, int width, int height);
         void MaximizeWindow(IntPtr handle);

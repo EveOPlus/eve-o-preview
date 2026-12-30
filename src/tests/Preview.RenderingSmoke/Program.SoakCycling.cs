@@ -17,7 +17,7 @@ internal static partial class Program
 {
     // Only the explicitly enabled cycling soak constructs this fixture. Do not
     // start discovery, attach hooks, register real shortcuts or run affinity.
-    private sealed class SoakCycling : IDisposable
+    private sealed partial class SoakCycling : IDisposable
     {
         private const int TransitionTimeoutMs = 2000, RestoreStableMs = 40;
         private sealed class CycleGuardException(string message) : InvalidOperationException(message) { }
@@ -56,7 +56,7 @@ internal static partial class Program
         private Mode? _mode;
         private int _rounds, _slot, _step;
         private long _attempts, _misses, _wrong, _minimized, _restored, _started, _burstStart, _burstMisses, _burstMinimized;
-        private long _threadConfirmations;
+        private long _threadConfirmations, _confirmedAt;
         private long _minimizeRequestedAt, _waitStarted, _minimizeWaits, _restoreStableSince;
         private double _maxMinimizeWaitMs;
         private double _nextRound, _nextSwitch, _maxLatency;
@@ -280,6 +280,11 @@ internal static partial class Program
             bool pending = MinimizePending(_target == 0 && elapsedSeconds >= _nextSwitch);
             if (_target != 0) { Observe(select); return; }
             if (pending || elapsedSeconds < _nextSwitch) return;
+            // This serialized control owns one outgoing source at a time. A slow
+            // confirmation must not push the next step into repeat coalescing.
+            // The separate fixed-rate diagnostic deliberately allows overlap.
+            if (_confirmedAt != 0 && Stopwatch.GetElapsedTime(_confirmedAt).TotalMilliseconds <
+                ThumbnailManager.RepeatWindowMs) return;
             bool demonstration = _live && (_slot == 0 || (_slot == 1 && _allowMinimize));
             if (!InRound && !demonstration && phase is not ("normal" or "heavy" or "intermittent")) return;
             if (Busy()) { _nextSwitch = elapsedSeconds + .25; return; }
@@ -372,6 +377,7 @@ internal static partial class Program
             _windows.SoakMinimize = MinimizePrevious;
             try { _manager.ConfirmClientForeground(actual); }
             finally { _windows.SoakMinimize = null; }
+            _confirmedAt = Stopwatch.GetTimestamp();
             if (_deferred != 0) MinimizePrevious(_deferred, false);
             Restored(actual);
             _maxLatency = Math.Max(_maxLatency, latency);

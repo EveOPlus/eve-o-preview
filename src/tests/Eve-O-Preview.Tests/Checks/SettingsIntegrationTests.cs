@@ -470,10 +470,17 @@ public sealed class SettingsIntegrationTests(ITestOutputHelper output)
         Assert.All(manager.GetAllKnownClients().Values, view => Assert.Equal("LiveThumbnailView", view.GetType().Name));
     }
 
+    // Activation can create a UAC_InputIndicatorOverlayWnd in this worker. It
+    // adds handles asynchronously and can become Process.MainWindowHandle.
+    private sealed class ResourceWindow : Form
+    {
+        protected override bool ShowWithoutActivation => true;
+    }
+
     private static void CheckResources()
     {
         using var logger = new LoggerConfiguration().CreateLogger();
-        using var window = new Form { Text = "EVE - A", ClientSize = new Size(500, 350) };
+        using var window = new ResourceWindow { Text = "EVE - A", ClientSize = new Size(500, 350) };
         window.Show();
         bool enumerate = true;
         Func<Process[]> source = () => enumerate ? new[] { Process.GetCurrentProcess() } : Array.Empty<Process>();
@@ -482,6 +489,7 @@ public sealed class SettingsIntegrationTests(ITestOutputHelper output)
         using var lifetime = (IDisposable)monitor;
         monitor.GetUpdatedProcesses(out var added, out _, out _);
         var process = Assert.Single(added);
+        Assert.Equal(window.Handle, process.MainWindowHandle);
         IntPtr handle = process.ProcessHandle;
         Assert.NotEqual(IntPtr.Zero, handle);
         using var host = Process.GetCurrentProcess();

@@ -99,7 +99,12 @@ entry point. The suite covers the following behaviors:
   HWNDs, ownership, physical client bounds and interleaved order.
 - `InactiveClientMinimization` checks automatic minimization after activation,
   priority exclusions, external foreground changes, same-client selection and
-  manual deactivation. `ClientWindowTransitionTests` checks explicit minimize
+  manual deactivation. `DelayedCycle` and `DelayedCycleMinimize` drive both
+  foreground reconciliation paths through A-B-C, A-B-A, external takeover,
+  pending activations, held-key direction changes and wraparound. The
+  [interactive proof](../Preview.RenderingSmoke/README.md#focus-acceptance)
+  checks real input queues separately.
+  `ClientWindowTransitionTests` checks explicit minimize
   commands and simulates unreadable or pre-disabled DWM attributes, failed
   posts, overlapping requests, owner replacement, interrupted cleanup and
   release retries. It holds a windowed or maximized source's STA queue across an

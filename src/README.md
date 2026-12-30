@@ -77,7 +77,7 @@ Paths below are relative to `src/`. Search the symbol as well as the filename: n
 | Missing/duplicate client preview | `ProcessMonitor.GetUpdatedProcesses` | `ThumbnailManager.UpdateThumbnailsList`, `ThumbnailViewFactory` |
 | Stale, black, or flashing preview | `LiveThumbnailView.RefreshThumbnail`, `DwmThumbnail.Update` | `ThumbnailView.Refresh/ResizeThumbnail`, static compatibility path |
 | Overlapping previews reorder/flicker | `ThumbnailManager` MRU and dirty state | `ThumbnailView.RestoreAndBringToFront`, `ThumbnailZOrderTests` |
-| Focus/cycling delay | `ThumbnailManager` key and cycle methods | `WindowManager`, `CpuAffinityService`, `HookService`, Robin `DxHook` |
+| Focus delay, repeated client or reversal | `ThumbnailManager.SetActive` and `AcceptForeground` | `WindowManager`, `ClientWindowTransitions`, `CpuAffinityService`, `HookService`, Robin `DxHook`, [focus acceptance](tests/Preview.RenderingSmoke/README.md#focus-acceptance) |
 | Hotkey capture or duplicates | `CaptureNewHotkeyHandler`, `HotkeyHelpers` | `RefreshHotkeysHandler`, `CycleGroup`, manager key handler |
 | FPS setting ignored | `SetFpsLimiterEnabledHandler`, `SetFpsLimiterHandler` | `HookService`, `NamedPipeServer`, `DxHook`, `PrecisionSleep` |
 | Audio IDs rejected or sounds remain | `AudioMuteSettings.TryParseCustomMutedEventIds`, `MainForm.SaveCustomMutedEventIds` | `SetAudioSettingsHandler`, `HookService`, `NamedPipeServer`, `AudioMuteSystem` |

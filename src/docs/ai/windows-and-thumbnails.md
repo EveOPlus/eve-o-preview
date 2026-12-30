@@ -127,7 +127,24 @@ The factory reads the current `EnableCompatibilityMode` when creating each view.
 
 ## Focus, switching, and prediction
 
-[WindowManager.ActivateWindow](../../Eve-O-Preview/Services/Implementation/WindowManager.cs) validates the HWND, issues the existing Robin wake, requests any necessary asynchronous restore and immediately calls `SetForegroundWindow` and `SetFocus` with the existing `SwitchToThisWindow` fallback. No responsiveness probe gates focus. `IsCurrentlySwitching` covers the synchronous attempt and is cleared in `finally`. [Windows can deny foreground](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) even with the production debugger attached.
+[WindowManager.ActivateWindow](../../Eve-O-Preview/Services/Implementation/WindowManager.cs)
+validates the HWND, issues the Robin wake, queues any necessary nonactivating
+restore and ordinarily calls `SetForegroundWindow` and `SetFocus` immediately.
+The existing `SwitchToThisWindow` fallback handles a false foreground return.
+`IsCurrentlySwitching` covers the synchronous attempt and clears in `finally`.
+The production host starts its automatic debugger sidecar for foreground
+permission. [Windows can still deny foreground](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow).
+[Cross-queue activation is asynchronous](https://devblogs.microsoft.com/oldnewthing/20161118-00/?p=94745/).
+Neither a successful return nor foreground alone establishes keyboard focus.
+
+`SetActive` advances the cycle position before calling Windows. Until confirmation,
+`AcceptForeground` rejects samples from the previous source or any superseded
+selection in that handoff. Both the foreground observer and refresh poll use
+it before changing selection, MRU, minimization, borders or affinity. A null
+foreground is transitional. Confirmation clears the pending set. An unrelated
+foreground or the two-second transition deadline lets normal reconciliation
+resume. No observer retries foreground. External takeover cancels pending
+focus, and stop, source removal and profile replacement discard obsolete work.
 
 With **Minimize inactive clients**, `SetActive` commits selection and requests
 focus. `ApplyActiveClientAppearance` submits the borders and raises the MRU
@@ -138,28 +155,49 @@ the previous client. Reselection, source removal, profile change and stop cancel
 pending work. The polling path also handles external switches between clients.
 Switching out to a non-client alone leaves the previous client restored.
 
+The first eligible outgoing minimize is immediate. When two eligible
+confirmations are less than 50 ms apart, collect subsequent outgoing
+views and flush after a 50 ms quiet interval. This covers the measured
+43.51 ms diagnostic sample and reduces the risk of minimizing during the next
+foreground gap. Only automatic minimizes are grouped. Shortcut delivery,
+wake, focus, prediction and highlighting continue on each request. A new
+selection suspends the flush until confirmed and removes its own view.
+Recheck foreground, membership, configuration and priority at dispatch.
+During a continuous fast burst more clients can remain restored, which
+can temporarily increase rendering work.
+
 Manual thumbnail and Minimize All commands retain `WM_SYSCOMMAND/SC_MINIMIZE`.
 Automatic requests use [ShowWindowAsync](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindowasync)
 with [SW_SHOWMINNOACTIVE](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
 for a real minimized state. Windows retains normal placement and DPI. Restore
-uses `SW_RESTORE`, or `SW_SHOWMAXIMIZED` when a reversal still sees a zoomed
-window. An opposite request is queued even before the first show-state change
-is visible. Completed automatic minimizations remain identifiable for cleanup
+uses `SW_SHOWNOACTIVATE` even for a previously maximized client. An activating
+`SW_RESTORE` or `SW_SHOWMAXIMIZED` on a delayed queue could otherwise reclaim
+foreground after the next selection. Queue the opposite operation even before
+the first change is visible. Completed automatic minimizations remain identifiable for cleanup
 after the setting changes. No source is temporarily hidden or repositioned.
 
-The [placement flag](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-windowplacement)
-controls queuing. Windows still animates both directions. The host sets
-[DWMWA_TRANSITIONS_FORCEDISABLED](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)
+If the previous minimize is still queued and the target is not yet iconic,
+Windows can clear keyboard focus as the minimize runs even after granting
+foreground. In this one case the host immediately queues restoration and
+uses a thread- and process-filtered out-of-context `EVENT_SYSTEM_MINIMIZEEND`
+notification to request foreground once. The UI callback checks the current
+watch, selected operation, owner, originating foreground, restored state
+and deadline. Reselecting the pending source updates its intent without
+reposting the restore. A different selection cancels the focus intent while
+the original operation can still finish. A failed post, manual minimize,
+removal, timeout or disposal releases its watch. If notification registration
+fails the normal immediate path remains available.
+
+The host sets [DWMWA_TRANSITIONS_FORCEDISABLED](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)
 on the **source** for each automatic operation. A superseding request inherits
-the override. Worker observations check the requested state across two
+the override. Workers check the requested state across two
 [DwmFlush](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmflush)
-calls, which pace the checks without proving another process has presented.
-When a reversal already appears to be in its final state, the worker first
-issues a bounded [WM_NULL](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw)
-after posting the command. Observation has a two-second deadline. Failed
-posts, completion, manual commands, removal, stop and disposal release
-the current override with HWND, PID and thread checks. A failed reset is
-retried and retained for subsequent cleanup if both attempts fail.
+calls. A reversal that already looks complete first needs an intermediate
+observation or a restore notification. When changes fall between samples,
+the two-second deadline bounds suppression. No production message probe
+runs. Failed posts, completion, manual commands, removal, stop and disposal
+release the current override with HWND, PID and thread checks. A failed
+reset is retried and retained for subsequent cleanup if both attempts fail.
 
 Microsoft documents this BOOL for setting only. A readable existing TRUE
 is left alone. On Windows build 26300 reads returned `E_INVALIDARG` even
@@ -170,9 +208,16 @@ policy. Denied or unsupported attribute writes can leave the normal animation
 visible. No Windows animation or accessibility preference is written.
 See [composited evidence and live limits](avalonia-migration.md#source-window-transitions).
 
-Cycle hotkeys, direct client hotkeys and thumbnail clicks share synchronous `SetActive` behavior. Commit only in-memory selection/MRU metadata, request source focus immediately, then submit old/new selection frames. Preview raising, layouts, visibility, minimization, prediction and affinity follow. Native composition retains its border assets without resizing DWM, repainting title text or uploading another color surface. Compatibility graphics retains its inset image and Avalonia background border. The input thread posts one Avalonia `DispatcherPriority.Send` action; no thread-pool hop, timer or additional UI continuation gates focus. The keyboard hook never waits for that action. Pending affinity completion cannot suppress the next cycle. Mouse handlers must not refresh the image or clear the selected client's border after activation.
+Cycle hotkeys, direct client hotkeys and thumbnail clicks share synchronous `SetActive` behavior. Commit only in-memory selection/MRU metadata, request source activation immediately through the path above, then submit old/new selection frames. Preview raising, layouts, visibility, minimization, prediction and affinity follow. Native composition retains its border assets without resizing DWM, repainting title text or uploading another color surface. Compatibility graphics retains its inset image and Avalonia background border. The input thread posts ordered work at Avalonia `DispatcherPriority.Send`. Ordinary focus needs no timer, thread-pool hop or additional UI continuation. The keyboard hook never waits for that action. Pending affinity completion cannot suppress the next cycle. Mouse handlers must not refresh the image or clear the selected client's border after activation.
 
-[ForegroundWindowObserver](../../Eve-O-Preview/Services/Implementation/ForegroundWindowObserver.cs) subscribes to `EVENT_SYSTEM_FOREGROUND` with `WINEVENT_OUTOFCONTEXT` on the Avalonia UI message loop. `Start` registers once; `Stop`/`Dispose` unhook with the callback delegate rooted throughout. Known EVE source notifications coalesce into one `DispatcherPriority.Send` action that reads the latest foreground and reconciles selection without requesting focus again. This deliberately uses Avalonia's immediate priority for focus reconciliation; discovery and scheduled overlay work remain on their existing timer priorities. Native callbacks can reenter during activation, so do not reject an event only because its event HWND differs from foreground inside that callback. Stopped and unknown windows are ignored. Polling still handles discovery/recovery and external-focus-loss hiding. See [Microsoft's event-hook contract](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwineventhook).
+[ForegroundWindowObserver](../../Eve-O-Preview/Services/Implementation/ForegroundWindowObserver.cs) subscribes to `EVENT_SYSTEM_FOREGROUND` with `WINEVENT_OUTOFCONTEXT` on the Avalonia UI message loop. `Start` registers once; `Stop`/`Dispose` unhook with the callback delegate rooted throughout. Known EVE source notifications coalesce into one `DispatcherPriority.Send` action that reads the latest foreground and reconciles selection without requesting focus again. This deliberately uses Avalonia's immediate priority for focus reconciliation; discovery and scheduled overlay work remain on their existing timer priorities. Native callbacks can reenter during activation, so do not reject an event only because its event HWND differs from foreground inside that callback. Stopped observers ignore all events. While a request is pending, external transitions also trigger a foreground read so user takeover can cancel the handoff. Polling still handles discovery/recovery and external-focus-loss hiding. See [Microsoft's event-hook contract](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwineventhook).
+
+The [focus acceptance harness](../../tests/Preview.RenderingSmoke/README.md#focus-acceptance)
+enables `ActivationTrace` for one burst at a time. Its bounded, in-memory
+Stopwatch records include queue sequence, intended and selected HWND, wake,
+native calls, show commands, highlights, prediction and observed transitions.
+The sampler independently checks foreground, active window, keyboard focus
+and a bounded post-focus message reply. See the [matched results](avalonia-migration.md#short-live-cycling-and-focus-acceptance).
 
 Production logging uses [AsyncLogSink](../../Eve-O-Preview/Helper/AsyncLogSink.cs): a single background reader writes the existing rotating file sink. Its bounded 2,048-event queue never waits on an input/render producer. Overload drops events and reports their count; shutdown allows 500 ms for draining accepted events and disposing the file sink. The worker owns disposal; blocked writes or disposal may outlive that budget without blocking process exit. This matters especially with `-v`, where switching emits multiple diagnostic records. Millisecond event timestamps and the active-outline submission record aid comparison; synchronous disk flushes must not be restored to input callbacks.
 

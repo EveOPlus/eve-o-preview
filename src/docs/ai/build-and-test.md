@@ -103,7 +103,9 @@ separately publishes/loads AOT; managed allocation measurements are not native
 timing. Defect status and remaining live checks are in [reported bugs](reported-bugs.md).
 
 The native `settings-resources` scenario retains the ±10 process-handle bound
-across 200 enumerations. Check the worker's own window and process identity if
+across 200 enumerations. Show its form without activation to avoid the Windows
+input indicator taking over as the main HWND and adding unrelated handles.
+Check the worker's own window and process identity if
 a resource or discovery assertion fails. Do not widen the bound to mask failures.
 
 ## Visual and native checks
@@ -113,8 +115,11 @@ WorkspaceVisualReviewTests use the Windows host/backend. Historical images and
 glyph references live under tests/LegacyReference. WorkspacePreviewRenderingTests
 compare the shared production rasterizer with that fixture and actual insets.
 
-For client minimization, run `ClientWindowTransitionTests` and the
-`InactiveClientMinimization` case. The owner-thread gate exercises a reversal
+For client minimization, run `ClientWindowTransitionTests`, `DelayedCycle`,
+`DelayedCycleMinimize` and `InactiveClientMinimization`. For desktop acceptance,
+run [the delayed-window proof and authorized focus sweep](../../tests/Preview.RenderingSmoke/README.md#focus-acceptance).
+Keep serialized controls separate from fixed-rate results. Report late and
+superseded requests alongside percentiles for completed handoffs. The owner-thread gate exercises a reversal
 before the queued minimize runs. Compare isolated builds on the same desktop
 with animations enabled, using a solid source on a contrasting background.
 Sample the composited desktop across both edges before and after each request.

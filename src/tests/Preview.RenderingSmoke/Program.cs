@@ -46,6 +46,7 @@ internal static partial class Program
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             AppBuilder.Configure<WorkspaceApp>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+            if (args.Contains("--delayed-focus")) return SoakCycling.ValidateDelayedFocus(options.Output, args);
             if (args.Contains("--soak")) return RunSoak(options);
             if (args.Contains("--host-proof")) return ValidateNativeHost(options.Output);
             if (args.Contains("--mixed-dpi")) return ValidateMixedDpi(options.Output);
@@ -912,17 +913,23 @@ internal static partial class Program
 }
 
 internal sealed record Options(bool List, bool Live, bool Capture, bool RestoreSources, int Count, int Width, int Height, int Seconds, string Output, string Renderer, string Effects, int ZoomFactor, bool ActiveHighlight, bool RapidSwitch, bool WakeExisting,
-    string? SoakProfile, string? SoakPreferences, bool SoakAugments, DateTimeOffset? SoakUntil, bool SoakCycle, bool SoakMinimize)
+    string? SoakProfile, string? SoakPreferences, bool SoakAugments, DateTimeOffset? SoakUntil, bool SoakCycle, bool SoakMinimize,
+    string? FocusRates)
 {
     public static Options Parse(string[] args)
     {
         string Value(string name, string fallback) { int index = Array.IndexOf(args, name); return index < 0 ? fallback : index + 1 < args.Length ? args[index + 1] : throw new ArgumentException($"Missing value for {name}."); }
+        if (!args.Contains("--delayed-focus") && (args.Contains("--delay-from") || args.Contains("--delay-through")))
+            throw new ArgumentException("--delay-from and --delay-through require --delayed-focus.");
         bool soak = args.Contains("--soak");
         bool augments = args.Contains("--soak-augments");
         bool cycle = args.Contains("--soak-cycle");
         bool minimize = args.Contains("--soak-minimize");
+        string? rates = args.Contains("--focus-rates") ? Value("--focus-rates", "") : null;
+        if (rates != null && (!cycle || !args.Contains("--live") || augments || args.Contains("--soak-until")))
+            throw new ArgumentException("--focus-rates requires --live --soak --soak-cycle without Augments or a soak deadline.");
         if (minimize && !cycle) throw new ArgumentException("--soak-minimize requires --soak-cycle.");
-        if (cycle && (!soak || !augments || (args.Contains("--live") && !args.Contains("--soak-profile"))))
+        if (cycle && (!soak || (!augments && rates == null) || (args.Contains("--live") && !args.Contains("--soak-profile"))))
             throw new ArgumentException("--soak-cycle requires --soak --soak-augments and a copied profile for live activation.");
         DateTimeOffset? until = null;
         if (!soak && (augments || args.Contains("--soak-until")))
@@ -948,7 +955,7 @@ internal sealed record Options(bool List, bool Live, bool Capture, bool RestoreS
         string effects = Value("--effects", "none");
         if (soak && (renderer != "native" || effects != "none" ||
             args.Any(arg => arg.StartsWith("--", StringComparison.Ordinal) && arg is not
-                ("--soak" or "--soak-augments" or "--soak-until" or "--soak-cycle" or "--soak-minimize" or "--soak-profile" or "--soak-preferences" or "--live" or "--distinct-sources" or "--renderer" or "--effects" or "--count" or "--seconds" or "--width" or "--height" or "--output"))))
+                ("--soak" or "--soak-augments" or "--soak-until" or "--soak-cycle" or "--soak-minimize" or "--focus-rates" or "--soak-profile" or "--soak-preferences" or "--live" or "--distinct-sources" or "--renderer" or "--effects" or "--count" or "--seconds" or "--width" or "--height" or "--output"))))
             throw new ArgumentException("Unsupported soak option. Only --soak-cycle permits source activation.");
         if (renderer is not ("legacy" or "native" or "fallback" or "avalonia")) throw new ArgumentException("--renderer must be legacy, native, fallback or avalonia.");
         if (effects is not ("none" or "one" or "all" or "staggered" or "flash")) throw new ArgumentException("--effects must be none, one, all, staggered or flash.");
@@ -963,7 +970,7 @@ internal sealed record Options(bool List, bool Live, bool Capture, bool RestoreS
             Math.Clamp(int.Parse(Value("--width", soak ? "200" : "384")), 160, 1024), Math.Clamp(int.Parse(Value("--height", soak ? "112" : "216")), 90, 768),
             soak ? seconds : Math.Clamp(seconds, 1, 600), Path.GetFullPath(Value("--output", Path.Combine(AppContext.BaseDirectory, "rendering-smoke"))), renderer, effects,
             Math.Clamp(int.Parse(Value("--zoom", "1")), 1, 25), args.Contains("--active-highlight"), args.Contains("--rapid-switch"), args.Contains("--wake-existing"),
-            profile, preferences, augments, until, cycle, minimize);
+            profile, preferences, augments, until, cycle, minimize, rates);
     }
 }
 internal sealed record Client(long Handle, int ProcessId, string Title, bool Minimized);
@@ -986,6 +993,7 @@ internal sealed class CountingWindowManager(IWindowManager inner) : IWindowManag
     public bool IsCompositionEnabled => inner.IsCompositionEnabled;
     public bool IsCurrentlySwitching { get => inner.IsCurrentlySwitching; set => inner.IsCurrentlySwitching = value; }
     public IntPtr GetForegroundWindowHandle() => inner.GetForegroundWindowHandle();
+    public void CancelPendingFocus() => inner.CancelPendingFocus();
     public IDwmThumbnail GetLiveThumbnail(IntPtr destination, IntPtr source) { Registrations++; return new CountingThumbnail(inner.GetLiveThumbnail(destination, source), this); }
     public Image GetStaticThumbnail(IntPtr source) => inner.GetStaticThumbnail(source);
     public (int Left, int Top, int Right, int Bottom) GetWindowPosition(IntPtr handle) => inner.GetWindowPosition(handle);
@@ -1115,7 +1123,7 @@ internal static class Native
     }
     private delegate bool EnumWindowProc(IntPtr hwnd, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowProc callback, IntPtr parameter);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder title, int maximum);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowText(IntPtr hwnd, StringBuilder title, int maximum);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll")] public static extern bool IsWindow(nint hwnd);
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] public static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);

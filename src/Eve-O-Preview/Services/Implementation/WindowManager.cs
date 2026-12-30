@@ -22,6 +22,9 @@ using System.Drawing;
 using System.Net;
 using System.Runtime.InteropServices;
 using EveOPreview.Helper;
+using Avalonia.Threading;
+using System.Collections.Generic;
+using System.Diagnostics;
 using Serilog;
 
 namespace EveOPreview.Services.Implementation
@@ -33,6 +36,9 @@ namespace EveOPreview.Services.Implementation
         private readonly IProcessMonitor _processMonitor;
         private readonly ClientWindowTransitions _transitions;
         private readonly IThumbnailConfiguration _configuration;
+        private readonly Dictionary<nint, RestoreWatch> _restores = new();
+        private RestoreWatch _pendingFocus;
+        private nint _lastRequest;
 
         #region Private constants
         private const int WINDOW_SIZE_THRESHOLD = 300;
@@ -49,7 +55,7 @@ namespace EveOPreview.Services.Implementation
             _logger = logger;
             _processMonitor = processMonitor;
             _configuration = configuration;
-            _transitions = new ClientWindowTransitions(logger, new ClientWindowApi());
+            _transitions = new ClientWindowTransitions(logger, new ClientWindowApi(), WatchQueuedReversal);
 
             // Composition is always enabled for Windows 8+
             this.IsCompositionEnabled = 
@@ -78,18 +84,27 @@ namespace EveOPreview.Services.Implementation
         public void MakeApiCallsToSetForegroundAndFocus(IntPtr handle)
         {
             _logger.Verbose("WindowManager.MakeApiCallsToSetForegroundAndFocus: Setting foreground and focus for 0x{Handle:X}", handle);
+            ActivationTrace.Current?.Record("ForegroundCall", handle);
             bool success = User32NativeMethods.SetForegroundWindow(handle);
+            ActivationTrace.Current?.Record("ForegroundReturn", handle, success ? 1 : 0);
+            ActivationTrace.Current?.Record("FocusCall", handle);
             User32NativeMethods.SetFocus(handle);
+            ActivationTrace.Current?.Record("FocusReturn", handle);
 
             if (!success)
             {
                 _logger.Verbose("WindowManager.MakeApiCallsToSetForegroundAndFocus: SetForegroundWindow failed, using SwitchToThisWindow");
+                ActivationTrace.Current?.Record("SwitchCall", handle);
                 User32NativeMethods.SwitchToThisWindow(handle, false);
+                ActivationTrace.Current?.Record("SwitchReturn", handle);
             }
         }
 
         public void ActivateWindow(IntPtr handle)
         {
+            var prior = _lastRequest;
+            _lastRequest = handle;
+            _pendingFocus = null;
             if (handle == IntPtr.Zero || !User32NativeMethods.IsWindow(handle))
             {
                 _logger.Debug("Skipping unavailable client HWND {Handle}", handle);
@@ -99,13 +114,26 @@ namespace EveOPreview.Services.Implementation
 
             var client = _processMonitor?.LookupCachedProcessByWindowHandle(handle);
             if (client?.IsEveClient == true)
+            {
+                ActivationTrace.Current?.Record("Wake", handle);
                 _ = _hookService.TellEveClientFocusIsComingAsync(handle);
+            }
 
             try
             {
                 IsCurrentlySwitching = true;
                 _transitions.Restore(handle, client, _configuration?.MinimizeInactiveClients == true);
-                MakeApiCallsToSetForegroundAndFocus(handle);
+                if (_restores.TryGetValue(handle, out var watch))
+                {
+                    // Retain the operation until it drains, but only the most
+                    // recent selection may use it (including B -> C -> B).
+                    watch.Origin = User32NativeMethods.GetForegroundWindow();
+                    if (watch.Origin == 0) watch.Origin = prior;
+                    watch.Trace = ActivationTrace.Current;
+                    watch.Sequence = watch.Trace?.CurrentSequence ?? 0;
+                    _pendingFocus = watch;
+                }
+                else MakeApiCallsToSetForegroundAndFocus(handle);
                 
                 _logger.Verbose("WindowManager.ActivateWindow: Activation requested for 0x{Handle:X}; current foreground=0x{Foreground:X}", handle, User32NativeMethods.GetForegroundWindow());
             }
@@ -119,8 +147,78 @@ namespace EveOPreview.Services.Implementation
             }
         }
 
+        // If the old minimize has not run, Windows can accept foreground now
+        // and then clear keyboard focus as that minimize drains. Only this
+        // reversal needs a one-shot handoff on the actual restore event.
+        private sealed class RestoreWatch
+        {
+            public readonly long Started = Stopwatch.GetTimestamp();
+            public readonly DispatcherTimer Deadline = new() { Interval = TimeSpan.FromMilliseconds(ClientWindowTransitions.TimeoutMs) };
+            public ForegroundWindowObserver Observer;
+            public nint Origin;
+            public ActivationTrace Trace;
+            public int Sequence;
+        }
+
+        private Action WatchQueuedReversal(nint hwnd, uint process, uint thread)
+        {
+            var watch = new RestoreWatch();
+            try
+            {
+                watch.Observer = ForegroundWindowObserver.OnRestore(window =>
+                {
+                    if (window == hwnd)
+                        Dispatcher.UIThread.Post(Complete, DispatcherPriority.Send);
+                }, _logger, process, thread);
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                _logger.Warning(ex, "Restore notification unavailable, requesting foreground immediately");
+                return null;
+            }
+            _restores.Add(hwnd, watch);
+            watch.Deadline.Tick += (_, _) => Cancel();
+            watch.Deadline.Start();
+            return Cancel;
+
+            void Cancel()
+            {
+                if (_restores.GetValueOrDefault(hwnd) == watch) ForgetRestore(hwnd);
+            }
+
+            void Complete()
+            {
+                if (_restores.GetValueOrDefault(hwnd) != watch) return;
+                bool selected = _pendingFocus == watch;
+                ForgetRestore(hwnd);
+                if (User32NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid) != thread || pid != process) return;
+                _transitions.Restored(hwnd);
+                nint foreground = User32NativeMethods.GetForegroundWindow();
+                if (!selected || watch.Origin == 0 || Stopwatch.GetElapsedTime(watch.Started).TotalMilliseconds >= ClientWindowTransitions.TimeoutMs ||
+                    User32NativeMethods.IsIconic(hwnd) || (foreground != watch.Origin && foreground != hwnd)) return;
+                using var scope = watch.Trace != null && watch.Trace == ActivationTrace.Current
+                    ? ActivationTrace.Enter("ReversalReady", hwnd, watch.Sequence) : default;
+                MakeApiCallsToSetForegroundAndFocus(hwnd);
+            }
+        }
+
+        public void CancelPendingFocus()
+        {
+            _pendingFocus = null;
+            _lastRequest = 0;
+        }
+
+        private void ForgetRestore(nint hwnd)
+        {
+            if (!_restores.Remove(hwnd, out var watch)) return;
+            if (_pendingFocus == watch) CancelPendingFocus();
+            watch.Deadline.Stop();
+            watch.Observer.Dispose();
+        }
+
         public void MinimizeWindow(IntPtr handle, bool enableAnimation)
         {
+            ForgetRestore(handle);
             _logger.Verbose("WindowManager.MinimizeWindow: Minimizing 0x{Handle:X}, Animation={EnableAnimation}", handle, enableAnimation);
             
             if (enableAnimation)
@@ -137,8 +235,17 @@ namespace EveOPreview.Services.Implementation
             }
         }
 
-        internal void ForgetClient(IntPtr handle) => _transitions.Forget(handle);
-        internal void ResetTransitions() => _transitions.Reset();
+        internal void ForgetClient(IntPtr handle)
+        {
+            ForgetRestore(handle);
+            _transitions.Forget(handle);
+        }
+        internal void ResetTransitions()
+        {
+            CancelPendingFocus();
+            foreach (var hwnd in new List<nint>(_restores.Keys)) ForgetRestore(hwnd);
+            _transitions.Reset();
+        }
         public void Dispose() => ResetTransitions();
 
         public void MoveWindow(IntPtr handle, int left, int top, int width, int height)
@@ -305,7 +412,10 @@ namespace EveOPreview.Services.Implementation
 
             _logger.Verbose("WindowManager.PredictUpcomingClient: Predicting upcoming client 0x{Handle:X}", upcomingHandle);
             if (_processMonitor?.LookupCachedProcessByWindowHandle(upcomingHandle)?.IsEveClient == true)
+            {
+                ActivationTrace.Current?.Record("Predict", upcomingHandle);
                 _ = _hookService.TellEveClientFocusIsMaybeComingSoonAsync(upcomingHandle);
+            }
         }
     }
 }

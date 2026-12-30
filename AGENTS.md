@@ -6,7 +6,7 @@ Before working on this repository, read [src/AGENTS.md](src/AGENTS.md) and use [
 
 For the Avalonia 12.2.2 image window and owned Win32 overlay, read [preview rendering](src/docs/ai/preview-rendering.md) and the [migration report](src/docs/ai/avalonia-migration.md). The guides cover DWM lifetime, nonactivating z-order, focus prediction, CPU affinity, NativeAOT injection, FPS/audio, configuration and test coverage. Treat current source and the user's task as authoritative.
 
-For source-window minimize and restore, follow [focus and cycling](src/docs/ai/windows-and-thumbnails.md#focus-switching-and-prediction). Verify visible transitions with desktop pixels and keep global Windows preferences unchanged.
+For source activation, queued minimize reversals and the guarded focus sweep, follow [focus and cycling](src/docs/ai/windows-and-thumbnails.md#focus-switching-and-prediction). Verify keyboard focus and message response beyond the first foreground match. Check visible transitions with desktop pixels and keep global Windows preferences unchanged.
 
 Build/test command examples start in `src/`. For `build/`, read [the release-tooling section](src/docs/ai/build-and-test.md) before execution: Cake's lifetime hook deletes root output directories and release tasks download, sign, and package files. The root README describes the runtime for users. Current project files determine build targets.
 

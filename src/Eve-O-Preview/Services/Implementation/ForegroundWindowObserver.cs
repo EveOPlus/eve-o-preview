@@ -5,23 +5,29 @@ using Serilog;
 
 namespace EveOPreview.Services;
 
-/// <summary>UI-thread foreground notifications; never injects a callback into another process.</summary>
+/// <summary>UI-thread window notifications; never injects a callback into another process.</summary>
 internal sealed class ForegroundWindowObserver : IDisposable
 {
     private readonly WinEventCallback _callback; // Keep the native delegate rooted until UnhookWinEvent.
     private nint _hook;
 
     public ForegroundWindowObserver(Action<nint> changed, ILogger logger)
+        : this(changed, logger, 3 /* EVENT_SYSTEM_FOREGROUND */, 0, 0) { }
+
+    internal static ForegroundWindowObserver OnRestore(Action<nint> restored, ILogger logger, uint process, uint thread) =>
+        new(restored, logger, 0x17 /* EVENT_SYSTEM_MINIMIZEEND */, process, thread);
+
+    private ForegroundWindowObserver(Action<nint> changed, ILogger logger, uint eventType, uint process, uint thread)
     {
-        _callback = (_, _, hwnd, _, _, _, _) =>
+        _callback = (_, _, hwnd, objectId, _, _, _) =>
         {
-            if (_hook == 0 || hwnd == 0) return;
+            if (_hook == 0 || hwnd == 0 || objectId != 0) return;
             try { changed(hwnd); }
             catch (Exception ex) { logger.Error(ex, "Updating foreground-client appearance failed"); }
         };
-        // EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT. The registering UI
-        // thread's existing message loop delivers callbacks, without polling.
-        _hook = SetWinEventHook(3, 3, 0, _callback, 0, 0, 0);
+        // WINEVENT_OUTOFCONTEXT. The registering UI thread's existing message
+        // loop delivers callbacks, without polling.
+        _hook = SetWinEventHook(eventType, eventType, 0, _callback, process, thread, 0);
         if (_hook == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 

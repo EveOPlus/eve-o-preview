@@ -861,6 +861,12 @@ public sealed class NativeOverlayRenderingTests(ITestOutputHelper output)
             Assert.Equal(0, unregistrations);
             int requestsBeforeNotification = activationRequests, updatesBeforeNotification = imageUpdates;
             var foregroundChanged = manager.GetType().GetMethod("ForegroundWindowChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            // The fake HWNDs have reported no foreground throughout the rapid
+            // requests. Confirm the last handoff before simulating Alt+Tab.
+            observedForeground = second.Id;
+            foregroundChanged.Invoke(manager, [second.Id]);
+            TestAvalonia.Pump();
+            CheckSelection(second);
             observedForeground = first.Id;
             foregroundChanged.Invoke(manager, [first.Id]);
             TestAvalonia.Pump();

@@ -88,7 +88,7 @@ public sealed class ClientWindowTransitionTests(ITestOutputHelper output)
         var api = new ClientApi { Minimized = true };
         var controller = new ClientWindowTransitions(logger, api);
         controller.Restore(42, Eve, enabled);
-        Assert.Equal(WINDOWPLACEMENT.SW_RESTORE, Assert.Single(api.Commands));
+        Assert.Equal(WINDOWPLACEMENT.SW_SHOWNOACTIVATE, Assert.Single(api.Commands));
         Assert.Equal(enabled ? new[] { 1, 0 } : Array.Empty<int>(), api.Writes.ToArray());
     }
 
@@ -96,35 +96,36 @@ public sealed class ClientWindowTransitionTests(ITestOutputHelper output)
     public async Task InterruptedMinimizeCannotReleaseNewerRestoreBeforePresentation()
     {
         using var logger = new LoggerConfiguration().CreateLogger();
-        var api = new ClientApi { Maximized = true };
+        var api = new ClientApi();
         var controller = new ClientWindowTransitions(logger, api);
         api.Post = command =>
         {
             if (command != WINDOWPLACEMENT.SW_SHOWMINNOACTIVE) return true;
-            // Reverse before the first post returns, while the HWND is still zoomed.
+            // Reverse before the first post returns, while the HWND is still restored.
             controller.Restore(42, Eve, minimizeInactive: false);
             return false;
         };
         try
         {
             controller.Minimize(42, Eve);
-            Assert.Equal(new[] { WINDOWPLACEMENT.SW_SHOWMINNOACTIVE, WINDOWPLACEMENT.SW_SHOWMAXIMIZED }, api.Commands.ToArray());
+            Assert.Equal(new[] { WINDOWPLACEMENT.SW_SHOWMINNOACTIVE, WINDOWPLACEMENT.SW_SHOWNOACTIVATE }, api.Commands.ToArray());
             await api.Observing.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-            Assert.True(api.Probed);
+            // Initially restored is not proof the queued minimize and restore ran.
+            api.MinimizedFrame = 3;
             Assert.Equal(new[] { 1 }, api.Writes.ToArray());
         }
         finally { api.Present.TrySetResult(); }
         await api.Released.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         controller.Reset();
-        Assert.True(api.Frames >= 2);
+        Assert.True(api.Frames >= 5);
         Assert.Equal(new[] { 1, 0 }, api.Writes.ToArray());
     }
 
     private sealed class ClientApi : IClientWindowApi
     {
         public (uint, uint) Identity = (10, 42);
-        public int Read, Original, Write, ReleaseFailures, Frames;
-        public bool Minimized, Maximized, Probed;
+        public int Read, Original, Write, ReleaseFailures, Frames, MinimizedFrame = -1;
+        public bool Minimized;
         public Func<int, bool> Post = _ => false;
         public readonly ConcurrentQueue<int> Commands = new(), Writes = new();
         public readonly TaskCompletionSource Observing = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -132,8 +133,7 @@ public sealed class ClientWindowTransitionTests(ITestOutputHelper output)
         public readonly TaskCompletionSource Released = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public (uint Thread, uint Process) Owner(nint hwnd) => Identity;
-        public bool Iconic(nint hwnd) => Minimized;
-        public bool Zoomed(nint hwnd) => Maximized;
+        public bool Iconic(nint hwnd) => Minimized || Frames == MinimizedFrame;
         public bool Show(nint hwnd, int command) { Commands.Enqueue(command); return Post(command); }
         public int GetDisabled(nint hwnd, out int disabled) { disabled = Original; return Read; }
         public int SetDisabled(nint hwnd, int disabled)
@@ -144,7 +144,6 @@ public sealed class ClientWindowTransitionTests(ITestOutputHelper output)
             Released.TrySetResult();
             return 0;
         }
-        public void WaitForResponse(nint hwnd, uint timeoutMs) => Probed = true;
         public int NextFrame()
         {
             Interlocked.Increment(ref Frames);

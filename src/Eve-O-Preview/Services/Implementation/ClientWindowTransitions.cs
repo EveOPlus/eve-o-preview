@@ -7,10 +7,11 @@ using Serilog;
 namespace EveOPreview.Services.Implementation;
 
 // Source windows only. The preview HWNDs and their DWM registrations never change.
-internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi api)
+internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi api,
+    Func<nint, uint, uint, Action> onQueuedReversal = null)
 {
     private const int InvalidArgument = unchecked((int)0x80070057);
-    private const int TimeoutMs = 2000; // Same upper bound as the cycling soak.
+    internal const int TimeoutMs = 2000; // Same upper bound as the cycling soak.
     private readonly object _gate = new();
     private readonly Dictionary<nint, Change> _changes = new();
 
@@ -18,7 +19,7 @@ internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi a
     {
         internal readonly (uint Thread, uint Process) Owner = owner;
         internal readonly bool Minimize = minimize;
-        internal bool Suppressed, Pending = true;
+        internal bool Suppressed, Pending = true, Restored;
     }
 
     public void Minimize(nint hwnd, IProcessInfo client) => Request(hwnd, client, minimize: true, automatic: true);
@@ -44,7 +45,8 @@ internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi a
             }
 
             // A fast reversal needs the opposite command on the same queue, even
-            // before WS_MINIMIZE changes. A second SW_RESTORE could restore down.
+            // before WS_MINIMIZE changes. Do not queue activation on that HWND:
+            // the owner's queue may not run until after the next selection.
             if (previous?.Pending == true && previous.Minimize == minimize) return;
             reversing = iconic == minimize;
             if (reversing && previous?.Pending != true)
@@ -54,7 +56,7 @@ internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi a
             }
             if (!automatic && previous == null)
             {
-                api.Show(hwnd, WINDOWPLACEMENT.SW_RESTORE);
+                Post(hwnd, minimize: false);
                 return;
             }
             change = new Change(owner, minimize);
@@ -63,17 +65,41 @@ internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi a
         }
 
         bool posted = false;
+        Action cancelWatch = null;
         try
         {
-            int command = minimize ? WINDOWPLACEMENT.SW_SHOWMINNOACTIVE :
-                api.Zoomed(hwnd) ? WINDOWPLACEMENT.SW_SHOWMAXIMIZED : WINDOWPLACEMENT.SW_RESTORE;
-            posted = api.Owner(hwnd) == change.Owner && api.Show(hwnd, command);
+            if (!minimize && reversing)
+                cancelWatch = onQueuedReversal?.Invoke(hwnd, change.Owner.Process, change.Owner.Thread);
+            posted = api.Owner(hwnd) == change.Owner && Post(hwnd, minimize);
         }
         finally
         {
             if (posted) _ = ObserveAsync(hwnd, change, reversing);
-            else Finish(hwnd, change, remove: true);
+            else
+            {
+                cancelWatch?.Invoke();
+                Finish(hwnd, change, remove: true);
+            }
         }
+    }
+
+    public void Restored(nint hwnd)
+    {
+        lock (_gate)
+            if (_changes.TryGetValue(hwnd, out var change) && !change.Minimize)
+                change.Restored = true;
+    }
+
+    private bool Post(nint hwnd, bool minimize)
+    {
+        // SW_RESTORE and SW_SHOWMAXIMIZED both activate, even when a later
+        // SetForegroundWindow has already succeeded on another input queue.
+        // Let only the immediate foreground request choose the input queue.
+        int command = minimize ? WINDOWPLACEMENT.SW_SHOWMINNOACTIVE : WINDOWPLACEMENT.SW_SHOWNOACTIVATE;
+        ActivationTrace.Current?.Record(minimize ? "Minimize" : "Restore", hwnd, command);
+        bool posted = api.Show(hwnd, command);
+        ActivationTrace.Current?.Record(minimize ? "MinimizeReturn" : "RestoreReturn", hwnd, posted ? 1 : 0);
+        return posted;
     }
 
     private bool Suppress(nint hwnd, IProcessInfo client)
@@ -95,15 +121,10 @@ internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi a
         {
             await Task.Run(() =>
             {
-                if (reversing && api.Owner(hwnd) == change.Owner)
-                {
-                    // Both states can look correct while the target queue is
-                    // still blocked. Only probe after posting the reversal.
-                    api.WaitForResponse(hwnd, TimeoutMs);
-                }
-
                 // DwmFlush paces observation. It cannot flush a different process's
-                // queue. Require the requested state across a presentation.
+                // queue. During a reversal the initial state is a false positive.
+                // If both changes happen between samples, keep the override
+                // until replacement or the bounded deadline instead of probing.
                 bool seen = false;
                 while (api.NextFrame() >= 0)
                 {
@@ -112,6 +133,8 @@ internal sealed class ClientWindowTransitions(ILogger logger, IClientWindowApi a
                         if (_changes.GetValueOrDefault(hwnd) != change || !change.Pending ||
                             api.Owner(hwnd) != change.Owner) return;
                         bool matched = api.Iconic(hwnd) == change.Minimize;
+                        if (!matched || change.Restored) reversing = false;
+                        if (reversing) continue;
                         if (seen && matched) return;
                         seen = matched;
                     }
@@ -172,12 +195,10 @@ internal interface IClientWindowApi
 {
     (uint Thread, uint Process) Owner(nint hwnd);
     bool Iconic(nint hwnd);
-    bool Zoomed(nint hwnd);
     bool Show(nint hwnd, int command);
     int GetDisabled(nint hwnd, out int disabled);
     int SetDisabled(nint hwnd, int disabled);
     int NextFrame();
-    void WaitForResponse(nint hwnd, uint timeoutMs);
 }
 
 internal sealed class ClientWindowApi : IClientWindowApi
@@ -186,16 +207,10 @@ internal sealed class ClientWindowApi : IClientWindowApi
     public (uint Thread, uint Process) Owner(nint hwnd) =>
         (User32NativeMethods.GetWindowThreadProcessId(hwnd, out uint process), process);
     public bool Iconic(nint hwnd) => User32NativeMethods.IsIconic(hwnd);
-    public bool Zoomed(nint hwnd) => User32NativeMethods.IsZoomed(hwnd);
     public bool Show(nint hwnd, int command) => User32NativeMethods.ShowWindowAsync(hwnd, command);
     public int GetDisabled(nint hwnd, out int disabled) =>
         DwmNativeMethods.DwmGetWindowAttribute(hwnd, Attribute, out disabled, sizeof(int));
     public int SetDisabled(nint hwnd, int disabled) =>
         DwmNativeMethods.DwmSetWindowAttribute(hwnd, Attribute, ref disabled, sizeof(int));
     public int NextFrame() => DwmNativeMethods.DwmFlush();
-    public void WaitForResponse(nint hwnd, uint timeoutMs)
-    {
-        const uint block = 1, abortIfHung = 2, errorOnExit = 32;
-        User32NativeMethods.SendMessageTimeout(hwnd, 0 /* WM_NULL */, 0, 0, block | abortIfHung | errorOnExit, timeoutMs, out _);
-    }
 }

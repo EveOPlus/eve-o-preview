@@ -25,6 +25,7 @@ using MediatR;
 using Serilog;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -82,6 +83,16 @@ namespace EveOPreview.Services
         private volatile bool _stopped;
         private bool _activationInProgress;
         private IThumbnailView _pendingMinimize;
+        // UI thread only. A new selection may overtake several unconfirmed windows.
+        private readonly HashSet<IntPtr> _supersededClients = new();
+        private long _selectionRequested;
+        // Two consecutive handoffs within the observed ~44 ms acceptance
+        // window can leave an outgoing minimize on the next foreground queue
+        // transition. Coalesce only automatic minimizes while repeats continue.
+        internal const int RepeatWindowMs = 50;
+        private long _lastMinimize;
+        private readonly HashSet<IThumbnailView> _outgoing = new();
+        private DispatcherTimer _minimizeTimer;
         private ForegroundWindowObserver _foregroundObserver;
         private bool _foregroundRefreshPending;
         private (IntPtr Active, IntPtr Predicted, IntPtr Previous) _affinityClients;
@@ -145,7 +156,8 @@ namespace EveOPreview.Services
 
         private void HandleCurrentProfileChanged(SelectedProfileChangedNotification obj)
         {
-            _pendingMinimize = null;
+            _windowManager.CancelPendingFocus();
+            CancelPendingSelection();
             if (_stopped) return;
             _logger.Verbose("ThumbnailManager: Profile changed, re-registering hotkeys");
             RegisterAllHotkeys();
@@ -167,6 +179,8 @@ namespace EveOPreview.Services
                 _configuration.PerClientThumbnailSizes[title] = ScaleSize(_configuration.PerClientThumbnailSizes[title], 1);
             if (_compatibilityMode != _configuration.EnableCompatibilityMode)
             {
+                _windowManager.CancelPendingFocus();
+                CancelPendingSelection();
                 var preservedLocations = _thumbnailViews.Values.Where(PreserveLoggedOutThumbnailPosition)
                     .ToDictionary(view => view.Id, view => { view.ZoomOut(); return view.ThumbnailLocation; });
                 foreach (var view in _thumbnailViews.Values) view.Close();
@@ -266,9 +280,13 @@ namespace EveOPreview.Services
                 return;
             }
 
+            using var selection = ActivationTrace.Enter("Select", newClient.Key);
             IThumbnailView previousActiveClient = this.GetActiveClient();
             // Only in-memory selection bookkeeping precedes the focus request.
             // Painting, composition, z-order, layouts and affinity must not delay it.
+            if (previousActiveClient != null) _supersededClients.Add(previousActiveClient.Id);
+            _selectionRequested = Stopwatch.GetTimestamp();
+            _minimizeTimer?.Stop();
             this.SwitchActiveClient(newClient.Key, newClient.Value.Title, minimizePrevious: false);
             this._windowManager.ActivateWindow(newClient.Key);
             ApplyActiveClientAppearance(newClient.Value, previousActiveClient);
@@ -280,6 +298,7 @@ namespace EveOPreview.Services
             if (previousActiveClient != null && previousActiveClient != selected) previousActiveClient.ClearBorder();
             selected.SetHighlight(_configuration.EnableActiveClientHighlight, _configuration.ActiveClientHighlightThickness);
             selected.RefreshAppearance();
+            ActivationTrace.Current?.Record("Highlight", selected.Id, _configuration.EnableActiveClientHighlight ? 1 : 0);
             _logger.Verbose("ThumbnailManager: Active outline submitted for 0x{Handle:X}", selected.Id);
             this.RaiseActivatedThumbnail(selected);
             bool wasIgnoring = _ignoreViewEvents;
@@ -306,22 +325,101 @@ namespace EveOPreview.Services
             {
                 _pendingMinimize ??= previousActiveClient;
                 if (_pendingMinimize == selected) _pendingMinimize = null;
-                if (_pendingMinimize != null) ConfirmClientForeground(_windowManager.GetForegroundWindowHandle());
             }
+            if (_selectionRequested != 0 || _pendingMinimize != null)
+                ConfirmClientForeground(_windowManager.GetForegroundWindowHandle());
+        }
+
+        private void CancelPendingSelection(bool discardOutgoing = true)
+        {
+            if (discardOutgoing)
+            {
+                _outgoing.Clear();
+                _lastMinimize = 0;
+                _minimizeTimer?.Stop();
+            }
+            _selectionRequested = 0;
+            _supersededClients.Clear();
+            _pendingMinimize = null;
+        }
+
+        // Both WinEvent and polling can see A or B during A -> B -> C. Neither
+        // observation is a new selection. Leave MRU, borders, prediction and the
+        // outgoing source alone. Never issue focus from an observation. A denied
+        // handoff must eventually let the real foreground become authoritative.
+        private bool AcceptForeground(IntPtr handle)
+        {
+            if (handle == IntPtr.Zero) return false;
+            if (handle == _activeClient.Handle) return true;
+            if (_selectionRequested == 0)
+            {
+                if (_outgoing.Count != 0 && !_thumbnailViews.ContainsKey(handle)) CancelPendingSelection();
+                return true;
+            }
+            if (_supersededClients.Contains(handle) &&
+                Stopwatch.GetElapsedTime(_selectionRequested).TotalMilliseconds < ClientWindowTransitions.TimeoutMs)
+            {
+                ActivationTrace.Current?.Record("Superseded", handle);
+                return false;
+            }
+            _windowManager.CancelPendingFocus();
+            if (!_thumbnailViews.ContainsKey(handle)) CancelPendingSelection();
+            else
+            {
+                _selectionRequested = 0;
+                _supersededClients.Clear();
+            }
+            return true;
         }
 
         internal void ConfirmClientForeground(IntPtr foreground)
         {
-            if (_pendingMinimize is not { } previous || foreground == 0 || foreground != _activeClient.Handle) return;
-            _pendingMinimize = null;
-            if (!_stopped && previous.Id != foreground && _configuration.MinimizeInactiveClients &&
-                _thumbnailViews.GetValueOrDefault(previous.Id) == previous && !_configuration.IsPriorityClient(previous.Title))
-                _windowManager.MinimizeWindow(previous.Id, false);
+            if (foreground == 0 || foreground != _activeClient.Handle) return;
+            if (_selectionRequested == 0 && _pendingMinimize == null) return;
+            var previous = _pendingMinimize;
+            CancelPendingSelection(discardOutgoing: false);
+            if (previous != null && CanMinimize(previous))
+            {
+                bool repeating = _lastMinimize != 0 && Stopwatch.GetElapsedTime(_lastMinimize).TotalMilliseconds < RepeatWindowMs;
+                _lastMinimize = Stopwatch.GetTimestamp();
+                if (!repeating && _outgoing.Count == 0)
+                {
+                    _windowManager.MinimizeWindow(previous.Id, false);
+                    return;
+                }
+                _outgoing.Add(previous);
+            }
+            if (_outgoing.Count == 0) return;
+            if (_minimizeTimer == null)
+            {
+                _minimizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(RepeatWindowMs) };
+                _minimizeTimer.Tick += (_, _) => FlushOutgoing();
+            }
+            _minimizeTimer.Stop();
+            _minimizeTimer.Start();
+        }
+
+        private bool CanMinimize(IThumbnailView view) =>
+            !_stopped && _configuration.MinimizeInactiveClients && view.Id != _activeClient.Handle &&
+            _thumbnailViews.GetValueOrDefault(view.Id) == view && !_configuration.IsPriorityClient(view.Title);
+
+        private void FlushOutgoing()
+        {
+            _minimizeTimer?.Stop();
+            if (_selectionRequested != 0) return;
+            foreach (var view in _outgoing)
+            {
+                if (_windowManager.GetForegroundWindowHandle() != _activeClient.Handle) break;
+                if (CanMinimize(view)) _windowManager.MinimizeWindow(view.Id, false);
+            }
+            _outgoing.Clear();
         }
 
         private void ForegroundWindowChanged(IntPtr handle)
         {
-            if (_stopped || !_thumbnailViews.ContainsKey(handle) || _foregroundRefreshPending) return;
+            ActivationTrace.Current?.Record("Observed", handle);
+            if (_stopped || _foregroundRefreshPending ||
+                (_selectionRequested == 0 && _outgoing.Count == 0 && !_thumbnailViews.ContainsKey(handle))) return;
             // WinEvent callbacks can reenter during native activation. Coalesce them
             // into the UI queue and read the latest foreground after native dispatch;
             // rejecting a mismatched event HWND here can lose the final transition.
@@ -336,6 +434,8 @@ namespace EveOPreview.Services
             _foregroundRefreshPending = false;
             if (_stopped || _activationInProgress) return;
             var handle = _windowManager.GetForegroundWindowHandle();
+            ActivationTrace.Current?.Record("Reconcile", handle, _activeClient.Handle);
+            if (!AcceptForeground(handle)) return;
             ConfirmClientForeground(handle);
             if (handle == _activeClient.Handle || !_thumbnailViews.TryGetValue(handle, out var selected)) return;
             _activationInProgress = true;
@@ -353,6 +453,7 @@ namespace EveOPreview.Services
         public void CycleNextClient(bool isForwards, SortedDictionary<int, string> cycleOrder)
         {
             if (_activationInProgress || _stopped) return;
+            ActivationTrace.Current?.Record("Cycle", _activeClient.Handle, isForwards ? 1 : -1);
             string activeClientTitle = _activeClient.Title ?? "(LOGIN SCREEN)";
             _logger.Verbose("ThumbnailManager.CycleNextClient: Cycling clients. Direction={Direction}, ActiveClient={ActiveClient}", isForwards ? "Forward" : "Backward", activeClientTitle);
 
@@ -490,7 +591,7 @@ namespace EveOPreview.Services
             InvalidateThumbnailUndo();
             ClearThumbnailSelection();
             _stopped = true;
-            _pendingMinimize = null;
+            CancelPendingSelection();
             if (_windowManager is WindowManager windows) windows.ResetTransitions();
             _cancelRegionEdit?.Invoke();
             _cancelRegionEdit = null;
@@ -546,7 +647,10 @@ namespace EveOPreview.Services
                 if (_windowManager is WindowManager windows) windows.ForgetClient(process.MainWindowHandle);
                 _hookService.ForgetClient(process);
                 IThumbnailView view = this._thumbnailViews[process.MainWindowHandle];
-                if (_pendingMinimize == view || _activeClient.Handle == view.Id) _pendingMinimize = null;
+                _supersededClients.Remove(view.Id);
+                _outgoing.Remove(view);
+                if (_pendingMinimize == view) _pendingMinimize = null;
+                if (_activeClient.Handle == view.Id) CancelPendingSelection();
 
                 _logger.Verbose("ThumbnailManager.UpdateThumbnailsList: Removing thumbnail view: {Title} (Handle: 0x{Handle:X})", view.Title, view.Id);
                 // Closing a hovered source need not deliver pointer-leave. Release its
@@ -676,6 +780,7 @@ namespace EveOPreview.Services
                 this._refreshCycleCount, this._thumbnailViews.Count);
             
             IntPtr foregroundWindowHandle = this._windowManager.GetForegroundWindowHandle();
+            ActivationTrace.Current?.Record("Poll", foregroundWindowHandle, _activeClient.Handle);
 
             // The foreground window can be NULL in certain circumstances, such as when a window is losing activation.
             // It is safer to just skip this refresh round than to do something while the system state is undefined
@@ -721,7 +826,7 @@ namespace EveOPreview.Services
             }
 
             // No need to minimize EVE clients when switching out to non-EVE window (like thumbnail)
-            if (!string.IsNullOrEmpty(foregroundWindowTitle))
+            if (AcceptForeground(foregroundWindowHandle) && !string.IsNullOrEmpty(foregroundWindowTitle))
             {
                 var previousHandle = _activeClient.Handle;
                 if (_pendingMinimize != null && previousHandle != foregroundWindowHandle)
@@ -851,6 +956,8 @@ namespace EveOPreview.Services
                     view.Refresh(forceRefresh);
                     visibleCount++;
                 }
+                if (ActivationTrace.Current is { } trace && view.Id == _activeClient.Handle)
+                    trace.Record("PollHighlight", view.Id, _configuration.EnableActiveClientHighlight ? 1 : 0);
             }
 
             this.RestoreThumbnailZOrder();
@@ -1032,6 +1139,9 @@ namespace EveOPreview.Services
                 this._windowManager.MinimizeWindow(this._activeClient.Handle, false);
             }
 
+            ActivationTrace.Current?.Record("Selected", foregroundClientHandle, _activeClient.Handle);
+            if (_outgoing.Count != 0 && _thumbnailViews.TryGetValue(foregroundClientHandle, out var current))
+                _outgoing.Remove(current);
             this._activeClient = (foregroundClientHandle, foregroundClientTitle);
             this._thumbnailActivationOrder.Remove(foregroundClientHandle);
             this._thumbnailActivationOrder.Add(foregroundClientHandle);
@@ -1108,12 +1218,15 @@ namespace EveOPreview.Services
         private async void UpdateActivationAffinity(IntPtr active, IntPtr predicted, IntPtr previous)
         {
             _affinityClients = (active, predicted, previous);
+            ActivationTrace.Current?.Record("Affinity", active, predicted);
             try { await _mediator.Send(new UpdateCpuAffinity(active, predicted, previous)); }
             catch (Exception ex) { _logger.Error(ex, "Updating activation CPU affinity failed"); }
         }
 
         private void ThumbnailDeactivated(IntPtr id, bool switchOut)
         {
+            _windowManager.CancelPendingFocus();
+            CancelPendingSelection();
             _logger.Verbose("ThumbnailManager.ThumbnailDeactivated: Thumbnail deactivated (Handle: 0x{Handle:X}, SwitchOut={SwitchOut})", id, switchOut);
             
             if (switchOut)
